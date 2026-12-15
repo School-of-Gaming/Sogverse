@@ -509,15 +509,18 @@ export type SeatStartCause = Database["public"]["Enums"]["seat_start_cause"];
 export type SeatEndCause = Database["public"]["Enums"]["seat_end_cause"];
 export type PlacementStartCause = Database["public"]["Enums"]["placement_start_cause"];
 export type PlacementEndCause = Database["public"]["Enums"]["placement_end_cause"];
+export type PauseEndCause = Database["public"]["Enums"]["pause_end_cause"];
 export type LeavingReason = Database["public"]["Enums"]["leaving_reason"];
 export type PaymentPurpose = Database["public"]["Enums"]["payment_purpose"];
 export type EffectiveProductStatusDB = Database["public"]["Enums"]["effective_product_status"];
 
 // One participant on one product, ever; its seats are the periods it held a
-// seat in, and a seat's placements the periods it sat in a group.
+// seat in, a seat's placements the periods it sat in a group, and its pauses
+// the periods its participant was paused.
 export type Enrollment = Database["public"]["Tables"]["enrollments"]["Row"];
 export type Seat = Database["public"]["Tables"]["seats"]["Row"];
 export type SeatPlacement = Database["public"]["Tables"]["seat_placements"]["Row"];
+export type SeatPause = Database["public"]["Tables"]["seat_pauses"]["Row"];
 export type WaitlistEntry = Database["public"]["Tables"]["waitlist_entries"]["Row"];
 
 /**

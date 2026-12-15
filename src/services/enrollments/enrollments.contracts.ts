@@ -2,7 +2,7 @@ import { z } from "zod";
 import { SUPPORTED_CURRENCIES } from "@/lib/constants/currency";
 import { Constants, type PurchaseShape } from "@/types";
 import { conversionEventIdValue } from "@/lib/marketing-events";
-import { plannedSessionRow } from "@/lib/planned-sessions";
+import { seatPlannedSessionRow } from "@/lib/planned-sessions";
 
 /**
  * Response of POST /api/checkout/products/create — the signup outcomes: paid
@@ -422,8 +422,8 @@ export const waitlistPositionResult = z.number().int().positive().nullable();
 
 /**
  * `get_my_planned_sessions` rows: one per (enrollment, planned session) the
- * caller is party to, each with whether the enrollment's group cancelled it.
- * Strict, because a
+ * caller is party to, each with whether the enrollment's group cancelled it
+ * and whether the seat is paused throughout it. Strict, because a
  * family learns only that a date is cancelled — a reason or an author riding
  * along fails the parse. The session itself is parsed by the shared plan row
  * schema, so the cards read the same `PlannedSession` every other reader of the
@@ -437,18 +437,24 @@ export const myPlannedSessions = z.array(
       starts_at: z.string(),
       ends_at: z.string(),
       cancelled: z.boolean(),
+      paused: z.boolean(),
     })
     .strict()
     .transform(({ enrollment_id, ...session }) => ({
       enrollmentId: enrollment_id,
-      session: plannedSessionRow.parse(session),
+      session: seatPlannedSessionRow.parse(session),
     })),
 );
 
 /**
  * `get_my_enrollment_subscription_states` rows: the subscription behind each
- * live seat the caller pays for or holds, when it is past_due or canceling —
- * the function returns no other status. Codegen types every column non-null
+ * live seat the caller pays for or holds, when it is past_due or canceling, or
+ * when the seat is paused now — a paused subscription is stored active, so a
+ * paused row may carry any status but cancelled. `payment_problem` is a card
+ * declined or a pause overdue (its planned resume passed, the resumption
+ * payment not made), and `first_session_back_at` the start of the first session
+ * the participant can join again, null when not paused or none to name.
+ * Codegen types every column non-null
  * from the declaration alone, but both timestamps are nullable in
  * family_subscriptions, so the parse restores that. `cancel_at` is the instant
  * Stripe ends the subscription: a past_due row may carry one or not, and a
@@ -458,9 +464,12 @@ export const myEnrollmentSubscriptionStates = z.array(
   z.object({
     enrollment_id: z.string(),
     seat_id: z.string(),
-    status: z.enum(["past_due", "canceling"]),
+    status: z.enum(["active", "incomplete", "past_due", "canceling"]),
     current_period_end: z.string().nullable(),
     cancel_at: z.string().nullable(),
+    paused: z.boolean(),
+    payment_problem: z.boolean(),
+    first_session_back_at: z.string().nullable(),
   }),
 );
 
@@ -651,6 +660,59 @@ export const endSeatRpcResult = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("noop") }),
 ]);
+
+/**
+ * `sync_seat_pause` RPC result — what the Stripe webhook's report of a
+ * subscription's pause did to its seat's pause: `started` (written or turned
+ * from scheduled into under way), `resume_changed` (a pause under way took a
+ * new planned resume), `scheduled`, `rescheduled` (a pause still to start took
+ * new dates), `resumed` (a pause under way ended), `resumed_and_scheduled` (a
+ * pause under way ended and another was scheduled), `unscheduled` (a pause
+ * still to start was deleted), or `noop` (nothing to change, or the seat has
+ * ended or gone).
+ */
+export const syncSeatPauseRpcResult = z.object({
+  kind: z.enum([
+    "started",
+    "resume_changed",
+    "scheduled",
+    "rescheduled",
+    "resumed",
+    "resumed_and_scheduled",
+    "unscheduled",
+    "noop",
+  ]),
+  seat_id: z.string(),
+});
+
+/**
+ * A seat's computed field `pause_state` as an admin reads it (Json in
+ * codegen; structure from supabase/schema/functions/). `paused`: the seat is
+ * paused now. `overdue`: it is still paused past its planned return because
+ * the restart payment failed. `startsAt`: the start of the seat's pause not
+ * ended, under way or scheduled ahead (then `paused` is false), null when the
+ * seat has none. `firstSessionBackAt`: for that pause, the start of the first
+ * session the participant can join again, null when the seat has no pause not
+ * ended or when there is none to name. The field is NULL for anyone but an
+ * admin, so an admin read parsing a NULL throws rather than read it as not
+ * paused.
+ */
+export const adminSeatPauseState = z
+  .object({
+    paused: z.boolean(),
+    overdue: z.boolean(),
+    starts_at: z.string().nullable(),
+    first_session_back_at: z.string().nullable(),
+  })
+  .strict()
+  .transform(({ paused, overdue, starts_at, first_session_back_at }) => ({
+    paused,
+    overdue,
+    startsAt: starts_at,
+    firstSessionBackAt: first_session_back_at,
+  }));
+
+export type AdminSeatPauseState = z.output<typeof adminSeatPauseState>;
 
 /**
  * SQLSTATE `P0036` — `admin_move_seat` or `admin_switch_club` refusing a seat

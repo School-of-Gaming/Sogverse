@@ -73,6 +73,12 @@ export function PaymentProblemBadge({
   /** Parent only: show an alert icon next to the card icon (prominent cards). */
   showAlert = false,
   /**
+   * Parent only: the problem is a paused club whose restart payment did not
+   * go through, rather than a failing card on a running one. Changes only the
+   * words: the portal session the route opens already lands on what is owed.
+   */
+  paused = false,
+  /**
    * Handle the click instead of opening a portal session. When present the
    * badge calls it and does nothing else — no fetch, no committing state, no
    * navigation — which is how a fixture-driven preview renders the real badge
@@ -84,6 +90,7 @@ export function PaymentProblemBadge({
   seatId: string;
   audience?: SessionAudience;
   showAlert?: boolean;
+  paused?: boolean;
   onOpenPortal?: () => void;
   className?: string;
 }) {
@@ -104,6 +111,8 @@ export function PaymentProblemBadge({
       </div>
     );
   }
+
+  const label = t(paused ? "pausedTooltip" : "tooltip");
 
   const handleClick = async () => {
     if (opening) return;
@@ -130,8 +139,8 @@ export function PaymentProblemBadge({
       type="button"
       onClick={handleClick}
       disabled={opening}
-      title={t("tooltip")}
-      aria-label={t("tooltip")}
+      title={label}
+      aria-label={label}
       className={cn(
         BADGE_BASE,
         showAlert ? "gap-1 px-2" : "w-7",

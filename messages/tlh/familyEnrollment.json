@@ -3,6 +3,7 @@
   "wontRenew": "qaSqa’be’ — Qu’ Qav {date}",
   "wontRenewLastSession": "qaSqa’be’ — Qu’ Qav ’oH {date}’e’",
   "wontRenewAccessEnds": "qaSqa’be’ — poH Qav {date}",
+  "firstSessionBack": "{date} {time}Daq bIchegh",
   "noGamers": "naDev QujwI’ tu’be’lu’. QujwI’ wa’DIch yIchel, ghIq ghom’a’ qoj raQ bowIv!",
   "emptyStateCta": "ghom’a’mey raghmey je tIbej"
 }

@@ -97,6 +97,8 @@ function enrollment(
     seatOfferDeadline: null,
     awaiting: false,
     paymentProblem: false,
+    paused: false,
+    firstSessionBackAt: null,
     cancellation: null,
     cancelCase: { kind: "monthly" },
     scheduleLines: [],
@@ -730,6 +732,7 @@ describe("the schedule line", () => {
     startsAt: new Date("2026-02-14T15:00:00.000Z"),
     endsAt: new Date("2026-02-14T16:00:00.000Z"),
     cancelled: false,
+    paused: false,
   };
 
   function row(
@@ -770,6 +773,8 @@ describe("the schedule line", () => {
       endedAt: null,
       slots: [SATURDAY],
       paymentProblem: false,
+      paused: false,
+      firstSessionBackAt: null,
       subscriptionEndsAt: null,
       seatPayment: "none",
       plan: [BOOKED],

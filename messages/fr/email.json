@@ -183,8 +183,9 @@
   "sessionReport": {
     "subject": "Compte rendu de la session – {productName}, {sessionDate}",
     "title": "Compte rendu de la session",
-    "intro": "Bonjour ! Voici le compte rendu de {geduName} sur la session de {gamerName} dans {productName}.",
-    "gamerIntro": "Bonjour {gamerName} ! Voici le compte rendu de {geduName} sur ta session dans {productName}.",
+    "intro": "Bonjour ! Voici le compte rendu de {geduName} sur la session du groupe de {gamerName} dans {productName}.",
+    "gamerIntro": "Bonjour {gamerName} ! Voici le compte rendu de {geduName} sur la session de ton groupe dans {productName}.",
+    "staffIntro": "Bonjour ! Voici le compte rendu de {geduName} sur la session du groupe {groupName} dans {productName}.",
     "staffIntroWithoutGroup": "Bonjour ! Voici le compte rendu de {geduName} sur la session dans {productName}.",
     "groupLabel": "Groupe",
     "dateLabel": "Date",

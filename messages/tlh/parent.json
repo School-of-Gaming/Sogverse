@@ -141,6 +141,7 @@
     },
     "alert": {
       "tooltip": "Huch Qob! DaSDIq yIchoH ’ej tlhejwI’ wo’ yItaHmoH",
+      "pausedTooltip": "Huch Qob! Huch yInob, tlhejwI’ yItaghqa’",
       "gamerTooltip": "wanI’ qaS! SoSlI’ vavlI’ je yIja’"
     }
   },

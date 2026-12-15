@@ -183,8 +183,9 @@
   "sessionReport": {
     "subject": "Session report – {productName}, {sessionDate}",
     "title": "Session report",
-    "intro": "Hi! Here’s {geduName}’s report from {gamerName}’s {productName} session.",
-    "gamerIntro": "Hi {gamerName}! Here’s {geduName}’s report from your {productName} session.",
+    "intro": "Hi! Here’s {geduName}’s report from the session of {gamerName}’s group in {productName}.",
+    "gamerIntro": "Hi {gamerName}! Here’s {geduName}’s report from your group’s {productName} session.",
+    "staffIntro": "Hi! Here’s {geduName}’s report from {groupName}’s {productName} session.",
     "staffIntroWithoutGroup": "Hi! Here’s {geduName}’s report from the {productName} session.",
     "groupLabel": "Group",
     "dateLabel": "Date",

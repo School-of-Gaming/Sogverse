@@ -61,6 +61,7 @@ export interface PlacementRead {
 export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
   // --- now -----------------------------------------------------------------
   "function:gedu_teaches_gamer": { kind: "now", why: "a gedu teaches a gamer placed in their group now: an ended placement would keep a gamer who moved in reach" },
+  "function:seat_first_session_back_at": { kind: "now", why: "the first session back is in the group of the placement holding the seat's place now: an ended placement names a group the gamer left" },
   "function:get_admin_dashboard": { kind: "now", why: "the unassigned and per-group figures are about who is placed now" },
   "function:get_gedu_assigned_product": { kind: "now", why: "the roster is the seats placed in the group now; each group's count beside it is its next session's register (group_session_register_size)" },
   "function:get_group_staff_overlay": { kind: "now", why: "the staff overlay covers the group's members now" },
@@ -93,9 +94,10 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
   "function:get_admin_product_sessions": { kind: "at-session", why: "hands every placement with its bounds (group_placements_document), so each session shows its own register; the roster now would rewrite past sessions" },
   "function:get_gedu_group_feed": { kind: "at-session", why: "hands every placement with its bounds (group_placements_document) so each session card shows its register; the roster beside it is the members now (group_members_now)" },
   "function:group_placements_document": { kind: "at-session", why: "every placement a group has had with its bounds, for the session document to place each register by the overlap rule" },
-  "function:group_placements_during": { kind: "at-session", why: "the one register rule: placed in the group at some point during the session" },
+  "function:group_members_during": { kind: "at-session", why: "the one overlap rule: the seats placed in the group at some point during the session, paused or not — the group's membership over it, which the session report mail asks" },
+  "function:group_placements_during": { kind: "at-session", why: "the one register rule: the membership over the session (group_members_during) less the seats paused for the whole of it" },
   "function:group_session_register_size": { kind: "at-session", why: "how many are on a session's register (group_placements_during): the staff headcount, which on a session sold by date is its bookings and on a club the group at that session" },
-  "function:session_room_placements": { kind: "at-session", why: "who a session's room admits now: placed in the group during its window (group_placements_during), by a placement nobody ended by now or one that ended with its trial session" },
+  "function:session_room_placements": { kind: "at-session", why: "who a session's room admits now: placed in the group during its window (group_placements_during), by a placement nobody ended by now or one that ended with its trial session, of a seat not paused now" },
   "function:klaviyo_attendance_marked": { kind: "at-session", why: "an attendance mark is attributed to the seat on the session's register, whatever became of it since" },
   "function:klaviyo_session_cancellation_changed": { kind: "at-session", why: "a cancellation moves the first session of the seats on that session's register (group_placements_during), whatever became of them since: the group now would miss a seat that has left it and file one that joined after" },
   "function:record_attendance": { kind: "at-session", why: "a mark is accepted for a participant on the session's register: one who has moved since still attended" },

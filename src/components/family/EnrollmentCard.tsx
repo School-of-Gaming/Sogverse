@@ -182,6 +182,14 @@ import {
  * drop a tone, its gradient can never light, and the footer names the day it
  * ended — while the card keeps its hover, its focus ring and its link at full
  * strength, because the record behind it is the whole reason it is still here.
+ *
+ * **A paused seat keeps its card and says when the child is back.** A quiet
+ * "Paused" marker joins the eyebrow row, and the Join's slot names the first
+ * session back instead — a session, never a billing date, because My SOG is
+ * about sessions and billing lives in the portal. There is no Join and no Live
+ * badge while paused, exactly as on any seat that cannot join. A pause whose
+ * restart payment failed keeps all of that and wears the payment badge too,
+ * worded for that case. The child's own card says the same, minus the badge.
  */
 interface EnrollmentCardCommonProps {
   enrollment: FamilyEnrollmentSummary;
@@ -408,6 +416,8 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
     seatOfferDeadline,
     awaiting,
     paymentProblem,
+    paused,
+    firstSessionBackAt,
     cancellation,
     scheduleLines,
   } = enrollment;
@@ -462,7 +472,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
    * feed and no page, so a lit Join or a Live badge would be describing
    * something that does not exist yet.
    */
-  const running = seated && !awaiting;
+  const running = seated && !awaiting && !paused;
   /**
    * Whether the Join is lit. Only a seat in a group has a room to open, so an
    * unplaced seat's Join stays locked whatever the clock says.
@@ -537,7 +547,14 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
    * uses, named once so the two cannot drift apart. A seat not yet in a group
    * draws one too, locked: the family sees the same button any seat shows.
    */
-  const hasJoin = seated && hasVoiceRoom && hasNext;
+  const hasJoin = seated && hasVoiceRoom && hasNext && !paused;
+  /**
+   * The first session back, where the Join would be: a paused seat has no
+   * Join, so the line naming the session it joins again takes that slot.
+   * Absent on a pause with no return to name, which the eyebrow's marker
+   * alone says.
+   */
+  const backLine = seated && paused && firstSessionBackAt !== null;
   /**
    * The locked Join's slot, taken over while there is a guide to read — and
    * given back the moment the window closes, on the live clock, because a
@@ -596,6 +613,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
     endedOn !== null ||
     showsWaitlistPosition ||
     hasJoin ||
+    backLine ||
     (seated && siteName !== null) ||
     prepUnderSentence;
   /** The won't-renew line under the schedule — adults only, on a held seat. */
@@ -626,6 +644,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
     | "prep"
     | "site"
     | "join"
+    | "back"
     | "ended"
     | "cancellation"
     | "schedule"
@@ -637,11 +656,13 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
         ? "site"
         : hasJoin
           ? "join"
-          : endedOn !== null
-            ? "ended"
-            : showsCancellation
-              ? "cancellation"
-              : "schedule";
+          : backLine
+            ? "back"
+            : endedOn !== null
+              ? "ended"
+              : showsCancellation
+                ? "cancellation"
+                : "schedule";
 
   return (
     // A plain `relative` shell so the corner badge can hang off the card's edge
@@ -688,6 +709,20 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                   >
                     <Radio className="h-3 w-3" aria-hidden />
                     {b("live")}
+                  </Badge>
+                )}
+                {/* Never beside the Live badge — a paused seat is not live —
+                    and it arrives with the card, so it takes the same slack
+                    the Live badge would. */}
+                {seated && paused && (
+                  <Badge
+                    variant="outline"
+                    className="px-2 py-0 text-[10px] uppercase tracking-wide text-info"
+                  >
+                    {/* The word alone, with no glyph beside it. "Away" to the
+                        child: a pause is their parent's
+                        payment word, and to them it is time off. */}
+                    {b(audience === "gamer" ? "away" : "paused")}
                   </Badge>
                 )}
                 {cancelCase !== null && onCancelEnrolment !== undefined && (
@@ -944,6 +979,27 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                     {chevronLine === "join" && <OpensAPageChevron />}
                   </span>
                 )}
+                {/* The Join's slot on a paused seat: the session the child
+                    comes back to, stated as the locked Join states its
+                    session — weekday, date and time, in the viewer's zone.
+                    Never drawn with a Join, so the two never share the row. */}
+                {backLine && (
+                  <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+                    <CalendarClock className="h-4 w-4 shrink-0" aria-hidden />
+                    <span className="truncate tabular-nums">
+                      {f("firstSessionBack", {
+                        date: formatDate(firstSessionBackAt, locale, {
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                          timeZone,
+                        }),
+                        time: formatTime(firstSessionBackAt, locale, timeZone),
+                      })}
+                    </span>
+                    {chevronLine === "back" && <OpensAPageChevron />}
+                  </span>
+                )}
                 {/* The site is the product's, so a seat not yet in a group
                     names it like any other. It is carried exactly when the
                     gamers attend one, so a hybrid card names it after its
@@ -1091,6 +1147,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
           // billed to exactly the same Stripe customer as their child's.
           audience="customer"
           showAlert
+          paused={paused}
           onOpenPortal={billing.onOpenPortal}
           // 2px higher over a card with a `⋯`, so the badge ends where the
           // `⋯`'s tap area begins rather than over it.

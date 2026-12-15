@@ -4,7 +4,7 @@ import {
   OPEN_ENDED_OCCURRENCE_CAP,
   cutStartsAt,
   trimOpenEndedFuture,
-  type PlannedSession,
+  type SeatPlannedSession,
 } from "@/lib/planned-sessions";
 import { holidayEntryId, sessionEntryId } from "@/lib/session-occurrence";
 import type {
@@ -72,9 +72,10 @@ export interface FamilySessionFeedArgs {
    * The product's planned sessions as the family document carries them,
    * soonest first: to the end date on a dated product, past the shared horizon
    * on an open-ended one, and in either case on to the paid-through date of a
-   * cancelled membership.
+   * cancelled membership — each flagged `paused` where the page's seat is
+   * paused for the whole of it.
    */
-  plannedSessions: readonly PlannedSession[];
+  plannedSessions: readonly SeatPlannedSession[];
   /** The product has no end date. */
   openEnded: boolean;
   /** Every stored row for the group, in any order. */
@@ -132,6 +133,10 @@ export function buildFamilySessionFeed(
     accessUntil = null,
   } = args;
 
+  const cancelledDates = new Set(
+    cancellations.map((cancellation) => cancellation.session_date),
+  );
+
   /**
    * The planned sessions the feed shows, keyed by product-local date.
    *
@@ -142,32 +147,44 @@ export function buildFamilySessionFeed(
    * open, the same number of future sessions every other surface in the app
    * shows. A session stays open for the voice room's closing margin after it
    * ends, so one that has just finished is not missing from the feed.
+   *
+   * **The cut never stops short of the next session the seat can join.** A
+   * pause covering more than the horizon would otherwise leave eight paused
+   * sessions and no way to see when the child is back, so the list then runs on
+   * to that session — and with it every cancelled date before it, which is
+   * what the page's Join steps over to name the same one.
    */
   const shown =
     openEnded && accessUntil === null
-      ? trimOpenEndedFuture(
+      ? throughNextJoinable(
           plannedSessions,
+          trimOpenEndedFuture(
+            plannedSessions,
+            now,
+            OPEN_ENDED_OCCURRENCE_CAP,
+            VOICE_CONFIG.SESSION_WINDOW_AFTER_MINUTES * 60_000,
+          ),
+          cancelledDates,
           now,
-          OPEN_ENDED_OCCURRENCE_CAP,
-          VOICE_CONFIG.SESSION_WINDOW_AFTER_MINUTES * 60_000,
         )
       : plannedSessions;
   // First writer wins, so two slots on one weekday are the date's earlier
   // session: the plan is soonest first, and an entry is one per date.
-  const planned = new Map<string, { startsAt: Date; endsAt: Date }>();
+  const planned = new Map<
+    string,
+    { startsAt: Date; endsAt: Date; paused: boolean }
+  >();
   for (const session of shown) {
     if (planned.has(session.date)) continue;
     planned.set(session.date, {
       startsAt: session.startsAt,
       endsAt: session.endsAt,
+      paused: session.paused,
     });
   }
 
   const rowsByDate = new Map(
     sessions.map((session) => [session.session_date, session]),
-  );
-  const cancelledDates = new Set(
-    cancellations.map((cancellation) => cancellation.session_date),
   );
 
   const dates = new Set([...planned.keys(), ...rowsByDate.keys()]);
@@ -221,6 +238,9 @@ export function buildFamilySessionFeed(
         id: sessionEntryId(groupId, date),
         startsAt: when.startsAt,
         endsAt: when.endsAt,
+        // The plan says whether the seat is paused for the session; a stored
+        // row the plan no longer holds is not one the seat is in now.
+        paused: planned.get(date)?.paused ?? false,
         row,
         now,
       }),
@@ -264,6 +284,32 @@ export function buildFamilySessionFeed(
   // never sort below a past one.
   entries.sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime());
   return entries;
+}
+
+/**
+ * An open-ended plan's cut, carried on to the next session the seat can join
+ * when the cut stops before it: the soonest one still open that the seat is not
+ * paused for and the group has not cancelled. A cut that already holds it, or
+ * a plan with none ahead, is returned as it was.
+ */
+function throughNextJoinable(
+  plan: readonly SeatPlannedSession[],
+  cut: SeatPlannedSession[],
+  cancelledDates: ReadonlySet<string>,
+  now: Date,
+): readonly SeatPlannedSession[] {
+  const closeMarginMs = VOICE_CONFIG.SESSION_WINDOW_AFTER_MINUTES * 60_000;
+  const nextJoinable = plan.find(
+    (session) =>
+      session.endsAt.getTime() + closeMarginMs > now.getTime() &&
+      !session.paused &&
+      !cancelledDates.has(session.date),
+  );
+  if (nextJoinable === undefined || cut.includes(nextJoinable)) return cut;
+  return plan.filter(
+    (session) =>
+      session.startsAt.getTime() <= nextJoinable.startsAt.getTime(),
+  );
 }
 
 /**
@@ -329,10 +375,12 @@ function toFamilyEntry(args: {
   id: string;
   startsAt: Date;
   endsAt: Date;
+  /** The seat is paused for the whole session; read only while it is ahead. */
+  paused: boolean;
   row: FamilyFeedSession | undefined;
   now: Date;
 }): FamilySessionEntry {
-  const { id, startsAt, endsAt, row, now } = args;
+  const { id, startsAt, endsAt, paused, row, now } = args;
 
   const lastEditedBy = toLastEditedBy(row);
 
@@ -349,6 +397,7 @@ function toFamilyEntry(args: {
       // rather than a placeholder.
       images: row?.images ?? [],
       lastEditedBy,
+      paused,
     };
   }
 

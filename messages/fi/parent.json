@@ -141,6 +141,7 @@
     },
     "alert": {
       "tooltip": "Maksuongelma – päivitä korttitietosi, jotta kerho pysyy aktiivisena",
+      "pausedTooltip": "Maksu ei mennyt läpi. Maksa tästä, niin kerho jatkuu taas",
       "gamerTooltip": "Jokin ei ole kunnossa – pyydä vanhempaasi tarkistamaan tämä"
     }
   },

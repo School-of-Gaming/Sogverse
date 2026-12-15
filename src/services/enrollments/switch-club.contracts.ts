@@ -48,6 +48,12 @@ export const SWITCH_CLUB_REFUSALS = [
   "seat_not_active",
   /** No live (non-cancelled) `family_subscriptions` row for the seat. */
   "no_live_subscription",
+  /**
+   * The seat has a pause that has not ended, under way or scheduled ahead.
+   * What a switch does to a pause is not decided, so it waits for the pause to
+   * end or be removed.
+   */
+  "seat_paused",
   /** The target is not a paid, subscription-shaped product. */
   "target_not_paid_subscription_club",
   /** The target is the product the seat is already on. */

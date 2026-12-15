@@ -194,6 +194,13 @@ CREATE TRIGGER trg_seats_validate_dated_seat BEFORE INSERT OR UPDATE OF session_
 
 
 --
+-- Name: seats trg_validate_seat_end_after_pauses; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_validate_seat_end_after_pauses BEFORE UPDATE OF ended_at ON public.seats FOR EACH ROW EXECUTE FUNCTION public.validate_seat_end_after_pauses();
+
+
+--
 -- Name: seats trg_validate_seat_end_after_placements; Type: TRIGGER; Schema: public; Owner: -
 --
 

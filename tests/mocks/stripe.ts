@@ -18,6 +18,7 @@ export function createStripeMock() {
     checkout: {
       sessions: { create: vi.fn(), expire: vi.fn(), retrieve: vi.fn() },
     },
+    invoices: { retrieve: vi.fn() },
     prices: { create: vi.fn() },
     products: { search: vi.fn(), create: vi.fn(), update: vi.fn() },
     subscriptions: { retrieve: vi.fn(), update: vi.fn(), cancel: vi.fn() },

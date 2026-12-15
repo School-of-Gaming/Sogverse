@@ -15,6 +15,7 @@ import {
 } from "@/lib/constants/currency";
 import { seatAnswer } from "@/lib/constants/enrollments";
 import { gamersAttendSite } from "@/lib/products/delivery-mode";
+import { chunkKeys } from "@/lib/supabase/paging";
 import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import type { QueryData } from "@supabase/supabase-js";
 import {
@@ -23,6 +24,7 @@ import {
   readErrorMessage,
 } from "@/lib/api/json-response";
 import {
+  adminSeatPauseState,
   cancelEnrollmentResponse,
   createBookingResponse,
   isCancelingSubscriptionState,
@@ -32,6 +34,7 @@ import {
   myPlannedSessions,
   myWaitlistPositions,
   waitlistPositionResult,
+  type AdminSeatPauseState,
   type CancelEnrollmentBody,
   type CancelEnrollmentResponse,
   type CreateBookingResponse,
@@ -44,7 +47,11 @@ import {
   type SeatOfferRespondResponse,
   type SeatOfferSweepResponse,
 } from "./seat-offer.contracts";
-import { plannedSessionRows, type PlannedSession } from "@/lib/planned-sessions";
+import {
+  plannedSessionRows,
+  type PlannedSession,
+  type SeatPlannedSession,
+} from "@/lib/planned-sessions";
 import type { GroupNaming } from "@/lib/group-label";
 import {
   mapScheduleSlots,
@@ -220,13 +227,30 @@ export interface MyEnrollmentRow {
     durationMinutes: number;
   }>;
   /**
-   * The live seat's club subscription is `past_due` (a card declined or
-   * expired). Drives the payment-problem badge on the session cards. Always
-   * `false` for non-subscription products and healthy subs. Sourced from
-   * `get_my_enrollment_subscription_states`, not the row itself — see
-   * `getMyEnrollments`.
+   * The live seat's club subscription has a payment the family has to sort
+   * out: it is `past_due` (a card declined or expired), or its pause is
+   * overdue — the planned resume passed and Stripe keeps it paused until the
+   * resumption payment goes through. Drives the payment-problem badge on the
+   * session cards. Always `false` for non-subscription products and healthy
+   * subs. Sourced from `get_my_enrollment_subscription_states`, not the row
+   * itself — see `getMyEnrollments`.
    */
   paymentProblem: boolean;
+  /**
+   * The live seat is paused now: the parent paused the subscription in
+   * Stripe's portal. The child keeps their seat and group; the plan's sessions
+   * inside the pause are flagged `paused` and are not joined. A pause only
+   * scheduled ahead is not paused yet. Sourced from
+   * `get_my_enrollment_subscription_states`.
+   */
+  paused: boolean;
+  /**
+   * While `paused`, the start of the first session the child can join again —
+   * what a card names instead of any billing date. `null` when not paused, when
+   * the pause has no planned resume or it passed (then `paymentProblem` is
+   * true), or when no session is left to name. The plan always reaches it.
+   */
+  firstSessionBackAt: Date | null;
   /**
    * When this club's subscription is scheduled to end (our `canceling`
    * status), the instant Stripe ends it and the family's access with it (the
@@ -253,14 +277,16 @@ export interface MyEnrollmentRow {
   seatPayment: SeatPayment | null;
   /**
    * The enrollment's planned sessions, soonest first, each flagged when its
-   * group cancelled it (never on an unplaced seat). The span runs from the day
-   * before the earlier of today and the day the seat became the family's, to
-   * the plan's horizon raised to a cancelled membership's paid-through date —
-   * enough for the next session that runs, every session a winding-down
-   * membership still covers, and the prep window. Sourced from
-   * `get_my_planned_sessions` — see `getMyEnrollments`.
+   * group cancelled it (never on an unplaced seat) and `paused` when a pause
+   * of the seat covers the whole of it (one scheduled ahead included). The
+   * span runs from the day before the earlier of today and the day the seat
+   * became the family's, to the plan's horizon raised to a cancelled
+   * membership's paid-through date and to the first session back from a pause
+   * — enough for the next session that runs, every session a winding-down
+   * membership still covers, the first session back, and the prep window.
+   * Sourced from `get_my_planned_sessions` — see `getMyEnrollments`.
    */
-  plan: readonly PlannedSession[];
+  plan: readonly SeatPlannedSession[];
 }
 
 /**
@@ -426,6 +452,13 @@ export interface AdminGamerPlace {
    * current seat's start, or the moment the entry joined the line.
    */
   since: string;
+  /**
+   * The current seat's pause, by the database's clock (the seat's computed
+   * field `pause_state`, which answers an admin and is NULL for anyone else —
+   * so this admin read throws rather than read a NULL as not paused). `null`
+   * on a waitlist entry, which holds no seat.
+   */
+  pause: AdminSeatPauseState | null;
 }
 
 /**
@@ -672,6 +705,7 @@ export class EnrollmentsService {
                     fallbackOrdinal: placement.group.fallback_ordinal,
                   },
             since: seat.started_at,
+            pause: adminSeatPauseState.parse(seat.pause_state),
           },
         ];
       }),
@@ -683,6 +717,7 @@ export class EnrollmentsService {
           product: entry.product,
           group: null,
           since: entry.waitlisted_at,
+          pause: null,
         }),
       ),
     ];
@@ -692,6 +727,31 @@ export class EnrollmentsService {
         a.participantId.localeCompare(b.participantId) ||
         Date.parse(b.since) - Date.parse(a.since),
     );
+  }
+
+  /**
+   * Admin-only: the pause of each seat named, keyed by its id, as the seat's
+   * computed field `pause_state` answers an admin — the database's answer on
+   * its own clock. A seat deleted since its id was read is absent from the map; a
+   * non-admin's NULL throws rather than read as not paused.
+   */
+  async getPauseStatesForSeats(
+    seatIds: readonly string[],
+  ): Promise<Map<string, AdminSeatPauseState>> {
+    const states = new Map<string, AdminSeatPauseState>();
+    // One row per id, so each chunk is bounded by construction.
+    const answers = await Promise.all(
+      chunkKeys(seatIds).map((batch) =>
+        this.supabase.from("seats").select("id, pause_state").in("id", batch),
+      ),
+    );
+    for (const { data, error } of answers) {
+      if (error) throw error;
+      for (const row of data) {
+        states.set(row.id, adminSeatPauseState.parse(row.pause_state));
+      }
+    }
+    return states;
   }
 
   /**
@@ -765,7 +825,7 @@ export class EnrollmentsService {
     // The read answers for every enrollment the caller is party to, in either
     // role; the rows above are one audience's, so only their plans are picked
     // up.
-    const planByEnrollment = new Map<string, PlannedSession[]>();
+    const planByEnrollment = new Map<string, SeatPlannedSession[]>();
     for (const { enrollmentId, session } of myPlannedSessions.parse(planRows)) {
       const plan = planByEnrollment.get(enrollmentId);
       if (plan) plan.push(session);
@@ -784,9 +844,20 @@ export class EnrollmentsService {
     // Stripe ends the subscription and access ends, used both to clamp the
     // session list and to render the access-until badge.
     const states = myEnrollmentSubscriptionStates.parse(subRows ?? []);
+    // Past_due or an overdue pause → payment-problem badge. Paused now → the
+    // paused card, with the first session back.
     const problemIds = new Set(
-      states.filter((s) => s.status === "past_due").map((s) => s.enrollment_id),
+      states.filter((s) => s.payment_problem).map((s) => s.enrollment_id),
     );
+    const pausedIds = new Set(
+      states.filter((s) => s.paused).map((s) => s.enrollment_id),
+    );
+    const firstBack = new Map<string, Date>();
+    for (const s of states) {
+      if (s.first_session_back_at !== null) {
+        firstBack.set(s.enrollment_id, new Date(s.first_session_back_at));
+      }
+    }
     const cancelEnds = new Map<string, Date>();
     for (const s of states) {
       if (isCancelingSubscriptionState(s)) {
@@ -804,6 +875,8 @@ export class EnrollmentsService {
       return [
         toMyEnrollmentRow(row, seat, {
           paymentProblem: problemIds.has(row.id),
+          paused: pausedIds.has(row.id),
+          firstSessionBackAt: firstBack.get(row.id) ?? null,
           subscriptionEndsAt: cancelEnds.get(row.id) ?? null,
           plan: planByEnrollment.get(row.id) ?? [],
           // Only the customer read is the seat's own adult; a gamer's read
@@ -1347,7 +1420,7 @@ function buildGamerEnrollmentsQuery(
         id, participant_id,
         product:products!inner(id, product_type, product_translations(*)),
         seats!seats_enrollment_fkey(
-          started_at, ended_at, is_held,
+          started_at, ended_at, is_held, pause_state,
           seat_placements!seat_placements_seat_fkey(
             started_at, ended_at,
             group:product_groups!seat_placements_group_fkey!inner(name, fallback_ordinal)
@@ -1485,7 +1558,12 @@ function toMyEnrollmentRow(
   seat: RawMySeat,
   signals: Pick<
     MyEnrollmentRow,
-    "paymentProblem" | "subscriptionEndsAt" | "plan" | "seatPayment"
+    | "paymentProblem"
+    | "paused"
+    | "firstSessionBackAt"
+    | "subscriptionEndsAt"
+    | "plan"
+    | "seatPayment"
   >,
 ): MyEnrollmentRow {
   // Both non-null via the `!inner` joins in buildMyEnrollmentsQuery.

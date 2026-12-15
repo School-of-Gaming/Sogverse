@@ -141,6 +141,7 @@
     },
     "alert": {
       "tooltip": "Payment problem — update your card to keep this club active",
+      "pausedTooltip": "Payment didn’t go through. Pay here to start this club again",
       "gamerTooltip": "Something’s not right — ask a parent to check this"
     }
   },

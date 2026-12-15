@@ -50,6 +50,13 @@ family whose next date is off has to see it without opening anything. The reason
 cancelled travel only in the staff document's admin fields, so a gedu's line and a family's
 read the same.
 
+**Rule: on the family feed, a session still ahead that the reader's seat is paused for
+stays a session, marked paused, and is never the next one.** It keeps its card and
+whatever is written on it, with a quiet "Paused" tag ("Away" on the child's own page) where "Next"/"Upcoming" would be; the
+partition steps over it for the next session, so the first session back takes the tag and
+the skipped ones sit between it and the past. Only the family feed carries the flag, and a
+session behind the present reads as any past one.
+
 **Rule: a cancelled date still ahead is drawn as the kit's warning panel; one already
 behind stays a muted line.** A family who misses an upcoming cancellation turns up for a
 session that is not running, so the entry becomes the same warning panel, with the same
@@ -180,7 +187,9 @@ shared feed.
 
 **Rule: an owed session owes three things, and the third is that its report
 reached the families.** Everybody on the session's register marked, a
-report written, and that report emailed to the group's parents. Any one of them missing leaves
+report written, and that report emailed to the group's parents — every family with a place
+in the group over the session, whatever the attendance marks and including a paused child's,
+since the mail is about belonging to the group and not about who came. Any one of them missing leaves
 the session outstanding on the staff feed and in the dashboard count behind it;
 all three present is the finished state. The third exists because a write-up
 nobody was told about is a write-up nobody reads — the report is the main thing
@@ -282,9 +291,14 @@ session — placed before it ended, and not moved out or gone before it started 
 gamer can arrive late or leave early and still have attended. Both intervals are half-open;
 a session whose end equals its start is that one instant, held or not. One helper in the
 workspace's entry-state module says it, the twin of the database's `group_placements_during`,
-and nothing restates it inline: the card, the editor, the completeness derivation, the save
-and the report mail all ask it. The feed document carries every placement period of the
-group for it, ended ones included. Gedus keep their own rule — the assignment period holding
+and nothing restates it inline: the card, the editor, the completeness derivation and the
+save all ask it. The report mail does not: it goes to the group's members over the session,
+paused or not ("What a session owes", above). The feed document carries every placement period of the
+group for it, ended ones included. A member one of their seat's pauses covers for the whole
+session is off it (the twin of `seat_paused_throughout`), asked by the same helper; each
+pause's end arrives already decided on the database's clock, so the client never consults
+its own. A paused member stays on the roster, which says nothing about the pause; the
+sessions they miss name them instead (below). Gedus keep their own rule — the assignment period holding
 the session's start — because a gedu runs the session.
 
 Two consequences are the point. **Growing a group never reopens a finished session**: a child
@@ -321,9 +335,13 @@ product, every trial included, is low-commitment: families book it lightly and n
 expected, so nobody is assumed to be coming and the card lists the session's whole register,
 unmarked. On a trial that is exactly who booked that date. Every other product (paid,
 subscription, external contract) assumes the whole group is coming, so the card lists only the
-gamers who have said they will not come, marked absent. Nothing records that yet: RSVP and
-planned absences will fill it. An empty list draws nothing, so these cards look as they
-always have. The list takes the slot the register's chips take once the session starts, and
+gamers who will not come, marked absent, under "Not coming": the members with a place in the
+group during the session who are off its register because their seat is paused for the
+whole of it — the twin of `group_members_during` less `group_placements_during`, stated once
+in the entry-state module. To the staff who run the session this is a **planned absence**:
+nothing on a gedu's or a trainee's screen says "paused" or why, because a pause is a payment
+fact and they have no payment context. A session in progress or past names nobody — the
+away gamer is simply off its register. An empty list draws nothing. The list takes the slot the register's chips take once the session starts, and
 it arrives with the feed, so nothing shifts. Never on the family feed: it names other
 people's children.
 

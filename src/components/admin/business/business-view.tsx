@@ -273,7 +273,12 @@ function HeadlineTiles({ overview }: { overview: BusinessOverview }) {
       <Tile
         label={t("subscriptions.label")}
         value={euros(headline.monthlyRecurringRevenueCents.now)}
-        detail={t("subscriptions.live", { count: headline.liveSubscriptions.now })}
+        detail={besides([
+          t("subscriptions.live", { count: headline.liveSubscriptions.now }),
+          headline.pausedSubscriptions > 0
+            ? t("subscriptions.paused", { count: headline.pausedSubscriptions })
+            : null,
+        ])}
         change={
           figureChange(headline.monthlyRecurringRevenueCents) === 0
             ? tBusiness("noChange")
@@ -291,13 +296,16 @@ function HeadlineTiles({ overview }: { overview: BusinessOverview }) {
       <Tile
         label={t("payingFamilies.label")}
         value={count(headline.payingFamilies.now)}
-        detail={
+        detail={besides([
           overview.engagement.subscribersNotYetBegun > 0
             ? t("payingFamilies.startingLater", {
                 count: overview.engagement.subscribersNotYetBegun,
               })
-            : undefined
-        }
+            : null,
+          headline.pausedFamilies > 0
+            ? t("payingFamilies.paused", { count: headline.pausedFamilies })
+            : null,
+        ])}
         change={<CountChange change={figureChange(headline.payingFamilies)} />}
         trend={figureChange(headline.payingFamilies)}
       />
@@ -324,6 +332,12 @@ function HeadlineTiles({ overview }: { overview: BusinessOverview }) {
       />
     </dl>
   );
+}
+
+/** A tile's counts beside its figure, on one line; none is no line. */
+function besides(parts: readonly (string | null)[]): string | undefined {
+  const shown = parts.filter((part): part is string => part !== null);
+  return shown.length === 0 ? undefined : shown.join(SCHEDULE_PART_SEPARATOR);
 }
 
 /**

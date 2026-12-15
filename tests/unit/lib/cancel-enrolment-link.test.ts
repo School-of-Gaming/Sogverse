@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MyEnrollmentRow } from "@/services/enrollments/enrollments.service";
 import type { FamilyMember } from "@/services/family/family.contracts";
-import type { PlannedSession } from "@/lib/planned-sessions";
+import type { SeatPlannedSession } from "@/lib/planned-sessions";
 import type { ProductTranslation } from "@/types";
 
 /**
@@ -63,13 +63,14 @@ function translations(name: string): ProductTranslation[] {
 }
 
 /** One session on `date`, starting `startsAt`, an hour long. */
-function session(date: string, startsAt: string): PlannedSession {
+function session(date: string, startsAt: string): SeatPlannedSession {
   const start = new Date(startsAt);
   return {
     date,
     startsAt: start,
     endsAt: new Date(start.getTime() + 3_600_000),
     cancelled: false,
+    paused: false,
   };
 }
 
@@ -103,6 +104,8 @@ function row(
     endedAt: null,
     slots: [{ weekday: 4, startTime: "17:00", durationMinutes: 90 }],
     paymentProblem: false,
+    paused: false,
+    firstSessionBackAt: null,
     subscriptionEndsAt: null,
     seatPayment: "none",
     plan: [],

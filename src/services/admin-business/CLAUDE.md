@@ -34,6 +34,13 @@ session runs and is in front of the gedus who ran it, exactly as a club's. Every
 and "at the end of last month" asks which spans cover that instant, so the comparison costs
 nothing; what it cannot see is a change that leaves no timestamp (below).
 
+**A pause is a period on a seat the family still holds.** A seat is paused at an instant
+when one of its pauses started at or before it and had not ended by it; a pause still
+running has no end, and its planned resume decides nothing. A pause never shortens a
+seat's span or a subscription's, so nothing that asks whether a family holds a seat or
+subscribes moves when it pauses or resumes: a pause is never a stop, and a resume is never
+a first seat or a sign-up.
+
 ## The figures
 
 - **Revenue last month**: the last complete Helsinki month's revenue by month (below), every
@@ -41,7 +48,10 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
   share. It leads the money because municipality invoices dwarf subscriptions, so recurring
   revenue alone reads as the business being a tenth of its size. A month before payments were
   recorded has no total rather than a municipality-only one.
-- **Paying families**: families holding a seat on a product whose billing mode is paid. It is
+- **Paying families**: families holding a seat on a product whose billing mode is paid and
+  not paused at the instant, so a family whose every such seat is paused is not paying then
+  and the count agrees with the money. The tile counts those paused families beside itself
+  ("+12 paused"). It is
   not the subscriber slice (below), and the two differ for real: a family subscribed to a club
   that has not begun holds no seat yet, so it subscribes without paying, and a family at a camp
   pays without subscribing. The tile counts the first kind beside itself ("+2 start a club
@@ -50,9 +60,11 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
   each at the monthly price its seat's product carries today in EUR. Discounts and
   prorations are not in it, and there is no price history, so last month's figure is
   last month's subscriptions at today's prices. A subscription in another currency, or
-  whose product has no EUR price, is counted beside the figure rather than in it.
+  whose product has no EUR price, is counted beside the figure rather than in it. A
+  subscription whose seat is paused at the instant is in neither the figure nor the live
+  count; the paused ones now are counted beside the live count.
 - **Gamers in a seat**: distinct participants in a held seat, never a parent's own seat;
-  those in a municipality club counted apart.
+  those in a municipality club counted apart. A paused gamer still holds a seat and counts.
 - **Engaged in first week**: of the parent accounts created 37 to 7 days ago, so each has
   had its whole week, how many booked any seat (held now or ended, any product, any
   participant) or joined a waitlist within 7 days of creation. A seat counts from its
@@ -65,11 +77,12 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
   club; any other seat (free products, and paid ones nobody was charged for); no seat ever
   but a waitlist place now; no seat ever but a gamer linked; no seat ever and no gamer. A
   gamer link and a waitlist place are read as they stand now, and a parent's own seat is a
-  seat. A waitlist place is not a seat.
+  seat. A waitlist place is not a seat. A paused family still subscribes, so it stays in
+  the first slice.
 - **Revenue by month**: payments by the product they paid for — consumer clubs are
   subscriptions, camps and events their own band, and a payment naming no product
   unattributed. A duplicate charge is left out: it is refunded by hand and bought nothing.
-  Only EUR is summed. Before the month of the first recorded payment the bands are absent,
+  Only EUR is summed. A paused month has no payment, so it shows as none. Before the month of the first recorded payment the bands are absent,
   not zero: nothing was recorded then, which is not the same as nothing being taken.
 - **Municipality revenue is the municipality invoicing page's month total**, read and
   built by that page's own code, never a second formula — clubs without a fee are outside
@@ -91,8 +104,10 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
     a session no gedu is paid for (nobody was assigned to its group when it started) is left
     out rather than counted as gamers with nobody in front of them.
   - *A gamer seated*: a gamer's seat (never a parent's own) placed in that group, while the
-    seat is held, at any moment of the session's product-local day. Placements are periods,
-    so a gamer who moved counts in each group on the days they were placed in it.
+    seat is held, at any moment of the session's product-local day, unless one pause of the
+    seat covers that whole day (started by its first instant and not ended before its
+    last). Placements are periods, so a gamer who moved counts in each group on the days
+    they were placed in it; a gamer paused for part of the day still counts.
   - Months before the first one with a session in the window are absent; a later month with
     none has no ratio.
   - The figure over the line is the last complete month's point, never a second "now" rule:

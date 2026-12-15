@@ -215,8 +215,24 @@ export interface FamilyEnrollmentSummary {
    * would refuse it.
    */
   awaiting: boolean;
-  /** The subscription behind this enrollment is `past_due`. */
+  /**
+   * The family has a payment to sort out: the card behind the subscription is
+   * failing, or a pause's restart payment did not go through (then `paused` is
+   * true as well).
+   */
   paymentProblem: boolean;
+  /**
+   * The seat is paused now: the child keeps the place and joins nothing until
+   * the pause ends. A pause only scheduled ahead is not this; its sessions are
+   * simply never the card's next session. Always `false` off a held seat.
+   */
+  paused: boolean;
+  /**
+   * While `paused`, the start of the first session the child can join again —
+   * the date the card names, never a billing date. `null` when not paused, and
+   * on a pause with no return to name (made by hand, or overdue).
+   */
+  firstSessionBackAt: Date | null;
   /** Set when the parent has cancelled this club's subscription. */
   cancellation: SessionCancellation | null;
   /**
@@ -344,8 +360,13 @@ function seatCancelCase(
 
 /**
  * The sessions a seat's card works from: its plan up to the end of the paid
- * window, and whether its Join stays locked, which decides which of them the
- * card can still name (`sessionsAhead`).
+ * window, less every session a pause covers, and whether its Join stays
+ * locked, which decides which of them the card can still name
+ * (`sessionsAhead`).
+ *
+ * **A paused session is never one the card names**, whether the pause is under
+ * way or only scheduled: the child cannot join it, so the next session is the
+ * first one after the pause. While paused that is the first session back.
  */
 function seatPlan(row: MyEnrollmentRow): {
   covered: readonly PlannedSession[];
@@ -353,12 +374,11 @@ function seatPlan(row: MyEnrollmentRow): {
 } {
   const subEnd = row.subscriptionEndsAt;
   return {
-    covered:
-      subEnd === null
-        ? row.plan
-        : row.plan.filter(
-            (session) => session.startsAt.getTime() <= subEnd.getTime(),
-          ),
+    covered: row.plan.filter(
+      (session) =>
+        !session.paused &&
+        (subEnd === null || session.startsAt.getTime() <= subEnd.getTime()),
+    ),
     lockedJoin:
       row.groupId === null && modeHasVoiceRoom(row.product.deliveryMode),
   };
@@ -1088,6 +1108,9 @@ function sessionSummary(
     seatOfferDeadline: null,
     awaiting,
     paymentProblem: row.paymentProblem,
+    // A finished enrollment's seat has ended, and a pause ends with its seat.
+    paused: row.paused && !ended,
+    firstSessionBackAt: row.paused && !ended ? row.firstSessionBackAt : null,
     // Emitted for the whole of a winding-down membership's life, including the
     // stretch after its last session has run — that is when a parent is most
     // likely to be looking. What varies is whether it carries a date: only a
@@ -1211,6 +1234,8 @@ function waitlistSummary(
     // nothing has been charged for a place in line, so there is nothing to be
     // past due on and nothing to wind down.
     paymentProblem: false,
+    paused: false,
+    firstSessionBackAt: null,
     cancellation: null,
     // A place in line has its own leave; nothing here is a seat to cancel.
     cancelCase: null,

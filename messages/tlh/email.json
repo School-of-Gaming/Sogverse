@@ -183,8 +183,9 @@
   "sessionReport": {
     "subject": "poH ja’ghItlh – {productName}, {sessionDate}",
     "title": "poH ja’ghItlh",
-    "intro": "nuqneH! {productName} poH {gamerName} ghompu’. {geduName} ja’ghItlh ghItlhpu’.",
-    "gamerIntro": "nuqneH {gamerName}! {productName} poHlIj ghompu’. {geduName} ja’ghItlh ghItlhpu’ — SoHvaD.",
+    "intro": "nuqneH! {productName} poH ghompu’ {gamerName} ghom. {geduName} ja’ghItlh ghItlhpu’.",
+    "gamerIntro": "nuqneH {gamerName}! {productName} poH ghompu’ ghomlIj. {geduName} ja’ghItlh ghItlhpu’, SoHvaD.",
+    "staffIntro": "nuqneH! {productName} poH ghompu’ {groupName} ghom. {geduName} ja’ghItlh ghItlhpu’.",
     "staffIntroWithoutGroup": "nuqneH! {productName} poH ghompu’. {geduName} ja’ghItlh ghItlhpu’.",
     "groupLabel": "ghom",
     "dateLabel": "jaj",

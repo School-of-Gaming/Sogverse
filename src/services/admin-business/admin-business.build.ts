@@ -11,6 +11,7 @@ import type {
   Product,
   ProductType,
   Seat,
+  SeatPause,
   SeatPlacement,
   WaitlistEntry,
 } from "@/types";
@@ -74,6 +75,11 @@ export type BusinessPlacementRow = Pick<
   "seat_id" | "group_id" | "started_at" | "ended_at"
 >;
 /**
+ * One pause of a seat, as it ran: from its start until it ended, or on while
+ * it has not. Its planned resume decides nothing here.
+ */
+export type BusinessPauseRow = Pick<SeatPause, "seat_id" | "started_at" | "ended_at">;
+/**
  * A waitlist place held now: the family waiting, on any product, for any gamer,
  * and when it joined the line.
  */
@@ -131,6 +137,8 @@ export interface BusinessFacts {
   seats: readonly BusinessSeatRow[];
   /** Every placement of a seat in a group, now or once. */
   placements: readonly BusinessPlacementRow[];
+  /** Every pause of a seat, ended, running or scheduled ahead. */
+  pauses: readonly BusinessPauseRow[];
   /** Every waitlist place held now; a place is not a seat, and keeps no history. */
   waitlistPlaces: readonly BusinessWaitlistPlaceRow[];
   subscriptions: readonly BusinessSubscriptionRow[];
@@ -173,9 +181,17 @@ export interface MonthRevenueTotal extends RevenueMonth {
 export interface BusinessHeadline {
   revenueLastMonth: MonthRevenueTotal;
   payingFamilies: BusinessFigure;
+  /**
+   * Families that would be paying families now but for a pause: they hold a
+   * paid seat now, and every one of them is paused.
+   */
+  pausedFamilies: number;
   /** In EUR cents. */
   monthlyRecurringRevenueCents: BusinessFigure;
+  /** Live subscriptions whose seat is not paused at the instant. */
   liveSubscriptions: BusinessFigure;
+  /** Live subscriptions now whose seat is paused, left out of the figure. */
+  pausedSubscriptions: number;
   /** Live subscriptions now that are not in the revenue figure: not EUR, or no price. */
   subscriptionsOutsideRevenue: number;
   gamersInSeat: BusinessFigure;
@@ -408,19 +424,75 @@ function groupBy<T>(items: readonly T[], key: (item: T) => string): Map<string, 
 }
 
 // ---------------------------------------------------------------------------
+// Pauses as intervals
+// ---------------------------------------------------------------------------
+
+/**
+ * Each seat's pauses as they ran: from the start until the pause ended, or on
+ * while it has not. A pause is a period on a seat the family still holds, so
+ * it never touches a seat's span; it decides only whether the seat counts
+ * toward the money and the gamers in front of a gedu.
+ */
+type PausesBySeat = ReadonlyMap<string, readonly { start: number; end: number | null }[]>;
+
+function pausesBySeat(pauses: readonly BusinessPauseRow[]): PausesBySeat {
+  const bySeat = new Map<string, { start: number; end: number | null }[]>();
+  for (const pause of pauses) {
+    const period = {
+      start: Date.parse(pause.started_at),
+      end: pause.ended_at === null ? null : Date.parse(pause.ended_at),
+    };
+    const periods = bySeat.get(pause.seat_id);
+    if (periods === undefined) bySeat.set(pause.seat_id, [period]);
+    else periods.push(period);
+  }
+  return bySeat;
+}
+
+/** Whether a pause of the seat has started by `at` and not ended. */
+function pausedAt(pauses: PausesBySeat, seatId: string, at: number): boolean {
+  return (pauses.get(seatId) ?? []).some(
+    (pause) => pause.start <= at && (pause.end === null || pause.end > at),
+  );
+}
+
+/** Whether one pause of the seat covers the whole of `[from, to)`. */
+function pausedThroughout(pauses: PausesBySeat, seatId: string, from: number, to: number): boolean {
+  return (pauses.get(seatId) ?? []).some(
+    (pause) => pause.start <= from && (pause.end === null || pause.end >= to),
+  );
+}
+
+// ---------------------------------------------------------------------------
 // The headline
 // ---------------------------------------------------------------------------
 
-function payingFamilySet(spans: readonly SeatSpan[], at: number): Set<string> {
+function paidSeatsHeldAt(spans: readonly SeatSpan[], at: number): SeatSpan[] {
+  return spans.filter((span) => span.billingMode === "paid" && heldAt(span, at));
+}
+
+/** Families holding a paid seat at `at`, paused or not. */
+function holdingPaidSeatSet(spans: readonly SeatSpan[], at: number): Set<string> {
+  return new Set(paidSeatsHeldAt(spans, at).map((span) => span.customerId));
+}
+
+/** Families holding a paid seat at `at` that is not paused then. */
+function payingFamilySet(spans: readonly SeatSpan[], pauses: PausesBySeat, at: number): Set<string> {
   return new Set(
-    spans
-      .filter((span) => span.billingMode === "paid" && heldAt(span, at))
+    paidSeatsHeldAt(spans, at)
+      .filter((span) => !pausedAt(pauses, span.seatId, at))
       .map((span) => span.customerId),
   );
 }
 
-function payingFamiliesAt(spans: readonly SeatSpan[], at: number): number {
-  return payingFamilySet(spans, at).size;
+function payingFamiliesAt(spans: readonly SeatSpan[], pauses: PausesBySeat, at: number): number {
+  return payingFamilySet(spans, pauses, at).size;
+}
+
+/** Families holding a paid seat at `at`, every one of them paused then. */
+function pausedFamiliesAt(spans: readonly SeatSpan[], pauses: PausesBySeat, at: number): number {
+  const paying = payingFamilySet(spans, pauses, at);
+  return [...holdingPaidSeatSet(spans, at)].filter((id) => !paying.has(id)).length;
 }
 
 /** A seat the parent holds themselves is not a gamer's. */
@@ -456,20 +528,30 @@ function subscriptionLiveAt(sub: BusinessSubscriptionRow, at: number): boolean {
 
 interface RecurringRevenue {
   cents: number;
+  /** Live and not paused. */
   live: number;
+  /** Live, not paused, and not summed: not EUR, or no price. */
   outside: number;
+  /** Live, with its seat paused at the instant. */
+  paused: number;
 }
 
 /**
- * Live subscriptions at `at`, priced at the monthly price their seat's product
- * carries today in the subscription's own currency. Only EUR is summed.
+ * Live subscriptions at `at` whose seat is not paused then, priced at the
+ * monthly price their seat's product carries today in the subscription's own
+ * currency. Only EUR is summed.
  */
-function recurringRevenueAt(facts: BusinessFacts, at: number): RecurringRevenue {
+function recurringRevenueAt(
+  facts: BusinessFacts,
+  pauses: PausesBySeat,
+  at: number,
+): RecurringRevenue {
   const seatProduct = new Map(facts.seats.map((seat) => [seat.id, seat.product_id]));
   const price = new Map(
     facts.prices.map((row) => [`${row.product_id}:${row.currency}`, row.price_cents]),
   );
-  const live = facts.subscriptions.filter((sub) => subscriptionLiveAt(sub, at));
+  const liveAt = facts.subscriptions.filter((sub) => subscriptionLiveAt(sub, at));
+  const live = liveAt.filter((sub) => !pausedAt(pauses, sub.seat_id, at));
   const priced: number[] = [];
   let outside = 0;
   for (const sub of live) {
@@ -480,7 +562,12 @@ function recurringRevenueAt(facts: BusinessFacts, at: number): RecurringRevenue 
     if (amount === undefined) outside++;
     else priced.push(amount);
   }
-  return { cents: sumCents(priced), live: live.length, outside };
+  return {
+    cents: sumCents(priced),
+    live: live.length,
+    outside,
+    paused: liveAt.length - live.length,
+  };
 }
 
 /**
@@ -528,7 +615,8 @@ function engagementOf(
   const withGamer = new Set(facts.gamerLinks.map((link) => link.parent_id));
   const waiting = new Set(facts.waitlistPlaces.map((place) => place.customer_id));
   const spanBySeat = new Map(spans.map((span) => [span.seatId, span]));
-  const paying = payingFamilySet(spans, now);
+  // A paused family holds its seat, so it is not one waiting for a club to begin.
+  const holding = holdingPaidSeatSet(spans, now);
   // A live subscription whose seat's club has not begun: its span starts later.
   const awaitingStart = new Set(
     facts.subscriptions
@@ -563,7 +651,7 @@ function engagementOf(
     slices: ENGAGEMENT_SLICES.map((slice) => ({ slice, families: counts.get(slice) ?? 0 })),
     totalFamilies: facts.families.length,
     subscribersNotYetBegun: [...subscribers].filter(
-      (id) => !paying.has(id) && awaitingStart.has(id),
+      (id) => !holding.has(id) && awaitingStart.has(id),
     ).length,
   };
 }
@@ -672,6 +760,7 @@ function countByMonth(instants: readonly number[], months: readonly string[]): M
 function familiesByMonth(
   facts: BusinessFacts,
   spans: readonly SeatSpan[],
+  pauses: PausesBySeat,
   firstSeatByFamily: ReadonlyMap<string, number>,
   months: readonly string[],
   now: number,
@@ -684,7 +773,8 @@ function familiesByMonth(
 
   // Each time a family's live subscriptions, merged, run out is one stop: a
   // family that subscribed again and left again stopped twice. A stretch still
-  // going has not. Camps and events are never subscriptions, so never a stop.
+  // going has not. Camps and events are never subscriptions, so never a stop;
+  // a pause leaves its subscription live, so it is never one either.
   const subscriptionsByFamily = groupBy(facts.subscriptions, (sub) => sub.customer_id);
   const stops = [...subscriptionsByFamily.values()].flatMap((familySubs) =>
     mergeSpans(
@@ -704,7 +794,7 @@ function familiesByMonth(
       index === months.length - 1 ? now : helsinkiMonthStart(months[index + 1]).getTime() - 1;
     return {
       month,
-      payingFamilies: payingFamiliesAt(spans, at),
+      payingFamilies: payingFamiliesAt(spans, pauses, at),
       signups: signups.get(month) ?? 0,
       firstSeats: firstSeats.get(month) ?? 0,
       stoppedPaying: stopped.get(month) ?? 0,
@@ -730,6 +820,7 @@ function nextDate(date: string): string {
 
 /** A gamer's placement in a group: one period of a child's seat there. */
 interface GamerPlacement {
+  seatId: string;
   participantId: string;
   start: number;
   end: number | null;
@@ -758,6 +849,7 @@ function gamerPlacementsByGroup(
     const placedEnd = placement.ended_at === null ? null : Date.parse(placement.ended_at);
     const ends = [placedEnd, span.end].filter((ms): ms is number => ms !== null);
     const entry: GamerPlacement = {
+      seatId: span.seatId,
       participantId: span.participantId,
       start: Math.max(Date.parse(placement.started_at), span.start),
       end: ends.length === 0 ? null : Math.min(...ends),
@@ -771,13 +863,15 @@ function gamerPlacementsByGroup(
 
 /**
  * The gamers seated in a group on a session's date: a gamer placed in that
- * group at any moment of the product-local day. A gamer who moved between
- * groups counts in each group on the days they were placed in it.
+ * group at any moment of the product-local day, less one whose seat a single
+ * pause covers for the whole of that day. A gamer who moved between groups
+ * counts in each group on the days they were placed in it.
  */
 function gamersAtSession(
   session: HeldSession,
   placementsByGroup: ReadonlyMap<string, readonly GamerPlacement[]>,
   products: ReadonlyMap<string, BusinessProductRow>,
+  pauses: PausesBySeat,
 ): number {
   const product = products.get(session.productId);
   if (product === undefined) {
@@ -787,7 +881,9 @@ function gamersAtSession(
   const to = fromZonedTime(`${nextDate(session.date)}T00:00:00`, product.timezone).getTime();
   const seated = (placementsByGroup.get(session.groupId) ?? []).filter(
     (placement) =>
-      placement.start < to && (placement.end === null || placement.end > from),
+      placement.start < to &&
+      (placement.end === null || placement.end > from) &&
+      !pausedThroughout(pauses, placement.seatId, from, to),
   );
   return new Set(seated.map((placement) => placement.participantId)).size;
 }
@@ -795,6 +891,7 @@ function gamersAtSession(
 function gedusOf(
   facts: BusinessFacts,
   spans: readonly SeatSpan[],
+  pauses: PausesBySeat,
   months: readonly string[],
   now: Date,
 ): BusinessGedus {
@@ -826,7 +923,7 @@ function gedusOf(
       let gamers = 0;
       let gedus = 0;
       for (const session of sessions) {
-        gamers += gamersAtSession(session, placementsByGroup, products);
+        gamers += gamersAtSession(session, placementsByGroup, products, pauses);
         gedus += session.geduIds.length;
       }
       return {
@@ -857,6 +954,7 @@ export function buildBusinessOverview(facts: BusinessFacts, now: Date): Business
   const lastMonthEnd = helsinkiMonthStart(currentMonth).getTime() - 1;
 
   const spans = seatSpans(facts.seats, facts.products);
+  const pauses = pausesBySeat(facts.pauses);
   // A family's first seat is dated by when it was booked, not by when the
   // product began: it measures when the family committed.
   const firstSeatByFamily = new Map<string, number>();
@@ -892,8 +990,8 @@ export function buildBusinessOverview(facts: BusinessFacts, now: Date): Business
     throw new Error(`A window of ${BUSINESS_MONTH_COUNT} months holds no two complete months`);
   }
 
-  const mrrNow = recurringRevenueAt(facts, nowMs);
-  const mrrThen = recurringRevenueAt(facts, lastMonthEnd);
+  const mrrNow = recurringRevenueAt(facts, pauses, nowMs);
+  const mrrThen = recurringRevenueAt(facts, pauses, lastMonthEnd);
 
   return {
     readAt: now.toISOString(),
@@ -901,11 +999,13 @@ export function buildBusinessOverview(facts: BusinessFacts, now: Date): Business
     headline: {
       revenueLastMonth: { ...lastComplete, monthBeforeCents: monthBefore.totalCents },
       payingFamilies: {
-        now: payingFamiliesAt(spans, nowMs),
-        endOfLastMonth: payingFamiliesAt(spans, lastMonthEnd),
+        now: payingFamiliesAt(spans, pauses, nowMs),
+        endOfLastMonth: payingFamiliesAt(spans, pauses, lastMonthEnd),
       },
+      pausedFamilies: pausedFamiliesAt(spans, pauses, nowMs),
       monthlyRecurringRevenueCents: { now: mrrNow.cents, endOfLastMonth: mrrThen.cents },
       liveSubscriptions: { now: mrrNow.live, endOfLastMonth: mrrThen.live },
+      pausedSubscriptions: mrrNow.paused,
       subscriptionsOutsideRevenue: mrrNow.outside,
       gamersInSeat: {
         now: gamersAt(spans, nowMs, false),
@@ -922,7 +1022,7 @@ export function buildBusinessOverview(facts: BusinessFacts, now: Date): Business
     },
     engagement: engagementOf(facts, spans, nowMs),
     revenue,
-    families: familiesByMonth(facts, spans, firstSeatByFamily, months, nowMs),
-    gedus: gedusOf(facts, spans, months, now),
+    families: familiesByMonth(facts, spans, pauses, firstSeatByFamily, months, nowMs),
+    gedus: gedusOf(facts, spans, pauses, months, now),
   };
 }

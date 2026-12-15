@@ -183,8 +183,9 @@
   "sessionReport": {
     "subject": "Rapport från passet – {productName}, {sessionDate}",
     "title": "Rapport från passet",
-    "intro": "Hej! Här är {geduName}s rapport från {gamerName}s pass i {productName}.",
-    "gamerIntro": "Hej {gamerName}! Här är {geduName}s rapport från ditt pass i {productName}.",
+    "intro": "Hej! Gruppen som {gamerName} går i har haft ett pass i {productName}, och här är rapporten som {geduName} skrev.",
+    "gamerIntro": "Hej {gamerName}! Här är rapporten som {geduName} skrev från din grupps pass i {productName}.",
+    "staffIntro": "Hej! Här är rapporten som {geduName} skrev från passet med gruppen {groupName} i {productName}.",
     "staffIntroWithoutGroup": "Hej! Här är {geduName}s rapport från passet i {productName}.",
     "groupLabel": "Grupp",
     "dateLabel": "Datum",

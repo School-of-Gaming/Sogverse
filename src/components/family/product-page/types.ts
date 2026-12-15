@@ -113,6 +113,14 @@ export interface FamilyFutureSessionEntry extends FamilySessionEntryBase {
    * the common case — renders a bare dated row.
    */
   report: string | null;
+  /**
+   * This participant is paused for the whole session — a pause under way or
+   * one scheduled ahead. The session is still listed, marked paused, and is
+   * never the next session; whatever the gedu has written on it still shows.
+   * Only a session still ahead carries the mark: one that has happened reads
+   * as any past session does.
+   */
+  paused: boolean;
 }
 
 /**

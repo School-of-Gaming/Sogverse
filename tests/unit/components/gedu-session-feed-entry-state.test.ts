@@ -19,6 +19,7 @@ import {
   planDraftFromEditorState,
   planEditorStateFromEntry,
   resolveFeedMembers,
+  sessionNotComing,
   sessionRegister,
 } from "@/components/gedu/session-feed/entry-state";
 import type { PlannedSession } from "@/lib/planned-sessions";
@@ -95,6 +96,7 @@ function lateJoiner(id: string, firstName: string): Member {
 interface Member extends SessionFeedGamer {
   placedAt: Date;
   leftAt?: Date;
+  pauses?: SessionFeedPlacement["pauses"];
 }
 
 /**
@@ -111,6 +113,7 @@ function members(group: readonly Member[]): SessionFeedMembers {
       firstName: member.firstName,
       startedAt: member.placedAt,
       endedAt: member.leftAt ?? null,
+      pauses: member.pauses ?? [],
     })),
   };
 }
@@ -600,6 +603,25 @@ describe("entryCompleteness", () => {
     expect(
       entryCompleteness(entry, [...ROSTER, lateJoiner("d", "Linnéa")]),
     ).toBe("complete");
+  });
+
+  it("counts a roster member paused for the whole session as off its register", () => {
+    // Milo is in the group now, on the roster, and paused across the session:
+    // the card's tally and its completeness are over the register, so his
+    // missing mark leaves nothing unfinished and he is in no total.
+    const milo: Member = {
+      id: "p",
+      firstName: "Milo",
+      placedAt: FOUNDED,
+      pauses: [{ startedAt: new Date(START.getTime() - 86_400_000), until: null }],
+    };
+    const group = [...ROSTER, milo];
+    expect(members(group).roster.map((gamer) => gamer.id)).toContain("p");
+    expect(entryCompleteness(sentPast("k"), group)).toBe("complete");
+    expect(attendanceTally(past("k"), group, ALL_MARKED)).toEqual(
+      attendanceTally(past("k"), ROSTER, ALL_MARKED),
+    );
+    expect(attendanceTally(past("k"), group, ALL_MARKED).total).toBe(3);
   });
 });
 
@@ -1499,12 +1521,103 @@ describe("the editor and stored marks off the register", () => {
 });
 
 /** A placement period as a case writes it: from, and until (or still open). */
-function period(startedAt: Date, endedAt: Date | null): SessionFeedPlacement {
-  return { participantId: "d", firstName: "Linnéa", startedAt, endedAt };
+function period(
+  startedAt: Date,
+  endedAt: Date | null,
+  pauses: SessionFeedPlacement["pauses"] = [],
+): SessionFeedPlacement {
+  return { participantId: "d", firstName: "Linnéa", startedAt, endedAt, pauses };
 }
 
 const MINUTE = 60_000;
 const at = (base: Date, minutes: number) => new Date(base.getTime() + minutes * MINUTE);
+
+/**
+ * The register's pause half, against the cases the database's twin
+ * (`seat_paused_throughout`, through `group_placements_during`) is tested with
+ * in `tests/db/seat-pauses.test.ts`. `until` is the end the database hands
+ * over: an ended pause's end, a planned resume still ahead, or null when no
+ * end is in sight.
+ */
+describe("isPlacedDuringSession — a pause covering the whole session", () => {
+  const DAY = 24 * 60;
+  const placedFor = (pauses: SessionFeedPlacement["pauses"]) => period(FOUNDED, null, pauses);
+  const session = (days: number, minutes = 60) => ({
+    startsAt: at(START, days * DAY),
+    endsAt: at(START, days * DAY + minutes),
+  });
+
+  it("keeps a session inside an ended pause off, and the sessions it starts or ends in on", () => {
+    const ended = placedFor([{ startedAt: at(START, -20 * DAY), until: at(START, -10 * DAY) }]);
+    expect(isPlacedDuringSession(ended, session(-15))).toBe(false);
+    expect(isPlacedDuringSession(ended, { startsAt: at(START, -20 * DAY - 30), endsAt: at(START, -20 * DAY + 30) })).toBe(true);
+    expect(isPlacedDuringSession(ended, { startsAt: at(START, -10 * DAY - 30), endsAt: at(START, -10 * DAY + 30) })).toBe(true);
+  });
+
+  it("covers a session running exactly from the pause's start to its end", () => {
+    const pause = placedFor([{ startedAt: START, until: END }]);
+    expect(isPlacedDuringSession(pause, WHEN)).toBe(false);
+    expect(isPlacedDuringSession(placedFor([{ startedAt: at(START, 1), until: END }]), WHEN)).toBe(true);
+    expect(isPlacedDuringSession(placedFor([{ startedAt: START, until: at(END, -1) }]), WHEN)).toBe(true);
+  });
+
+  it("puts a session after the pause's end back on", () => {
+    const resuming = placedFor([{ startedAt: at(START, -5 * DAY), until: at(START, 2 * DAY) }]);
+    expect(isPlacedDuringSession(resuming, session(1))).toBe(false);
+    expect(isPlacedDuringSession(resuming, session(3))).toBe(true);
+  });
+
+  it("keeps every session from its start on off when no end is in sight", () => {
+    const open = placedFor([{ startedAt: at(START, -5 * DAY), until: null }]);
+    expect(isPlacedDuringSession(open, session(-1))).toBe(false);
+    expect(isPlacedDuringSession(open, session(5))).toBe(false);
+    // …but not one before it started, nor the one it started in.
+    expect(isPlacedDuringSession(open, session(-6))).toBe(true);
+    expect(isPlacedDuringSession(open, { startsAt: at(START, -5 * DAY - 30), endsAt: at(START, -5 * DAY + 30) })).toBe(true);
+  });
+
+  it("leaves off the sessions a pause still ahead will cover", () => {
+    const scheduled = placedFor([{ startedAt: at(START, DAY), until: at(START, 5 * DAY) }]);
+    expect(isPlacedDuringSession(scheduled, session(0))).toBe(true);
+    expect(isPlacedDuringSession(scheduled, session(2))).toBe(false);
+    expect(isPlacedDuringSession(scheduled, session(6))).toBe(true);
+  });
+
+  it("asks every pause of the seat", () => {
+    const twice = placedFor([
+      { startedAt: at(START, -20 * DAY), until: at(START, -10 * DAY) },
+      { startedAt: at(START, DAY), until: null },
+    ]);
+    expect(isPlacedDuringSession(twice, session(-15))).toBe(false);
+    expect(isPlacedDuringSession(twice, session(0))).toBe(true);
+    expect(isPlacedDuringSession(twice, session(3))).toBe(false);
+  });
+
+  it("treats a one-instant session as covered only when the pause holds the instant", () => {
+    const ended = placedFor([{ startedAt: at(START, -20 * DAY), until: at(START, -10 * DAY) }]);
+    const instant = (minutes: number) => ({ startsAt: at(START, minutes), endsAt: at(START, minutes) });
+    expect(isPlacedDuringSession(ended, instant(-15 * DAY))).toBe(false);
+    // At its end, the pause no longer holds it; at its start, it does.
+    expect(isPlacedDuringSession(ended, instant(-10 * DAY))).toBe(true);
+    expect(isPlacedDuringSession(ended, instant(-20 * DAY))).toBe(false);
+    expect(isPlacedDuringSession(placedFor([{ startedAt: START, until: null }]), instant(0))).toBe(false);
+  });
+
+  it("leaves a paused member off the register, and every count built on it", () => {
+    const placements: SessionFeedPlacement[] = [
+      { participantId: "a", firstName: "Aino", startedAt: FOUNDED, endedAt: null, pauses: [] },
+      {
+        participantId: "p",
+        firstName: "Milo",
+        startedAt: FOUNDED,
+        endedAt: null,
+        pauses: [{ startedAt: at(START, -DAY), until: at(START, 7 * DAY) }],
+      },
+    ];
+    expect(sessionRegister(WHEN, placements)).toEqual([{ id: "a", firstName: "Aino" }]);
+    expect(sessionRegister(session(14), placements).map((gamer) => gamer.id)).toEqual(["a", "p"]);
+  });
+});
 
 describe("isPlacedDuringSession", () => {
   it("puts somebody placed before the session and still placed on its register", () => {
@@ -1557,11 +1670,11 @@ describe("sessionRegister", () => {
     const before = WHEN;
     const after = { startsAt: at(START, 7 * 24 * 60), endsAt: at(END, 7 * 24 * 60) };
     const oldGroup: SessionFeedPlacement[] = [
-      { participantId: "a", firstName: "Aino", startedAt: FOUNDED, endedAt: null },
-      { participantId: "m", firstName: "Onni", startedAt: FOUNDED, endedAt: MOVED },
+      { participantId: "a", firstName: "Aino", startedAt: FOUNDED, endedAt: null, pauses: [] },
+      { participantId: "m", firstName: "Onni", startedAt: FOUNDED, endedAt: MOVED, pauses: [] },
     ];
     const newGroup: SessionFeedPlacement[] = [
-      { participantId: "m", firstName: "Onni", startedAt: MOVED, endedAt: null },
+      { participantId: "m", firstName: "Onni", startedAt: MOVED, endedAt: null, pauses: [] },
     ];
 
     expect(sessionRegister(before, oldGroup).map((gamer) => gamer.id)).toEqual(["a", "m"]);
@@ -1572,9 +1685,9 @@ describe("sessionRegister", () => {
 
   it("lists somebody once however many of their periods overlap, in the order the first began", () => {
     const placements: SessionFeedPlacement[] = [
-      { participantId: "b", firstName: "Väinö", startedAt: FOUNDED, endedAt: null },
-      { participantId: "d", firstName: "Linnéa", startedAt: FOUNDED, endedAt: at(START, 20) },
-      { participantId: "d", firstName: "Linnéa", startedAt: at(START, 40), endedAt: null },
+      { participantId: "b", firstName: "Väinö", startedAt: FOUNDED, endedAt: null, pauses: [] },
+      { participantId: "d", firstName: "Linnéa", startedAt: FOUNDED, endedAt: at(START, 20), pauses: [] },
+      { participantId: "d", firstName: "Linnéa", startedAt: at(START, 40), endedAt: null, pauses: [] },
     ];
     expect(sessionRegister(WHEN, placements)).toEqual([
       { id: "b", firstName: "Väinö" },
@@ -1587,12 +1700,16 @@ describe("sessionRegister", () => {
       resolveFeedMembers(
         [{ participant_id: "a", first_name: "Aino" }],
         [
-          { participant_id: "a", first_name: "Aino", started_at: "2026-02-01T10:00:00.000Z", ended_at: null },
+          { participant_id: "a", first_name: "Aino", started_at: "2026-02-01T10:00:00.000Z", ended_at: null, pauses: [] },
           {
             participant_id: "z",
             first_name: "Zoe",
             started_at: "2026-01-01T10:00:00.000Z",
             ended_at: "2026-02-01T10:00:00.000Z",
+            pauses: [
+              { started_at: "2026-01-10T10:00:00.000Z", until: "2026-01-20T10:00:00.000Z" },
+              { started_at: "2026-01-25T10:00:00.000Z", until: null },
+            ],
           },
         ],
       ),
@@ -1604,12 +1721,17 @@ describe("sessionRegister", () => {
           firstName: "Aino",
           startedAt: new Date("2026-02-01T10:00:00.000Z"),
           endedAt: null,
+          pauses: [],
         },
         {
           participantId: "z",
           firstName: "Zoe",
           startedAt: new Date("2026-01-01T10:00:00.000Z"),
           endedAt: new Date("2026-02-01T10:00:00.000Z"),
+          pauses: [
+            { startedAt: new Date("2026-01-10T10:00:00.000Z"), until: new Date("2026-01-20T10:00:00.000Z") },
+            { startedAt: new Date("2026-01-25T10:00:00.000Z"), until: null },
+          ],
         },
       ],
     });
@@ -1632,11 +1754,11 @@ describe("nextSessionRegisterSize", () => {
   const plan = [session(0), session(1), session(2)];
   const placements: SessionFeedPlacement[] = [
     // A club member, placed for good.
-    { participantId: "a", firstName: "Aino", startedAt: FOUNDED, endedAt: null },
+    { participantId: "a", firstName: "Aino", startedAt: FOUNDED, endedAt: null, pauses: [] },
     // A member who leaves after this week's session, before next week's.
-    { participantId: "l", firstName: "Leo", startedAt: FOUNDED, endedAt: at(END, 2 * 24 * 60) },
+    { participantId: "l", firstName: "Leo", startedAt: FOUNDED, endedAt: at(END, 2 * 24 * 60), pauses: [] },
     // A trial booked for the week after next: its placement is that session.
-    { participantId: "t", firstName: "Tuuli", startedAt: at(START, 2 * WEEK), endedAt: at(END, 2 * WEEK) },
+    { participantId: "t", firstName: "Tuuli", startedAt: at(START, 2 * WEEK), endedAt: at(END, 2 * WEEK), pauses: [] },
   ];
 
   it("counts the session under way until its voice window closes", () => {
@@ -1660,22 +1782,88 @@ describe("nextSessionRegisterSize", () => {
 });
 
 /**
+ * Who will not come to a session: the group's members over it (a placement
+ * overlapping it) less its register — a seat paused for the whole of it. The
+ * twin of group_members_during less group_placements_during.
+ */
+describe("sessionNotComing", () => {
+  const placed = (
+    participantId: string,
+    firstName: string,
+    pauses: SessionFeedPlacement["pauses"] = [],
+    startedAt: Date = FOUNDED,
+    endedAt: Date | null = null,
+  ): SessionFeedPlacement => ({ participantId, firstName, startedAt, endedAt, pauses });
+
+  it("names a member paused for the whole session, and nobody on its register", () => {
+    const placements = [
+      placed("a", "Aino"),
+      placed("b", "Väinö", [{ startedAt: at(START, -24 * 60), until: at(END, 24 * 60) }]),
+    ];
+    expect(sessionNotComing(WHEN, placements)).toEqual([{ id: "b", firstName: "Väinö" }]);
+    expect(sessionRegister(WHEN, placements)).toEqual([{ id: "a", firstName: "Aino" }]);
+  });
+
+  it("names a member whose pause has no end in sight (until null)", () => {
+    const placements = [placed("b", "Väinö", [{ startedAt: at(START, -60), until: null }])];
+    expect(sessionNotComing(WHEN, placements)).toEqual([{ id: "b", firstName: "Väinö" }]);
+  });
+
+  it("does not name a member paused for only part of it: they are on its register", () => {
+    const placements = [
+      // The pause starts after the session has begun.
+      placed("a", "Aino", [{ startedAt: at(START, 30), until: null }]),
+      // The pause ends before the session does.
+      placed("b", "Väinö", [{ startedAt: at(START, -60), until: at(END, -30) }]),
+    ];
+    expect(sessionNotComing(WHEN, placements)).toEqual([]);
+    expect(sessionRegister(WHEN, placements).map((gamer) => gamer.id)).toEqual(["a", "b"]);
+  });
+
+  it("does not name a gamer never placed for the session, paused or not", () => {
+    const pausedForEver = [{ startedAt: FOUNDED, until: null }];
+    const placements = [
+      // Placed only after the session ended.
+      placed("late", "Leo", pausedForEver, at(END, 60)),
+      // Left before it began.
+      placed("gone", "Linnéa", pausedForEver, FOUNDED, at(START, -60)),
+    ];
+    expect(sessionNotComing(WHEN, placements)).toEqual([]);
+  });
+
+  it("names a member once however many of their periods overlap, and not at all if any period puts them on the register", () => {
+    const pausedThrough = [{ startedAt: FOUNDED, until: null }];
+    expect(
+      sessionNotComing(WHEN, [
+        placed("b", "Väinö", pausedThrough, FOUNDED, at(START, 10)),
+        placed("b", "Väinö", pausedThrough, at(START, 10)),
+      ]),
+    ).toEqual([{ id: "b", firstName: "Väinö" }]);
+    expect(
+      sessionNotComing(WHEN, [
+        placed("b", "Väinö", pausedThrough, FOUNDED, at(START, 10)),
+        placed("b", "Väinö", [], at(START, 10)),
+      ]),
+    ).toEqual([]);
+  });
+});
+
+/**
  * Who a session that has not started names: the whole register on a
- * low-commitment product, and only the gamers who have said they will not come
- * on any other — of whom there are none until RSVP records them.
+ * low-commitment product, and on any other the members who will not come.
  */
 describe("expectedAtSession", () => {
   const register = sessionRegister(WHEN, members(ROSTER).placements);
-  const [aino] = register;
+  const away = { id: "z", firstName: "Zelda" };
 
-  it("names the whole register on a free product", () => {
-    expect(expectedAtSession(future("u"), register, [], "free", BEFORE_START)).toEqual({
+  it("names the whole register on a free product, never who is not coming", () => {
+    expect(expectedAtSession(future("u"), register, [away], "free", BEFORE_START)).toEqual({
       kind: "register",
       gamers: register,
     });
   });
 
-  it("names nobody on a paid or contract product when nobody has said no", () => {
+  it("names nobody on a paid or contract product when nobody is away", () => {
     for (const mode of ["paid", "external_contract"] as const) {
       expect(expectedAtSession(future("u"), register, [], mode, BEFORE_START)).toEqual({
         kind: "not_coming",
@@ -1684,11 +1872,26 @@ describe("expectedAtSession", () => {
     }
   });
 
-  it("names only who said they will not come, and only off the register", () => {
-    const stranger = { id: "z", firstName: "Zelda" };
+  it("names the members not coming on an upcoming club session, though they are off its register", () => {
+    const placements: SessionFeedPlacement[] = [
+      { participantId: "a", firstName: "Aino", startedAt: FOUNDED, endedAt: null, pauses: [] },
+      {
+        participantId: "z",
+        firstName: "Zelda",
+        startedAt: FOUNDED,
+        endedAt: null,
+        pauses: [{ startedAt: FOUNDED, until: null }],
+      },
+    ];
     expect(
-      expectedAtSession(future("u"), register, [aino, stranger], "paid", BEFORE_START),
-    ).toEqual({ kind: "not_coming", gamers: [aino] });
+      expectedAtSession(
+        future("u"),
+        sessionRegister(WHEN, placements),
+        sessionNotComing(WHEN, placements),
+        "paid",
+        BEFORE_START,
+      ),
+    ).toEqual({ kind: "not_coming", gamers: [away] });
   });
 
   it("is null once the session has started, and on every past one", () => {

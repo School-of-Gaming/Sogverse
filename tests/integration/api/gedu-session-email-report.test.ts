@@ -178,11 +178,11 @@ const ADMIN_PREFERENCES: AdminPreferenceFixture[] = [
 ];
 
 /**
- * One seat on the session's register. The mock hands the route the register
- * from these, and the seats read in the route's own select shape: the
+ * One seat in the group over the session. The mock hands the route the group's
+ * members from these, and the seats read in the route's own select shape: the
  * participant under the seat's enrollment, which carries the enrollment id.
  */
-interface RegisterSeatFixture {
+interface MemberSeatFixture {
   id: string;
   participant_id: string;
   customer_id: string;
@@ -247,7 +247,7 @@ interface ParentLinkFixture {
 }
 
 /** Two children and an adult on their own seat — the three mailable shapes. */
-const REGISTER: RegisterSeatFixture[] = [
+const MEMBERS: MemberSeatFixture[] = [
   {
     id: SEATS.aino,
     participant_id: PEOPLE.aino,
@@ -291,10 +291,10 @@ const REGISTER: RegisterSeatFixture[] = [
  * the whole of what earns a child their own copy. Nothing here says whether
  * she has verified the address, because the route no longer asks.
  */
-const EMAIL_CHILD: RegisterSeatFixture = {
-  ...REGISTER[0],
+const EMAIL_CHILD: MemberSeatFixture = {
+  ...MEMBERS[0],
   participant: {
-    ...REGISTER[0].participant,
+    ...MEMBERS[0].participant,
     email: "aino@example.test",
     locale: "en",
     gamer_profiles: { sign_in: "email" },
@@ -331,8 +331,8 @@ interface AdminData {
   group?: typeof GROUP_ROW | null;
   groupError?: { code: string; message: string } | null;
   adminPreferences?: AdminPreferenceFixture[];
-  register?: RegisterSeatFixture[];
-  registerError?: { code: string; message: string } | null;
+  members?: MemberSeatFixture[];
+  membersError?: { code: string; message: string } | null;
   parentLinks?: ParentLinkFixture[];
   images?: typeof IMAGES;
   imagesError?: { code: string; message: string } | null;
@@ -348,21 +348,21 @@ const release: {
  * Every `(column, value)` the reads were filtered by, per table.
  *
  * Recorded rather than discarded because a filter is the whole meaning of these
- * reads: a register asked about the wrong instants mails the families of
- * children who were not at the session, and a mock that swallowed the
+ * reads: members asked about the wrong instants mail the families of
+ * children who were not in the group then, and a mock that swallowed the
  * arguments would let that ship green. The route's own filters are asserted against these, so
  * dropping one from the route fails a test rather than changing nothing.
  */
 const reads: {
   productGroups: [string, unknown][];
   notificationPreferences: [string, unknown][];
-  register: unknown[];
+  members: unknown[];
   seats: string[][];
   sessionImages: [string, unknown][];
 } = {
   productGroups: [],
   notificationPreferences: [],
-  register: [],
+  members: [],
   seats: [],
   sessionImages: [],
 };
@@ -378,24 +378,25 @@ function setupAdminClient(data: AdminData = {}) {
     group = GROUP_ROW,
     groupError = null,
     adminPreferences = ADMIN_PREFERENCES,
-    register = REGISTER,
-    registerError = null,
+    members = MEMBERS,
+    membersError = null,
     parentLinks = PARENT_LINKS,
     images = IMAGES,
     imagesError = null,
   } = data;
 
-  // The session's register: the seats placed in the group during it.
+  // The group's members over the session: every seat placed in it during the
+  // session, paused or not.
   mockAdminRpc.mockImplementation((fn: string, args: unknown) => {
-    if (fn !== "group_placements_during") {
+    if (fn !== "group_members_during") {
       return Promise.resolve({ data: null, error: { message: `unexpected rpc ${fn}` } });
     }
-    reads.register.push(args);
+    reads.members.push(args);
     return Promise.resolve(
-      registerError
-        ? { data: null, error: registerError }
+      membersError
+        ? { data: null, error: membersError }
         : {
-            data: register.map((seat) => ({
+            data: members.map((seat) => ({
               seat_id: seat.id,
               participant_id: seat.participant_id,
             })),
@@ -454,7 +455,7 @@ function setupAdminClient(data: AdminData = {}) {
             return {
               order: () =>
                 Promise.resolve({
-                  data: register
+                  data: members
                     .filter((seat) => ids.includes(seat.id))
                     .map(({ participant, ...seat }) => ({
                       ...seat,
@@ -619,7 +620,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     release.filters = [];
     reads.productGroups = [];
     reads.notificationPreferences = [];
-    reads.register = [];
+    reads.members = [];
     reads.seats = [];
     reads.sessionImages = [];
     imageOrder.length = 0;
@@ -735,12 +736,12 @@ describe("POST /api/gedu/sessions/email-report", () => {
   // A filter is the whole meaning of each of these reads, so each one is named
   // here once. Drop one from the route and the matching case fails.
 
-  it("asks for the register of the claimed session, and reads exactly its seats", async () => {
+  it("asks for the group's members over the claimed session, and reads exactly their seats", async () => {
     await POST(createRequest());
 
-    // The claimed session's group and its own two instants: the register is
+    // The claimed session's group and its own two instants: the members are
     // whoever was placed in the group during it, not who is in the group now.
-    expect(reads.register).toEqual([
+    expect(reads.members).toEqual([
       {
         p_group_id: CLAIM.group_id,
         p_starts_at: CLAIM.starts_at,
@@ -750,8 +751,21 @@ describe("POST /api/gedu/sessions/email-report", () => {
     expect(reads.seats).toEqual([[SEATS.aino, SEATS.vaino, SEATS.adult]]);
   });
 
-  it("reads no seats when the register is empty", async () => {
-    setupAdminClient({ register: [], parentLinks: [] });
+  // The report is the group's, so who it reaches is membership alone: no
+  // attendance mark decides it, and a paused member, whom the register leaves
+  // off, is asked for by the membership read like any other. The mock answers
+  // `group_members_during` and nothing else, so asking the register instead
+  // fails every case that mails anybody.
+  it("mails every member whatever their attendance, and reads no attendance marks", async () => {
+    const response = await POST(createRequest());
+
+    expect(await response.json()).toEqual({ sent: 3, failed: 0, skipped: 0 });
+    expect(mockAdminRpc.mock.calls.map(([fn]) => fn)).toEqual(["group_members_during"]);
+    expect(mockFrom.mock.calls.map(([table]) => table)).not.toContain("session_attendance");
+  });
+
+  it("reads no seats when the group had no members over the session", async () => {
+    setupAdminClient({ members: [], parentLinks: [] });
 
     await POST(createRequest());
 
@@ -759,10 +773,10 @@ describe("POST /api/gedu/sessions/email-report", () => {
   });
 
   it("mails a family once when their child held two seats of one enrollment over the session", async () => {
-    // Removed and seated again while the session ran: two seats on the
-    // register, one enrollment, one page — so one mail.
-    const reseated = { ...REGISTER[0], id: AINO_SECOND_SEAT };
-    setupAdminClient({ register: [REGISTER[0], reseated] });
+    // Removed and seated again while the session ran: two member seats over
+    // the session, one enrollment, one page — so one mail.
+    const reseated = { ...MEMBERS[0], id: AINO_SECOND_SEAT };
+    setupAdminClient({ members: [MEMBERS[0], reseated] });
 
     const response = await POST(createRequest());
     const data = await response.json();
@@ -793,7 +807,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
   // -- The family fan-out --
 
-  it("sends one mail per seat on the register with a contact", async () => {
+  it("sends one mail per member seat with a contact", async () => {
     const response = await POST(createRequest());
     const data = await response.json();
 
@@ -895,11 +909,11 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
   it("carries the report itself, and escapes what a person typed", async () => {
     setupAdminClient({
-      register: [
+      members: [
         {
-          ...REGISTER[2],
+          ...MEMBERS[2],
           participant: {
-            ...REGISTER[2].participant,
+            ...MEMBERS[2].participant,
             first_name: "<script>alert(1)</script>",
           },
         },
@@ -1022,7 +1036,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
   it("leaves the spotlights out of a child's own copy, and keeps them in the parent's and the staff copy", async () => {
     mockListEnabledSpotlights.mockResolvedValue(SPOTLIGHTS);
     setupAdminClient({
-      register: [EMAIL_CHILD, REGISTER[1], REGISTER[2]],
+      members: [EMAIL_CHILD, MEMBERS[1], MEMBERS[2]],
     });
 
     const response = await POST(createRequest());
@@ -1102,8 +1116,8 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
   it("skips and counts a seat with neither a parent nor an address of its own", async () => {
     setupAdminClient({
-      register: [
-        ...REGISTER,
+      members: [
+        ...MEMBERS,
         {
           id: SEATS.noContact,
           participant_id: PEOPLE.noContact,
@@ -1132,7 +1146,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     // it would leave such a session owing attention forever), and this is how
     // staff find out the group has seats with no contact.
     setupAdminClient({
-      register: [REGISTER[0], REGISTER[1]],
+      members: [MEMBERS[0], MEMBERS[1]],
       parentLinks: [],
     });
 
@@ -1147,7 +1161,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
   });
 
   it("asks for no parent links at all when the group has no active seats", async () => {
-    setupAdminClient({ register: [], parentLinks: [] });
+    setupAdminClient({ members: [], parentLinks: [] });
 
     const response = await POST(createRequest());
     const data = await response.json();
@@ -1170,7 +1184,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
   it("sends an email-mode child their own copy, beside the parent's", async () => {
     setupAdminClient({
-      register: [EMAIL_CHILD, REGISTER[1], REGISTER[2]],
+      members: [EMAIL_CHILD, MEMBERS[1], MEMBERS[2]],
     });
 
     const response = await POST(createRequest());
@@ -1200,7 +1214,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
   });
 
   it("writes the child's copy in the child's locale, not the parent's", async () => {
-    setupAdminClient({ register: [EMAIL_CHILD] });
+    setupAdminClient({ members: [EMAIL_CHILD] });
 
     await POST(createRequest());
 
@@ -1221,7 +1235,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     ],
   ])("mails the parent alone for a child with a %s", async (_label, participant) => {
     setupAdminClient({
-      register: [
+      members: [
         { ...EMAIL_CHILD, participant: { ...EMAIL_CHILD.participant, ...participant } },
       ],
     });
@@ -1237,7 +1251,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
   });
 
   it("writes to nobody for a child with no parent — never to a child alone", async () => {
-    setupAdminClient({ register: [EMAIL_CHILD], parentLinks: [] });
+    setupAdminClient({ members: [EMAIL_CHILD], parentLinks: [] });
 
     const response = await POST(createRequest());
     const data = await response.json();
@@ -1248,7 +1262,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
   });
 
   it("neither counts nor retries over a child's copy that throws", async () => {
-    setupAdminClient({ register: [EMAIL_CHILD] });
+    setupAdminClient({ members: [EMAIL_CHILD] });
     mockSendTransactionalEmail.mockImplementation((options: SentMail) =>
       options.toEmail === "aino@example.test"
         ? Promise.reject(new Error("mailbox full"))
@@ -1474,7 +1488,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     // between them would otherwise leave the session stamped as emailed with
     // nobody mailed — and the next press told it had already gone out.
     setupAdminClient({
-      registerError: {
+      membersError: {
         code: "57014",
         message: "canceling statement due to statement timeout",
       },

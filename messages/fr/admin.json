@@ -1392,6 +1392,7 @@
           "noTargetPriceInCurrency": "Ce club n’a pas de prix dans la devise de facturation de l’abonnement. Les clubs sont tarifés en euros, donc un abonnement créé par Stripe dans une autre devise ne peut pas être basculé ici — réglez cela dans Stripe d’abord.",
           "seatNotActive": "Cette place n’est pas active, il n’y a donc rien à déplacer.",
           "noLiveSubscription": "Aucun abonnement actif ne se trouve derrière cette place : ce n’est pas le bon outil. Retirez la place et inscrivez le gamer sur l’autre club.",
+          "seatPaused": "L’abonnement de cette place est en pause, ou une pause est programmée. Changez-la de club une fois la pause terminée ou supprimée.",
           "targetNotPaidSubscriptionClub": "Ce produit n’est pas un club facturé chaque mois, un abonnement ne peut donc pas suivre la place jusque-là.",
           "sameProduct": "C’est le club où le gamer se trouve déjà.",
           "alreadyOnTarget": "{name} a déjà une place dans ce produit.",
@@ -1677,6 +1678,10 @@
     "participationStatus": {
       "active": "Actif",
       "waitlisted": "En liste d’attente",
+      "paused": "En pause",
+      "pausedPaymentFailed": "En pause · paiement échoué",
+      "pausedBack": "Retour {date}",
+      "pausingFrom": "En pause à partir du {date}",
       "ended": "Terminé"
     },
     "emailVerified": "Adresse e-mail vérifiée",
@@ -2080,11 +2085,13 @@
       "subscriptions": {
         "label": "Abonnements par mois",
         "live": "{count, plural, one {# abonnement actif} other {# abonnements actifs}}",
-        "outside": "{count, plural, one {# non compté, sans prix en euros} other {# non comptés, sans prix en euros}}"
+        "outside": "{count, plural, one {# non compté, sans prix en euros} other {# non comptés, sans prix en euros}}",
+        "paused": "{count, plural, other {# en pause}}"
       },
       "payingFamilies": {
         "label": "Familles payantes",
-        "startingLater": "{count, plural, one {+# commence un club plus tard} other {+# commencent un club plus tard}}"
+        "startingLater": "{count, plural, one {+# commence un club plus tard} other {+# commencent un club plus tard}}",
+        "paused": "{count, plural, other {+# en pause}}"
       },
       "gamers": {
         "label": "Gamers ayant une place",

@@ -88,7 +88,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
 
   // --- at-session ----------------------------------------------------------
   "function:group_placements_document": { kind: "at-session", why: "every placement a group has had with its bounds, for the session document to place each session's register by the overlap rule; a live-only read would rewrite past registers with today's roster" },
-  "function:group_placements_during": { kind: "at-session", why: "the one register rule: placed in the group at some point during the session" },
+  "function:group_members_during": { kind: "at-session", why: "the one overlap rule: the seats placed in the group at some point during the session, paused or not, which the register (group_placements_during) narrows and the session report mail asks" },
   "function:session_room_placements": { kind: "at-session", why: "who a session's room admits now: the seats on the window's register (group_placements_during) with a placement nobody ended by now, or a trial's whose session ran its course, which it reads off the seat's end cause" },
   "function:klaviyo_attendance_marked": { kind: "at-session", why: "an attendance mark is attributed to the seat on the session's register, so a gamer who has since left or moved is still the one marked" },
   "function:klaviyo_session_cancellation_changed": { kind: "at-session", why: "files the parents of the seats on the cancelled session's register, so a seat that has since ended or moved still has its first session re-read" },
@@ -124,12 +124,16 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:join_waitlist": { kind: "writer", why: "files a waitlist entry, refusing a participant who holds a seat on the product" },
   "function:start_seat": { kind: "writer", why: "the one way a seat starts, in the participant's enrollment, with its placement when a group is chosen" },
   "function:validate_placement_periods": { kind: "writer", why: "the trigger keeping a placement inside its seat's period: it reads the seat's bounds, whatever they are" },
+  "function:validate_pause_periods": { kind: "writer", why: "the trigger keeping a pause inside its seat's period: it reads the seat's bounds, whatever they are" },
+  "function:sync_seat_pause": { kind: "writer", why: "writes the pause of the seat it was handed, under the product lock; a seat that has ended answers noop (is_held_seat)" },
   "function:validate_seat_periods": { kind: "writer", why: "the trigger refusing overlapping seats of one enrollment: it reads every period, ended ones included, because overlap with history is the defect" },
   "policy:enrollments.admin_full_access_enrollments": { kind: "writer", why: "admits an admin to every row: which periods a read means is the reader's own filter, each classified here" },
   "policy:family_subscriptions.admin_full_access_family_subscriptions": { kind: "writer", why: "admits an admin to every row: which periods a read means is the reader's own filter, each classified here" },
   "policy:seats.admin_full_access_seats": { kind: "writer", why: "admits an admin to every row, any period: which periods a read means is the reader's own filter, each classified here" },
 
   // --- by-id ---------------------------------------------------------------
+  "function:seat_first_session_back_at": { kind: "by-id", why: "the one seat whose pause it reads, by id: its end bounds the sessions it may name, and its period is otherwise its callers' to ask" },
+  "function:pause_state": { kind: "by-id", why: "the seat's computed field for its pause as an admin is shown it, reading only the pauses of the seat row it is handed; whether that seat holds its place is the read's own question" },
   "function:klaviyo_seat_placement_changed": { kind: "by-id", why: "the parent of the seat a placement hangs off, to file them for a profile sync; the seat's period cannot matter, since an ended seat's record changes too" },
   "function:resolve_my_enrollment": { kind: "by-id", why: "resolves an enrollment or seat id in a link to its enrollment, whatever the seat's period: an emailed link to an ended seat keeps working" },
 };
@@ -152,14 +156,15 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "handler", kind: "by-id", why: "the IDOR check that the seat is on this product; demote_to_waitlist checks its period" },
   ],
   "src/app/api/gedu/sessions/email-report/route.ts": [
-    { in: "readRegisterSeats", kind: "by-id", why: "the seats group_placements_during put on the session's register, by id: the register is the at-session read" },
-    { in: "readRegisterSeats", kind: "by-id", why: "each register seat's own enrollment, for its participant" },
+    { in: "readMemberSeats", kind: "by-id", why: "the seats group_members_during names as the group's members over the session, by id: that is the at-session read" },
+    { in: "readMemberSeats", kind: "by-id", why: "each member seat's own enrollment, for its participant" },
   ],
   "src/app/api/webhooks/stripe/products/route.ts": [
     { in: "handleCheckoutCompleted", kind: "writer", why: "inserts the subscription for the seat just started" },
     { in: "handleInvoicePaid", kind: "by-id", why: "the renewal's own subscription, by its Stripe id" },
     { in: "handleInvoicePaid", kind: "by-id", why: "the product of the seat that subscription pays for" },
     { in: "handleSubscriptionUpdated", kind: "by-id", why: "by Stripe id, and an ended subscription returns before any write" },
+    { in: "handleSubscriptionUpdated", kind: "by-id", why: "the product of the seat that subscription pays for, for the resumption payment" },
     { in: "handleSubscriptionUpdated", kind: "writer", why: "updates the row just read" },
     { in: "handleSubscriptionDeleted", kind: "by-id", why: "by Stripe id; ending an already ended seat is a noop" },
   ],
@@ -182,6 +187,7 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "ownsStripeCustomer", kind: "history", why: "an ownership proof: any subscription the parent ever had shows the Stripe customer is theirs" },
   ],
   "src/services/enrollments/enrollments.service.ts": [
+    { in: "getPauseStatesForSeats", kind: "by-id", why: "the pause of each seat its caller names, by id, for the registrations tool's seats, which the groups snapshot already read as holding their place now; the pause itself is the database's answer now (pause_state)" },
     { in: "getSeatCounts", kind: "now", why: "the picker locks a child out as signed up while a seat holds its place (is_held); an ended seat leaves them free to sign up again" },
     { in: "getConfirmation", kind: "by-id", why: "the seat a confirmation link names, which reads as null unless it holds its place (is_held)" },
     { in: "getConfirmation", kind: "by-id", why: "that seat's own enrollment, for the participant's name" },

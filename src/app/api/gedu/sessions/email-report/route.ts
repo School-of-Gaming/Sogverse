@@ -41,7 +41,7 @@ const ROUTE_LABEL = "/api/gedu/sessions/email-report";
 type AdminClient = ReturnType<typeof createAdminClient>;
 
 /**
- * One family mail to send — a place on the session's register, and one of the
+ * One family mail to send — a seat in the group over the session, and one of the
  * people it resolved to. `enrollmentId` is what the link is keyed by and
  * `seatId` what a failure is logged against; the address itself never reaches
  * a log line.
@@ -188,12 +188,15 @@ function failureName(reason: unknown): string {
  * POST /api/gedu/sessions/email-report
  *
  * The gedu presses **Send to parents** on a past session's card, and this route
- * mails that session's report to every family on the session's register — one
- * mail per person placed in the group at some point during the session
- * (`group_placements_during`, the register every session surface shows), each in
- * its reader's locale, each linking that child's own page in My SOG — and then
- * one copy to the sender, with every admin who opted into session report copies
- * in CC.
+ * mails that session's report to the family of every child who was a member of
+ * the group at some point during the session (`group_members_during`) — each
+ * in its reader's locale, each linking that child's own page in My SOG — and
+ * then one copy to the sender, with every admin who opted into session report
+ * copies in CC. **It is the group's report, not a record of who came:** no
+ * attendance mark decides who gets it, and a paused child, whom the session's
+ * register leaves off, is still a member of the group and their family is
+ * mailed. The mail's wording says as much — it is the report from the child's
+ * group, and claims nothing about the child being there.
  *
  * **A child with a mailbox of their own gets their own copy too**, beside the
  * parent's and never instead of it. Who that is, is decided by the shared
@@ -361,13 +364,15 @@ export const POST = defineRoute({
 
       if (adminsError) throw adminsError;
 
-      // The session's register: every seat placed in the group at some point
-      // during the session, whether or not it is in the group now — the same
-      // register the session's card draws and record_attendance admits marks
-      // for — so a family whose child left the group since still gets the report
-      // of a session the child was at, and one placed after it does not.
-      const { data: register, error: registerError } = await adminClient.rpc(
-        "group_placements_during",
+      // The group's members over the session: every seat placed in the group
+      // at some point during it, paused or not, whether or not it is in the
+      // group now. Not the register: the mail is about belonging to the group,
+      // so a paused child's family gets it, and so does a family whose child
+      // was absent or not yet marked. A family
+      // whose child left the group since still gets the report of a session
+      // the child was a member for, and one placed after it does not.
+      const { data: members, error: membersError } = await adminClient.rpc(
+        "group_members_during",
         {
           p_group_id: claim.group_id,
           p_starts_at: claim.starts_at,
@@ -375,11 +380,11 @@ export const POST = defineRoute({
         },
       );
 
-      if (registerError) throw registerError;
+      if (membersError) throw membersError;
 
-      const seats = await readRegisterSeats(
+      const seats = await readMemberSeats(
         adminClient,
-        register.map((place) => place.seat_id),
+        members.map((member) => member.seat_id),
       );
 
       // The session's photos, in the order every surface shows them —
@@ -629,19 +634,20 @@ export const POST = defineRoute({
 });
 
 /**
- * The seats on a session's register, each with its enrollment and its
- * participant — one per enrollment. A participant can hold two seats over one
- * session in one group (removed and seated again while it ran); both are on one
- * enrollment, whose page the mail links, so the family is mailed once, about the
- * later seat. A function rather than an inline read so the empty register skips
- * the round trip without the call site naming the row shape.
+ * The seats that were members of the group over the session, each with its
+ * enrollment and its participant — one per enrollment. A participant can hold
+ * two seats over one session in one group (removed and seated again while it
+ * ran); both are on one enrollment, whose page the mail links, so the family is
+ * mailed once, about the later seat. A function rather than an inline read so
+ * an empty group skips the round trip without the call site naming the row
+ * shape.
  *
  * The participant's sign-in mode rides along because it decides whether the
  * child gets a copy of their own; `gamer_profiles` is one-to-one off
  * `profiles`, so the embed is an object or null (an adult on their own seat has
  * none).
  */
-async function readRegisterSeats(adminClient: AdminClient, seatIds: string[]) {
+async function readMemberSeats(adminClient: AdminClient, seatIds: string[]) {
   if (seatIds.length === 0) return [];
   const { data, error } = await adminClient
     .from("seats")

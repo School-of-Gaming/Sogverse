@@ -821,7 +821,7 @@ function SessionEntryBody({
         <div className="space-y-3 pb-1 pt-3">
           {/* Before the start, who is expected takes the slot the register's
               chips take once it opens — the two never share a card. An empty
-              list draws nothing, which is every paid card today. */}
+              list draws nothing. */}
           {expected !== null && <ExpectedChips expected={expected} />}
           {showAttendance && (
             <AttendanceSummary register={register} attendance={marks} />
@@ -874,7 +874,7 @@ function SessionEntryBody({
 /**
  * Who a session ahead names, in the register's own chips: unmarked on a
  * low-commitment product, where it is everybody booked, and marked absent
- * where it is the few who have said they will not come.
+ * where it is the members with a planned absence, who will not come.
  */
 function ExpectedChips({ expected }: { expected: ExpectedAtSession }) {
   const t = useTranslations("gedu.sessionFeed");

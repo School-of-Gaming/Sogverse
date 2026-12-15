@@ -774,6 +774,14 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/seat-answers.test.ts",
     why: "the is_held_seat sibling of is_live, by the same reading: a computed field deciding from the row the caller's own RLS handed it, reading nothing",
   },
+  // The third computed field, which does read a table: the seat's pauses,
+  // an admin's alone. Keyed to is_admin() rather than guarded: a computed
+  // field that raised would fail every non-admin select naming it, so a
+  // non-admin is answered NULL — not theirs to ask — never false.
+  pause_state: {
+    scopeTest: "tests/db/seat-pauses.test.ts",
+    why: "a computed field on `seats`, read beside rows the caller's own RLS hands it. SECURITY DEFINER because seat_pauses is an admin's read alone, so it is keyed to is_admin() itself: an admin is answered the pause of the seat of the row it is handed — {paused, overdue, first_session_back_at} (is_seat_paused, is_seat_pause_overdue, seat_first_session_back_at) — and every other caller NULL, so a non-admin read can neither learn of a pause nor mistake the answer for not paused. It reads no uid beyond is_admin(). The scope test reads it as an admin, paused and not, and as the seat's parent, its gamer, a gedu and another family, who all read NULL",
+  },
   seat_offer_deadline: {
     scopeTest: "tests/db/seat-offer.test.ts",
     why: "SECURITY INVOKER computed field on `waitlist_entries`, read as a column beside the row's own: it decides from the row the caller's RLS already handed it and from catalogue facts every caller, anon included, reads alike (products, schedule_slots and holiday breaks, through planned_session_dates), so it can say nothing about an entry the caller could not already see. The scope test reads it as one parent and shows another family's entry never comes back",
@@ -1224,6 +1232,10 @@ const PRIVILEGE_COLUMN_DENYLIST: readonly (readonly [string, string])[] = [
   ["seats", "participant_id"],
   ["seat_placements", "group_id"],
   ["seat_placements", "ended_at"],
+  // A writable pause is a child cut off from, or let back into, sessions.
+  ["seat_pauses", "started_at"],
+  ["seat_pauses", "resumes_at"],
+  ["seat_pauses", "ended_at"],
   ["waitlist_entries", "waitlisted_at"],
   ["waitlist_entries", "customer_id"],
   // The Checkout Session that paid for the seat: writable, it would let one

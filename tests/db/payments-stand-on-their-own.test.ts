@@ -15,7 +15,7 @@ import {
 
 /**
  * A payment names the seat and the product it paid for in columns of its own,
- * and outlives the seat; the webhook's "event finished" mark lives in its own
+ * and outlives the seat; one Stripe invoice is one payment; the webhook's "event finished" mark lives in its own
  * table, which only the service role reaches.
  */
 describe("payments stand on their own", () => {
@@ -101,6 +101,42 @@ describe("payments stand on their own", () => {
     ]);
 
     // Cleared here so afterAll's product delete is not refused.
+    await admin.from("payments").delete().in("id", paymentIds);
+    paymentIds.length = 0;
+  });
+
+  it("records one payment per Stripe invoice, and any number with none", async () => {
+    // The webhook's two recorders of one subscription invoice, each under its
+    // own event: the second is refused as a duplicate (23505).
+    async function record(event: string, invoice: string | null) {
+      const { data, error } = await admin
+        .from("payments")
+        .insert({
+          customer_id: TEST_IDS.CUSTOMER,
+          amount_cents: 4900,
+          currency: "eur",
+          purpose: "subscription_invoice",
+          product_id: productId,
+          stripe_event_id: `evt_invoice_${RUN}_${event}`,
+          stripe_invoice_id: invoice,
+        })
+        .select("id");
+      paymentIds.push(...(data ?? []).map((row) => row.id));
+      return error;
+    }
+    const invoice = `in_once_${RUN}`;
+    expect(await record("paid", invoice)).toBeNull();
+    expect((await record("resumed", invoice))?.code).toBe("23505");
+    expect(await record("other", `in_other_${RUN}`)).toBeNull();
+    expect(await record("none_1", null)).toBeNull();
+    expect(await record("none_2", null)).toBeNull();
+
+    const { data } = await admin
+      .from("payments")
+      .select("id")
+      .eq("stripe_invoice_id", invoice);
+    expect(data).toHaveLength(1);
+
     await admin.from("payments").delete().in("id", paymentIds);
     paymentIds.length = 0;
   });

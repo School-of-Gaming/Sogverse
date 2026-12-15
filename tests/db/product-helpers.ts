@@ -497,6 +497,12 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  seeded gamer's seat in af1)
  *   c01-c02        seat-writers.test.ts (c01 a free club with its one group
  *                  c02)
+ *   d01-d02        seat-pauses.test.ts (d01 a free club with its one group
+ *                  d02)
+ *   d03-d05        seat-pause-reads.test.ts (d03 a paid club meeting every
+ *                  day with its one group d04, d05 the paid club its switch
+ *                  is aimed at. Its holiday calendar is minted by the RPC and
+ *                  found by a name prefix only that file uses)
  *
  * One file reserves no PRODUCT id and is listed anyway, so nobody goes looking
  * for its range: **create-product.test.ts**. It is the only file that calls

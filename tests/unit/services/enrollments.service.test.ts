@@ -40,6 +40,9 @@ const PRODUCT_CHROME = {
   product_translations: [{ locale: "en", name: "Summer Camp" }],
 };
 
+/** A seat's computed field pause_state, as an admin is answered for a seat not paused. */
+const NOT_PAUSED = { paused: false, overdue: false, starts_at: null, first_session_back_at: null };
+
 describe("EnrollmentsService.getPlacesForGamers", () => {
   let fetchMock: FetchMock;
   let service: EnrollmentsService;
@@ -69,7 +72,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("states each enrollment by its current seat, and each waitlist entry, newest first per gamer", async () => {
+  it("states each enrollment by its current seat and its pause, and each waitlist entry, newest first per gamer", async () => {
     mockBackend(
       [
         {
@@ -82,6 +85,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-01-01T00:00:00Z",
               ended_at: "2026-02-01T00:00:00Z",
               is_held: false,
+              pause_state: NOT_PAUSED,
               seat_placements: [
                 {
                   started_at: "2026-01-01T00:00:00Z",
@@ -94,6 +98,12 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-03-01T00:00:00Z",
               ended_at: null,
               is_held: true,
+              pause_state: {
+                paused: true,
+                overdue: true,
+                starts_at: "2026-03-15T00:00:00+00:00",
+                first_session_back_at: null,
+              },
               seat_placements: [
                 {
                   started_at: "2026-03-01T00:00:00Z",
@@ -113,6 +123,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2025-09-01T00:00:00Z",
               ended_at: "2025-12-01T00:00:00Z",
               is_held: false,
+              pause_state: NOT_PAUSED,
               seat_placements: [],
             },
           ],
@@ -134,15 +145,52 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
     for (const url of urls) {
       expect(url.searchParams.get("participant_id")).toBe("in.(g1,g2)");
     }
-    expect(result.map(({ id, state, group }) => ({ id, state, group }))).toEqual([
-      { id: "wl-1", state: "waitlisted", group: null },
+    expect(result.map(({ id, state, group, pause }) => ({ id, state, group, pause }))).toEqual([
+      { id: "wl-1", state: "waitlisted", group: null, pause: null },
       {
         id: "enr-1",
         state: "seated",
         group: { name: "Group A", fallbackOrdinal: null },
+        pause: {
+          paused: true,
+          overdue: true,
+          startsAt: "2026-03-15T00:00:00+00:00",
+          firstSessionBackAt: null,
+        },
       },
-      { id: "enr-2", state: "ended", group: null },
+      {
+        id: "enr-2",
+        state: "ended",
+        group: null,
+        pause: { paused: false, overdue: false, startsAt: null, firstSessionBackAt: null },
+      },
     ]);
+  });
+
+  it("throws rather than read a seat's unanswered pause as not paused", async () => {
+    // pause_state is NULL for anyone but an admin: on this admin read, a NULL
+    // is a broken read, never "not paused".
+    mockBackend(
+      [
+        {
+          id: "enr-1",
+          participant_id: "g1",
+          product: PRODUCT_CHROME,
+          seats: [
+            {
+              started_at: "2026-03-01T00:00:00Z",
+              ended_at: null,
+              is_held: true,
+              pause_state: null,
+              seat_placements: [],
+            },
+          ],
+        },
+      ],
+      [],
+    );
+
+    await expect(service.getPlacesForGamers(["g1"])).rejects.toThrow();
   });
 
   it("carries an unnamed group's placement as a group, never as no placement", async () => {
@@ -159,6 +207,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-03-01T00:00:00Z",
               ended_at: null,
               is_held: true,
+              pause_state: NOT_PAUSED,
               seat_placements: [
                 {
                   started_at: "2026-03-01T00:00:00Z",
@@ -178,6 +227,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-02-01T00:00:00Z",
               ended_at: null,
               is_held: true,
+              pause_state: NOT_PAUSED,
               seat_placements: [
                 {
                   started_at: "2026-02-01T00:00:00Z",
@@ -204,6 +254,77 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
     fetchMock.mockResolvedValue(postgrestError("boom"));
 
     await expect(service.getPlacesForGamers(["g1"])).rejects.toThrow();
+  });
+});
+
+describe("EnrollmentsService.getPauseStatesForSeats", () => {
+  let fetchMock: FetchMock;
+  let service: EnrollmentsService;
+
+  beforeEach(() => {
+    fetchMock = vi.fn<typeof fetch>();
+    service = new EnrollmentsService(createFetchStubbedClient(fetchMock));
+  });
+
+  it("reads each seat's pause_state by id, and keys the parsed pause by seat", async () => {
+    fetchMock.mockResolvedValue(
+      postgrestJson([
+        {
+          id: "seat-1",
+          pause_state: {
+            paused: true,
+            overdue: false,
+            starts_at: "2026-10-16T14:00:00+00:00",
+            first_session_back_at: "2026-11-16T14:00:00+00:00",
+          },
+        },
+        { id: "seat-2", pause_state: NOT_PAUSED },
+        {
+          // A pause only scheduled ahead: not paused now, its start set.
+          id: "seat-3",
+          pause_state: {
+            paused: false,
+            overdue: false,
+            starts_at: "2026-12-01T14:00:00+00:00",
+            first_session_back_at: "2027-01-05T14:00:00+00:00",
+          },
+        },
+      ]),
+    );
+
+    const states = await service.getPauseStatesForSeats(["seat-1", "seat-2", "seat-3"]);
+
+    const url = requestedUrl(fetchMock.mock.calls[0][0]);
+    expect(url.pathname).toBe("/rest/v1/seats");
+    expect(url.searchParams.get("select")).toBe("id,pause_state");
+    expect(url.searchParams.get("id")).toBe("in.(seat-1,seat-2,seat-3)");
+    expect(Object.fromEntries(states)).toEqual({
+      "seat-1": {
+        paused: true,
+        overdue: false,
+        startsAt: "2026-10-16T14:00:00+00:00",
+        firstSessionBackAt: "2026-11-16T14:00:00+00:00",
+      },
+      "seat-2": { paused: false, overdue: false, startsAt: null, firstSessionBackAt: null },
+      "seat-3": {
+        paused: false,
+        overdue: false,
+        startsAt: "2026-12-01T14:00:00+00:00",
+        firstSessionBackAt: "2027-01-05T14:00:00+00:00",
+      },
+    });
+  });
+
+  it("throws rather than read a seat's unanswered pause as not paused", async () => {
+    fetchMock.mockResolvedValue(postgrestJson([{ id: "seat-1", pause_state: null }]));
+
+    await expect(service.getPauseStatesForSeats(["seat-1"])).rejects.toThrow();
+  });
+
+  it("throws when the read errors", async () => {
+    fetchMock.mockResolvedValue(postgrestError("boom"));
+
+    await expect(service.getPauseStatesForSeats(["seat-1"])).rejects.toThrow();
   });
 });
 
@@ -328,6 +449,9 @@ describe("EnrollmentsService.getMyEnrollments", () => {
           status: "past_due",
           current_period_end: null,
           cancel_at: null,
+          paused: false,
+          payment_problem: true,
+          first_session_back_at: null,
         },
       ],
     });
@@ -508,6 +632,9 @@ describe("EnrollmentsService.getMyEnrollments", () => {
           status: "canceling",
           current_period_end: "2026-06-30T20:59:59.999Z",
           cancel_at: "2026-06-30T20:59:59.999Z",
+          paused: false,
+          payment_problem: false,
+          first_session_back_at: null,
         },
       ],
     });
@@ -529,6 +656,9 @@ describe("EnrollmentsService.getMyEnrollments", () => {
           status: "canceling",
           current_period_end: "2026-06-30T20:59:59.999Z",
           cancel_at: "2026-08-31T20:59:59.999Z",
+          paused: false,
+          payment_problem: false,
+          first_session_back_at: null,
         },
       ],
     });
@@ -549,6 +679,9 @@ describe("EnrollmentsService.getMyEnrollments", () => {
           status: "canceling",
           current_period_end: "2026-06-30T20:59:59.999Z",
           cancel_at: null,
+          paused: false,
+          payment_problem: false,
+          first_session_back_at: null,
         },
       ],
     });
@@ -579,6 +712,7 @@ describe("EnrollmentsService.getMyEnrollments", () => {
       starts_at: `${date}T17:00:00+00:00`,
       ends_at: `${date}T18:30:00+00:00`,
       cancelled,
+      paused: false,
     };
   }
 
@@ -603,15 +737,61 @@ describe("EnrollmentsService.getMyEnrollments", () => {
         startsAt: new Date("2026-10-13T17:00:00Z"),
         endsAt: new Date("2026-10-13T18:30:00Z"),
         cancelled: true,
+        paused: false,
       },
       {
         date: "2026-10-20",
         startsAt: new Date("2026-10-20T17:00:00Z"),
         endsAt: new Date("2026-10-20T18:30:00Z"),
         cancelled: false,
+        paused: false,
       },
     ]);
     expect(bobby?.plan).toEqual([]);
+  });
+
+  it("marks a paused card with its first session back, and an overdue pause as a payment problem", async () => {
+    mockBackend([rawRow("e1", "Alex"), rawRow("e2", "Bobby")], {
+      rows: [
+        {
+          enrollment_id: "e1",
+          seat_id: "seat-e1",
+          // A paused subscription is stored active.
+          status: "active",
+          current_period_end: null,
+          cancel_at: null,
+          paused: true,
+          payment_problem: false,
+          first_session_back_at: "2027-03-01T17:00:00+00:00",
+        },
+        {
+          enrollment_id: "e2",
+          seat_id: "seat-e2",
+          status: "active",
+          current_period_end: null,
+          cancel_at: null,
+          paused: true,
+          payment_problem: true,
+          first_session_back_at: null,
+        },
+      ],
+    });
+
+    const result = await service.getMyEnrollments("customer");
+
+    const alex = result.find((r) => r.enrollmentId === "e1");
+    const bobby = result.find((r) => r.enrollmentId === "e2");
+    expect(alex).toMatchObject({
+      paused: true,
+      paymentProblem: false,
+      firstSessionBackAt: new Date("2027-03-01T17:00:00Z"),
+      subscriptionEndsAt: null,
+    });
+    expect(bobby).toMatchObject({
+      paused: true,
+      paymentProblem: true,
+      firstSessionBackAt: null,
+    });
   });
 
   // Unlike the badges, the plan is what every card's session comes from: an

@@ -48,12 +48,27 @@ export interface SessionFeedGamer {
  * session's register is whoever was placed in the group at some point during
  * it — see `sessionRegister` — and a member who has since left or moved is
  * still on the sessions they were placed for.
+ *
+ * `pauses` are the pauses of the placement's seat: a member one of them covers
+ * for the whole of a session is not on its register.
  */
 export interface SessionFeedPlacement {
   participantId: string;
   firstName: string;
   startedAt: Date;
   endedAt: Date | null;
+  pauses: readonly SessionFeedPause[];
+}
+
+/**
+ * One pause of a placement's seat: from `startedAt` until `until`, where it
+ * effectively ends by the database's clock, or `null` when no end is in sight.
+ * The end is the database's answer, so the register is placed without asking
+ * the app's clock.
+ */
+export interface SessionFeedPause {
+  startedAt: Date;
+  until: Date | null;
 }
 
 /**

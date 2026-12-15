@@ -3409,6 +3409,44 @@ export type Database = {
           },
         ]
       }
+      seat_pauses: {
+        Row: {
+          created_at: string
+          end_cause: Database["public"]["Enums"]["pause_end_cause"] | null
+          ended_at: string | null
+          id: string
+          resumes_at: string | null
+          seat_id: string
+          started_at: string
+        }
+        Insert: {
+          created_at?: string
+          end_cause?: Database["public"]["Enums"]["pause_end_cause"] | null
+          ended_at?: string | null
+          id?: string
+          resumes_at?: string | null
+          seat_id: string
+          started_at: string
+        }
+        Update: {
+          created_at?: string
+          end_cause?: Database["public"]["Enums"]["pause_end_cause"] | null
+          ended_at?: string | null
+          id?: string
+          resumes_at?: string | null
+          seat_id?: string
+          started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seat_pauses_seat_fkey"
+            columns: ["seat_id"]
+            isOneToOne: false
+            referencedRelation: "seats"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       seat_placements: {
         Row: {
           created_at: string
@@ -3512,6 +3550,7 @@ export type Database = {
           started_by: string | null
           is_held: boolean | null
           is_live: boolean | null
+          pause_state: Json | null
         }
         Insert: {
           booking_id?: string | null
@@ -5771,6 +5810,9 @@ export type Database = {
           cancel_at: string
           current_period_end: string
           enrollment_id: string
+          first_session_back_at: string
+          paused: boolean
+          payment_problem: boolean
           seat_id: string
           status: string
         }[]
@@ -5855,6 +5897,7 @@ export type Database = {
           cancelled: boolean
           ends_at: string
           enrollment_id: string
+          paused: boolean
           session_date: string
           starts_at: string
         }[]
@@ -5956,6 +5999,13 @@ export type Database = {
       group_final_session_date: {
         Args: { p_group_id: string }
         Returns: string
+      }
+      group_members_during: {
+        Args: { p_ends_at: string; p_group_id: string; p_starts_at: string }
+        Returns: {
+          participant_id: string
+          seat_id: string
+        }[]
       }
       group_members_now: {
         Args: { p_group_id: string }
@@ -6097,6 +6147,8 @@ export type Database = {
         Returns: boolean
       }
       is_public_team_photo: { Args: { p_name: string }; Returns: boolean }
+      is_seat_pause_overdue: { Args: { p_seat_id: string }; Returns: boolean }
+      is_seat_paused: { Args: { p_seat_id: string }; Returns: boolean }
       is_subscription_shaped: {
         Args: {
           p_mode: Database["public"]["Enums"]["billing_mode"]
@@ -6249,6 +6301,12 @@ export type Database = {
       offer_session_substitution_for_discord_user: {
         Args: { p_discord_user_id: string; p_request_id: string }
         Returns: Json
+      }
+      pause_state: {
+        Args: { "": Database["public"]["Tables"]["seats"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.pause_state with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
       pin_is_set: { Args: never; Returns: boolean }
       planned_group_sessions: {
@@ -6548,12 +6606,26 @@ export type Database = {
         }
         Returns: Json
       }
+      seat_first_session_back_at: {
+        Args: { p_seat_id: string }
+        Returns: string
+      }
       seat_offer_deadline: {
         Args: { "": Database["public"]["Tables"]["waitlist_entries"]["Row"] }
         Returns: {
           error: true
         } & "the function public.seat_offer_deadline with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
+      seat_pause_effective_end: {
+        Args: { p_ended_at: string; p_resumes_at: string }
+        Returns: string
+      }
+      seat_pause_resume_grace: { Args: never; Returns: string }
+      seat_paused_throughout: {
+        Args: { p_ends_at: string; p_seat_id: string; p_starts_at: string }
+        Returns: boolean
+      }
+      seat_pauses_document: { Args: { p_seat_id: string }; Returns: Json }
       sells_seats_by_session: {
         Args: { p_product_type: Database["public"]["Enums"]["product_type"] }
         Returns: boolean
@@ -6764,6 +6836,15 @@ export type Database = {
         }
         Returns: Json
       }
+      sync_seat_pause: {
+        Args: {
+          p_paused_since?: string
+          p_resumes_at?: string
+          p_scheduled_for?: string
+          p_seat_id: string
+        }
+        Returns: Json
+      }
       toggle_chat_reaction: {
         Args: { p_code: string; p_message_id: string }
         Returns: boolean
@@ -6946,6 +7027,7 @@ export type Database = {
       marketing_consent_type: "school_of_gaming" | "lynx_educate"
       notification_channel: "email"
       notification_kind: "session_report_copy"
+      pause_end_cause: "resumed" | "seat_ended"
       payment_purpose:
         | "bundle"
         | "subscription_invoice"
@@ -7182,6 +7264,7 @@ export const Constants = {
       marketing_consent_type: ["school_of_gaming", "lynx_educate"],
       notification_channel: ["email"],
       notification_kind: ["session_report_copy"],
+      pause_end_cause: ["resumed", "seat_ended"],
       payment_purpose: [
         "bundle",
         "subscription_invoice",

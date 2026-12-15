@@ -24,24 +24,42 @@ const instant = z
  * one group with its cancellation folded into `cancelled`. A row without the
  * flag is a plan read with no cancellations in view, which is `false`.
  */
-export const plannedSessionRow = z
-  .object({
-    /** Product-local `YYYY-MM-DD`: the session's identity with its group. */
-    session_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    starts_at: instant,
-    ends_at: instant,
-    cancelled: z.boolean().optional(),
-  })
-  .transform((row) => ({
+const plannedSessionFields = z.object({
+  /** Product-local `YYYY-MM-DD`: the session's identity with its group. */
+  session_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  starts_at: instant,
+  ends_at: instant,
+  cancelled: z.boolean().optional(),
+});
+
+function toPlannedSession(row: z.output<typeof plannedSessionFields>) {
+  return {
     date: row.session_date,
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     cancelled: row.cancelled ?? false,
-  }));
+  };
+}
+
+export const plannedSessionRow = plannedSessionFields.transform(toPlannedSession);
 
 export type PlannedSession = z.output<typeof plannedSessionRow>;
 
 export const plannedSessionRows = z.array(plannedSessionRow);
+
+/**
+ * A family's plan row: a plan row of one seat with `paused`, whether one pause
+ * of the seat covers the whole session (`seat_paused_throughout`). A paused
+ * session is listed, shown as paused and not joined. A row without the flag is
+ * not paused.
+ */
+export const seatPlannedSessionRow = plannedSessionFields
+  .extend({ paused: z.boolean().optional() })
+  .transform((row) => ({ ...toPlannedSession(row), paused: row.paused ?? false }));
+
+export type SeatPlannedSession = z.output<typeof seatPlannedSessionRow>;
+
+export const seatPlannedSessionRows = z.array(seatPlannedSessionRow);
 
 /**
  * How many sessions that have not yet closed an open-ended product's lists

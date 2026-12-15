@@ -349,6 +349,7 @@ const PLACEMENTS = [
   ...member,
   started_at: "2025-09-01T00:00:00.000Z",
   ended_at: null,
+  pauses: [],
 }));
 
 /**

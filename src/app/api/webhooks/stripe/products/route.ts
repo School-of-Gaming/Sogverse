@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe/client";
 import { currentPeriodEndOf } from "@/lib/stripe/subscription-period";
+import { seatPauseReportOf } from "@/lib/stripe/subscription-pause";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   confirmBookingRpcResult,
   endSeatRpcResult,
+  syncSeatPauseRpcResult,
 } from "@/services/enrollments/enrollments.contracts";
 import { sendProductConfirmationEmail } from "@/services/enrollments/product-confirmation-email.server";
 import { isSupportedCurrency } from "@/lib/constants/currency";
@@ -534,6 +536,10 @@ async function handleInvoicePaid(admin: Admin, event: Stripe.InvoicePaidEvent) {
   // and this handler writes the first one when the money actually moves. An
   // invoice settled at €0 (a coupon, a credit balance) records nothing either.
   if (!subId || invoice.billing_reason === "subscription_create") return;
+  // The resumption invoice after a pause can be recorded from the update that
+  // takes the subscription out of `paused` as well (see there): whichever of
+  // the two events arrives first records it, and the other writes nothing.
+  if (await isInvoiceRecorded(admin, invoice.id)) return;
   const { data: famSub, error: famSubErr } = await admin
     .from("family_subscriptions")
     .select("customer_id, seat_id, seat:seats!inner(product_id)")
@@ -575,7 +581,7 @@ async function handleSubscriptionUpdated(
   // with the update never written.
   const { data: ours, error: oursErr } = await admin
     .from("family_subscriptions")
-    .select("id, updated_at, ended_at")
+    .select("id, updated_at, ended_at, customer_id, seat_id, seat:seats!inner(product_id)")
     .eq("stripe_subscription_id", sub.id)
     .maybeSingle();
   if (oursErr) throw oursErr;
@@ -629,6 +635,143 @@ async function handleSubscriptionUpdated(
   // turned a rejected status into a no-op the route still answered 200 to: the
   // row silently kept its previous status forever and nothing anywhere said so.
   if (error) throw error;
+
+  await reconcileSeatPause(admin, event, {
+    seatId: ours.seat_id,
+    customerId: ours.customer_id,
+    productId: ours.seat.product_id,
+  });
+}
+
+/**
+ * Brings the seat's pause in line with what Stripe says of the subscription
+ * now, and records the resumption payment when the subscription leaves a pause.
+ *
+ * A pause arrives as nothing but `customer.subscription.updated`: the portal
+ * scheduling one attaches a subscription schedule, the pause taking effect
+ * moves the status to `paused`, a resume moves it back, and removing a
+ * scheduled pause or a failed resumption payment releases the schedule. The
+ * dates are on the schedule, which the payload carries only as an id, and
+ * Stripe delivers out of order, so the payload is used only to decide whether
+ * to look: the report is derived from the subscription retrieved fresh, and a
+ * stale `paused` arriving after the resume reports what is true now.
+ *
+ * Looking costs a Stripe call, so an update with no sign of a pause — the
+ * monthly renewal — makes none: the payload is paused or carries a schedule,
+ * or the change it describes touched either, or the seat holds a pause not yet
+ * ended (the update that ends one may carry no other sign of it).
+ */
+async function reconcileSeatPause(
+  admin: Admin,
+  event: Stripe.CustomerSubscriptionUpdatedEvent,
+  seat: { seatId: string; customerId: string; productId: string },
+) {
+  const sub = event.data.object;
+  const previous = event.data.previous_attributes ?? {};
+  const leftPause = previous.status === "paused";
+  const signalled =
+    sub.status === "paused" ||
+    Boolean(sub.schedule) ||
+    leftPause ||
+    "schedule" in previous;
+  if (!signalled) {
+    const { data: openPause, error: openPauseErr } = await admin
+      .from("seat_pauses")
+      .select("id")
+      .eq("seat_id", seat.seatId)
+      .is("ended_at", null)
+      .maybeSingle();
+    if (openPauseErr) throw openPauseErr;
+    if (!openPause) return;
+  }
+
+  const fresh = await stripe.subscriptions.retrieve(sub.id, {
+    expand: ["schedule"],
+  });
+  const report = seatPauseReportOf(fresh);
+  const { data, error } = await admin.rpc("sync_seat_pause", {
+    p_seat_id: seat.seatId,
+    p_paused_since: report.pausedSince,
+    p_scheduled_for: report.scheduledFor,
+    p_resumes_at: report.resumesAt,
+  });
+  if (error) throw new Error(`sync_seat_pause failed: ${error.message}`);
+  syncSeatPauseRpcResult.parse(data);
+
+  if (leftPause) await recordResumptionPayment(admin, event, seat);
+}
+
+/**
+ * The payment that resumed a paused subscription.
+ *
+ * Stripe charges the resumption invoice and moves the subscription back to
+ * `active` without sending `invoice.paid` for it when the payment succeeds at
+ * the planned resume, or at an early one; it sends one only when a failed
+ * resumption payment is retried. So the update leaving `paused` records the
+ * resumption invoice when it is paid and nothing has recorded it, and
+ * `invoice.paid` makes the same check: whichever arrives first records it. A
+ * redelivered update finds it recorded.
+ *
+ * The invoice is the one the event's own payload names as latest: at the
+ * moment the subscription left `paused` that is the resumption invoice, where
+ * the subscription's latest invoice now may be a later renewal by the time a
+ * delayed delivery is processed. Its id is fixed; whether it is paid is read
+ * fresh.
+ */
+async function recordResumptionPayment(
+  admin: Admin,
+  event: Stripe.CustomerSubscriptionUpdatedEvent,
+  seat: { seatId: string; customerId: string; productId: string },
+) {
+  const sub = event.data.object;
+  const invoiceId = expandableId(sub.latest_invoice);
+  // A subscription that has raised no invoice: a club bought before it starts
+  // may have none until its first charge.
+  if (invoiceId === null) return;
+  if (await isInvoiceRecorded(admin, invoiceId)) return;
+  const invoice = await stripe.invoices.retrieve(invoiceId);
+  if (
+    invoice.status !== "paid" ||
+    invoice.billing_reason === "subscription_create"
+  ) {
+    return;
+  }
+
+  // An invoice settled at €0 records nothing (see the helper).
+  await recordPayment(admin, {
+    stripeEventId: event.id,
+    customerId: seat.customerId,
+    amountCents: invoice.amount_paid,
+    currency: invoice.currency,
+    purpose: "subscription_invoice",
+    seatId: seat.seatId,
+    productId: seat.productId,
+    stripePaymentIntentId: null,
+    stripeInvoiceId: invoice.id,
+    metadata: {
+      stripeSubscriptionId: sub.id,
+      billingReason: invoice.billing_reason,
+    },
+  });
+}
+
+/**
+ * Whether a payment row already carries this Stripe invoice: what spares the
+ * resume path its Stripe read. The unique index on the invoice id is what
+ * guarantees one row when two recorders pass this check at once.
+ */
+async function isInvoiceRecorded(
+  admin: Admin,
+  invoiceId: string,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("payments")
+    .select("id")
+    .eq("stripe_invoice_id", invoiceId)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data !== null;
 }
 
 /**
@@ -661,15 +804,14 @@ type FamilySubscriptionStatus =
  *                                       stopped trying to collect.
  *   `incomplete_expired` → `cancelled`  The first payment never completed and the
  *                                       subscription can no longer be paid.
- *   `paused`             → `past_due`   We never pause a subscription on purpose,
- *                                       so this can only arrive from a hand
- *                                       action in the Stripe dashboard. `past_due`
- *                                       is the nearest thing we model — not
- *                                       collecting, seat retained — and it is what
- *                                       raises the parent's payment-problem badge,
- *                                       which is the outcome we want for a
- *                                       subscription that has quietly stopped
- *                                       billing.
+ *   `paused`             → `active`     A paused subscription is alive and holds
+ *                                       its seat, and not billing is what the
+ *                                       parent asked for, not a payment problem.
+ *                                       That it is paused is the seat's pause
+ *                                       period, written beside the row by this
+ *                                       route, never a status. Like `trialing`,
+ *                                       overridden to `canceling` when the sub is
+ *                                       set to lapse.
  *
  * The two type positions do different jobs and both are load-bearing. The
  * `satisfies` clause is the completeness check: a status added to the SDK's union
@@ -689,7 +831,7 @@ const FAMILY_SUBSCRIPTION_STATUS: Record<
   incomplete: "incomplete",
   incomplete_expired: "cancelled",
   trialing: "active",
-  paused: "past_due",
+  paused: "active",
 } satisfies Record<Stripe.Subscription.Status, FamilySubscriptionStatus>;
 
 /**
@@ -702,10 +844,10 @@ const FAMILY_SUBSCRIPTION_STATUS: Record<
  * because it is what the parent's "ending soon" badge and the access-until date
  * key on. `cancel_at` is the whole signal — a cancellation made in Stripe's
  * customer portal sets it and leaves `cancel_at_period_end` false, so that
- * boolean is never read. It has to cover `trialing` as well as `active` —
+ * boolean is never read. It has to cover every status that maps to `active` —
  * Stripe leaves a cancelling subscription at `trialing` for the rest of its
- * trial, and with `trialing` mapping to `active` a parent who cancels mid-trial
- * would otherwise read as plainly active, with no badge and no end date.
+ * trial, and staff can set an end on a paused one, and either would otherwise
+ * read as plainly active, with no badge and no end date.
  * `past_due` is deliberately not included: the parent-facing badges treat
  * "ending soon" and "payment problem" as mutually exclusive, and a failing card
  * is the more urgent of the two.
@@ -715,7 +857,9 @@ function mapSubscriptionStatus(
 ): FamilySubscriptionStatus | null {
   if (
     sub.cancel_at !== null &&
-    (sub.status === "active" || sub.status === "trialing")
+    (sub.status === "active" ||
+      sub.status === "trialing" ||
+      sub.status === "paused")
   ) {
     return "canceling";
   }
@@ -863,7 +1007,11 @@ async function recordPayment(admin: Admin, params: InsertPaymentParams) {
     stripe_invoice_id: params.stripeInvoiceId,
     metadata: params.metadata,
   });
-  // The re-run of an event that died after its payment landed: recorded once.
+  // Already recorded, by either of the two UNIQUEs: the re-run of an event that
+  // died after its payment landed (stripe_event_id), or the other recorder of
+  // the same invoice getting there first (stripe_invoice_id) — `invoice.paid`
+  // and the update leaving a pause, processed at once, both pass the
+  // recorded-yet check, and the index lets one row in.
   if (error && error.code !== "23505") throw error;
 }
 

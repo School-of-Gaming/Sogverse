@@ -27,7 +27,9 @@ CREATE FUNCTION public.session_room_placements(p_group_id uuid, p_opens_at times
                      AND s.end_cause = 'session_over'
                      AND p_opens_at < sp.ended_at)
                   )
-         );
+         )
+     -- Paused now: out from the instant the pause starts until it ends.
+     AND NOT public.is_seat_paused(m.seat_id);
 $$;
 
 
@@ -35,7 +37,7 @@ $$;
 -- Name: FUNCTION session_room_placements(p_group_id uuid, p_opens_at timestamp with time zone, p_closes_at timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.session_room_placements(p_group_id uuid, p_opens_at timestamp with time zone, p_closes_at timestamp with time zone) IS 'Internal: the seats a session''s room admits now, each with its participant — the one rule for a seat-holder in a session''s voice room, its zones and its chat. A seat on the register of the window [p_opens_at, p_closes_at), five minutes either side of the session (group_placements_during), with a placement in the group that started before the window closes and has not ended by now() — or, on a dated seat whose day ran its course (seat end cause session_over, placement ended with its seat at the day''s end), that ended inside the window, as a session late in the evening or past midnight reaches. So a gamer booked for a date is in from the lead-in to the window''s close, while a placement someone ended — an admin removal, a regroup, any end an actor made — admits nobody from its end on, mid-session or after. Asked by is_placed_in_session_window for the caller, by chat_channel_roster_ids for a channel''s roster, and by the voice token route on the joiner''s behalf. Not granted to `authenticated`.';
+COMMENT ON FUNCTION public.session_room_placements(p_group_id uuid, p_opens_at timestamp with time zone, p_closes_at timestamp with time zone) IS 'Internal: the seats a session''s room admits now, each with its participant — the one rule for a seat-holder in a session''s voice room, its zones and its chat. A seat on the register of the window [p_opens_at, p_closes_at), five minutes either side of the session (group_placements_during), with a placement in the group that started before the window closes and has not ended by now() — or, on a dated seat whose day ran its course (seat end cause session_over, placement ended with its seat at the day''s end), that ended inside the window, as a session late in the evening or past midnight reaches — and that is not paused now (is_seat_paused). So a gamer booked for a date is in from the lead-in to the window''s close, while a placement someone ended — an admin removal, a regroup, any end an actor made — admits nobody from its end on, mid-session or after; a paused participant is out from the instant the pause starts, and in again from the instant it ends, the window''s register still holding a pause that ends before the window closes. Asked by is_placed_in_session_window for the caller, by chat_channel_roster_ids for a channel''s roster, and by the voice token route on the joiner''s behalf. Not granted to `authenticated`.';
 
 
 --

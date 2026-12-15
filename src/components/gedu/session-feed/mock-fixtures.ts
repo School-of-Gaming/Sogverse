@@ -807,6 +807,7 @@ function placementsWithLateJoiner(
     firstName: gamer.firstName,
     startedAt: gamer.id === SESSION_FEED_LATE_JOINER_ID ? joined : FOUNDING,
     endedAt: null,
+    pauses: [],
   }));
 }
 

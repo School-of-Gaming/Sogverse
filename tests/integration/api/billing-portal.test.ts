@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 import { NextResponse } from "next/server";
-import { getString } from "../../helpers/json";
+import { asObject, getString } from "../../helpers/json";
 
 process.env.STRIPE_SECRET_KEY = "sk_test_billing_portal";
 process.env.NEXT_PUBLIC_SITE_URL = SITE_ORIGIN;
@@ -34,9 +34,11 @@ vi.mock("@/lib/stripe/portal-configuration", () => ({
 
 const mockResolveSeatStripeCustomerId = vi.fn();
 const mockOwnsStripeCustomer = vi.fn();
+const mockSeatPauseIsOverdue = vi.fn();
 vi.mock("@/services/billing/billing.server", () => ({
   resolveSeatStripeCustomerId: (...args: unknown[]) =>
     mockResolveSeatStripeCustomerId(...args),
+  seatPauseIsOverdue: (...args: unknown[]) => mockSeatPauseIsOverdue(...args),
   ownsStripeCustomer: (...args: unknown[]) => mockOwnsStripeCustomer(...args),
 }));
 
@@ -83,6 +85,7 @@ describe("POST /api/parent/billing-portal", () => {
     vi.clearAllMocks();
     mockGetLocale.mockResolvedValue("en");
     mockGetOrCreateStripeCustomer.mockResolvedValue("cus_test123");
+    mockSeatPauseIsOverdue.mockResolvedValue(false);
     mockPortalCreate.mockResolvedValue({
       url: "https://billing.stripe.com/session/test",
     });
@@ -219,6 +222,34 @@ describe("POST /api/parent/billing-portal", () => {
         flow_data: { type: "payment_method_update" },
       }),
     );
+  });
+
+  it("opens an overdue pause's seat on the portal's front page, where the unpaid invoice is", async () => {
+    mockAuthenticatedCustomer();
+    mockResolveSeatStripeCustomerId.mockResolvedValue("cus_migrated");
+    mockSeatPauseIsOverdue.mockResolvedValue(true);
+
+    const response = await POST(portalRequest({ seatId: SEAT_ID }));
+
+    expect(response.status).toBe(200);
+    expect(mockSeatPauseIsOverdue).toHaveBeenCalledWith(expect.anything(), SEAT_ID);
+    const params = asObject(mockPortalCreate.mock.calls[0][0]);
+    expect(params.customer).toBe("cus_migrated");
+    expect(params).not.toHaveProperty("flow_data");
+  });
+
+  it("asks about the pause only once the seat is proved the caller's", async () => {
+    mockAuthenticatedCustomer();
+    mockResolveSeatStripeCustomerId.mockResolvedValue(null);
+    mockSeatPauseIsOverdue.mockResolvedValue(true);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await POST(portalRequest({ seatId: SEAT_ID }));
+
+    expect(response.status).toBe(404);
+    expect(mockSeatPauseIsOverdue).not.toHaveBeenCalled();
+    expect(mockPortalCreate).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 
   it("refuses a seat that is not the caller's", async () => {

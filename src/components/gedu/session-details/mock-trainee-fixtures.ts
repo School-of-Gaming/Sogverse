@@ -154,7 +154,8 @@ export function buildTraineeWorkspaceFixture(now: Date): {
             address: club.site.address,
             public_note: club.site.publicNote,
           },
-    roster,
+    // Nobody on the fixture is paused.
+    roster: roster.map((member) => ({ ...member, pauses: [] })),
     sessions,
     // The group's assignment periods, as the club fixture's staffing reads them.
     gedus: club.staffingGedus.map((period) => ({

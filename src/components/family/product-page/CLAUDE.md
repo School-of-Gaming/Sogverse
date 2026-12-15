@@ -218,6 +218,19 @@ was seated at a session — on the register of one that started and ran — so a
 up, removed or demoted before its first session leaves no card. The page does not follow
 the card: an old link to such an enrollment still opens while it has a placement.
 
+**Rule: a paused participant's page says so to every audience, names the first session
+back, and draws no Join.** The notice under the masthead is the child's too, in their
+words: to a child it is time away, not a pause, so their notice and the tag on the sessions
+they miss say "Away" where a parent's say "Paused", and nothing tells them about payment.
+The parent's alone turns into the payment notice when the restart payment failed,
+worded for a club that stayed paused rather than a failing card. It names a session, never
+a billing date. A pause only scheduled ahead changes nothing here but the Join, which
+steps over the sessions it covers — taken out of the plan before the open-ended cut, as
+the My SOG card does, so a pause longer than the horizon still leaves a Join. The list
+never stops short of the next session the seat can join, however long the pause, and while
+paused a session already running when the pause began is drawn paused too: nothing on the
+page is Live or Next while the room would refuse the child.
+
 ## One fetch, and a scroll sentinel over it
 
 **Rule: the whole history arrives in one JSONB document; the feed pages nothing.** The

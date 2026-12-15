@@ -545,6 +545,9 @@ function messageForFailedMove(code: string | null, message: string): string {
   if (code === "23514" && message.includes("the price has changed")) {
     return `The subscription's price changed underneath this switch, so the seat was not moved. ${moved}, and that has to be sorted out in Stripe.`;
   }
+  if (code === "23514" && message.includes("the seat is paused")) {
+    return `This seat's subscription was paused, or a pause was scheduled, while the switch was running, so the seat was not moved. ${moved}, and that has to be sorted out in Stripe.`;
+  }
   if (isGroupNotOnTarget(code, message)) {
     return `That group is not a group of the target club, so the seat could not be moved. ${moved}, and that has to be sorted out in Stripe.`;
   }
@@ -566,7 +569,7 @@ function messageForFailedMove(code: string | null, message: string): string {
  * is an outage with no refusal to give, which is exactly the case the dialog
  * offers a retry for.
  *
- * `23514` covers four of the RPC's guards, and Postgres gives a raised
+ * `23514` covers five of the RPC's guards, and Postgres gives a raised
  * `check_violation` no constraint name, so the raised message is what separates
  * them — the substrings below are the load-bearing halves of those
  * `RAISE EXCEPTION` lines in the RPC's body
@@ -574,7 +577,7 @@ function messageForFailedMove(code: string | null, message: string): string {
  * one falls back to no refusal, which degrades to the generic wording rather
  * than to a wrong one.
  *
- * The fourth — a group that is not the target's — deliberately maps to no
+ * One — a group that is not the target's — deliberately maps to no
  * refusal. It is a malformed request from a client the sheet itself built, not
  * a fact about this seat an admin is told in the refusal vocabulary, so the
  * enum stays as it is and the answer is a plain 400 carrying
@@ -593,6 +596,7 @@ function refusalForFailedMove(
   // their wording can never be read as one of the refusals by accident.
   if (isExpectedStateLost(code, message)) return null;
   if (code === "23514" && !isGroupNotOnTarget(code, message)) {
+    if (message.includes("the seat is paused")) return "seat_paused";
     if (message.includes("(same product)")) return "same_product";
     if (message.includes("not active")) return "seat_not_active";
     if (message.includes("not a paid subscription club")) {

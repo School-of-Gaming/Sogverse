@@ -146,6 +146,14 @@
 -- family feed, the gedu's workspace and both Invoicing pages show the breaks
 -- (section 15).
 --
+-- THREE OF parent@example.com's CHILDREN ARE PAUSED, one in each state. Milo's
+-- Minecraft Java Club subscription is paused now, planned to resume three
+-- weeks after the build, so he has a first session back; Nea's Roblox Studio
+-- Club subscription passed its planned resume the day before the build
+-- without resuming, a payment problem; and Otso, who joined the Minecraft Java
+-- Club as the stack was built, has a pause scheduled from a week after the
+-- build to a month after that (section 19).
+--
 -- THE BUSINESS HAS A YEAR BEHIND IT. Forty-eight more families, signed up over
 -- the fourteen months before the build, subscribe to clubs, leave them, buy
 -- camps and fill a municipality's school-year club, and every sign-up above
@@ -1502,6 +1510,9 @@ BEGIN
     ('Minecraft Java Club', 'hugo@gamer.example.com',   'subscription_monthly'),
     ('Minecraft Java Club', 'aada@gamer.example.com',   'subscription_monthly'),
     ('Minecraft Java Club', 'leevi@gamer.example.com',  'subscription_monthly'),
+    -- Joined as the stack was built, so on no register section 9 writes up;
+    -- section 19 schedules his pause.
+    ('Minecraft Java Club', 'otso@gamer.example.com',   'subscription_monthly'),
     ('Roblox Studio Club', 'nea@gamer.example.com',    'subscription_monthly'),
     ('Roblox Studio Club', 'venla@gamer.example.com',  'subscription_monthly'),
     ('Roblox Studio Club', 'eino@gamer.example.com',   'subscription_monthly'),
@@ -5006,7 +5017,66 @@ $$;
 COMMIT;
 
 -- =============================================================================
--- 19. What landed
+-- 19. Three paused children
+-- =============================================================================
+-- parent@example.com paused three subscriptions in Stripe's customer portal,
+-- one of each state a pause can be read in. Each is written through
+-- sync_seat_pause, the Stripe webhook's own writer, as Stripe would report it;
+-- each seat's family_subscriptions row stays active, as a paused
+-- subscription's does (16.5 wrote it).
+--
+--   * Milo's Minecraft Java Club seat is paused now, from the end of his
+--     group's latest session written up (section 9), so no register already
+--     marked is one he was paused for, until a planned resume three weeks
+--     ahead: he has a first session back.
+--   * Nea's Roblox Studio Club seat was paused five days ago, planned to resume
+--     yesterday, and has not: the resumption payment is outstanding. The club
+--     has not met yet, so no register is touched.
+--   * Otso's Minecraft Java Club seat, taken as the stack was built, has a
+--     pause scheduled to start in a week and resume a month after that.
+BEGIN;
+SET LOCAL ROLE service_role;
+
+DO $$
+DECLARE
+  v_java   uuid := (SELECT product_id FROM public.product_translations
+                     WHERE locale = 'en' AND name = 'Minecraft Java Club');
+  v_studio uuid := (SELECT product_id FROM public.product_translations
+                     WHERE locale = 'en' AND name = 'Roblox Studio Club');
+  v_milo   uuid;
+  v_nea    uuid;
+  v_otso   uuid;
+  v_since  timestamptz;
+BEGIN
+  SELECT s.id INTO STRICT v_milo
+    FROM public.seats s JOIN public.profiles p ON p.id = s.participant_id
+   WHERE s.product_id = v_java AND p.email = 'milo@gamer.example.com';
+  SELECT s.id INTO STRICT v_nea
+    FROM public.seats s JOIN public.profiles p ON p.id = s.participant_id
+   WHERE s.product_id = v_studio AND p.email = 'nea@gamer.example.com';
+  SELECT s.id INTO STRICT v_otso
+    FROM public.seats s JOIN public.profiles p ON p.id = s.participant_id
+   WHERE s.product_id = v_java AND p.email = 'otso@gamer.example.com';
+
+  SELECT max(gs.ends_at) INTO STRICT v_since
+    FROM public.group_sessions gs
+    JOIN public.seat_placements pl
+      ON pl.group_id = gs.group_id AND pl.seat_id = v_milo AND pl.ended_at IS NULL
+   WHERE gs.ends_at <= now();
+
+  PERFORM public.sync_seat_pause(v_milo, p_paused_since => v_since,
+                                 p_resumes_at => now() + interval '21 days');
+  PERFORM public.sync_seat_pause(v_nea, p_paused_since => now() - interval '5 days',
+                                 p_resumes_at => now() - interval '1 day');
+  PERFORM public.sync_seat_pause(v_otso, p_scheduled_for => now() + interval '7 days',
+                                 p_resumes_at => now() + interval '37 days');
+END;
+$$;
+
+COMMIT;
+
+-- =============================================================================
+-- 20. What landed
 -- =============================================================================
 
 DO $$

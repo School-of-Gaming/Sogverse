@@ -175,12 +175,25 @@ export const geduFeedRosterEntry = z.object({
  * period overlaps the session, whether or not they are in the group now — by
  * the overlap rule the session feed's register helper states, the twin of the
  * database's register.
+ *
+ * `pauses` is every pause of the placement's seat, ended ones and ones
+ * scheduled ahead included, ordered by `started_at`: a member a pause covers
+ * for the whole of a session is not on its register. `until` is where the
+ * pause effectively ends by the database's clock — its end once it has ended,
+ * else its planned resume while that is ahead — and null when no end is in
+ * sight, so the register is placed without asking the app's clock.
  */
+export const groupPlacementPause = z.object({
+  started_at: z.string(),
+  until: z.string().nullable(),
+});
+
 export const groupPlacementEntry = z.object({
   participant_id: z.string(),
   first_name: z.string(),
   started_at: z.string(),
   ended_at: z.string().nullable(),
+  pauses: z.array(groupPlacementPause),
 });
 
 export type GroupPlacementEntry = z.infer<typeof groupPlacementEntry>;
@@ -502,6 +515,17 @@ export const traineeRosterEntry = z.object({
 export type TraineeRosterEntry = z.infer<typeof traineeRosterEntry>;
 
 /**
+ * A trainee feed's roster row: {@link traineeRosterEntry} with the member's
+ * seat's `pauses`, in the shape a placement carries them
+ * ({@link groupPlacementPause}). The feed carries no placement history, so
+ * the trainee's registers are built from the members now, and their pauses are
+ * what leaves a paused member off a session.
+ */
+export const traineeFeedRosterEntry = traineeRosterEntry.extend({
+  pauses: z.array(groupPlacementPause),
+});
+
+/**
  * One stored session as a trainee reads it: the family-facing record and who
  * last touched it, with the staff note absent and an empty register — a gamer
  * sees only their own mark.
@@ -548,7 +572,7 @@ export const traineeGroupFeed = z.object({
       public_note: z.string().nullable(),
     })
     .nullable(),
-  roster: z.array(traineeRosterEntry),
+  roster: z.array(traineeFeedRosterEntry),
   sessions: z.array(traineeFeedSession),
   gedus: z.array(sessionStaffPeriod),
   cancellations: z.array(sessionCancellation),

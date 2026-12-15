@@ -41,8 +41,9 @@ import { getPathname } from "@/i18n/navigation";
  * card.
  *
  * The enrollment rows answer everything about **this family's place in it**:
- * whether the card behind the subscription is failing, and when paid access
- * runs out on a membership the parent has cancelled. That is deliberately not
+ * whether the card behind the subscription is failing, whether the seat is
+ * paused and when the child is back, and when paid access runs out on a
+ * membership the parent has cancelled. That is deliberately not
  * on the feed document — the feed describes a group, and a group does not have
  * a billing state — and it comes from the very cache entry the dashboard's
  * corner badge reads, under the same key, so a card that badges a problem and
@@ -228,6 +229,10 @@ export function FamilyProductPage({
         // never meets a billing notice, and withholding the props here would
         // move that decision somewhere a future caller could get it wrong.
         paymentProblem={row?.paymentProblem ?? false}
+        // From the same row as the dashboard card, so the card and the page
+        // agree on whether the child is paused and when they are back.
+        paused={row?.paused ?? false}
+        firstSessionBackAt={row?.firstSessionBackAt ?? null}
         cancellation={
           accessUntil === null ? null : { accessUntil, lastSessionStart }
         }

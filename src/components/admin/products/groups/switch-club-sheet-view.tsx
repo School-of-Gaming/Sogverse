@@ -45,6 +45,7 @@ const REFUSAL_KEY = {
   no_target_price_in_currency: "noTargetPriceInCurrency",
   seat_not_active: "seatNotActive",
   no_live_subscription: "noLiveSubscription",
+  seat_paused: "seatPaused",
   target_not_paid_subscription_club: "targetNotPaidSubscriptionClub",
   same_product: "sameProduct",
   already_on_target: "alreadyOnTarget",
