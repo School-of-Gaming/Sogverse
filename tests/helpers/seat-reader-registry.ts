@@ -187,6 +187,7 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "ownsStripeCustomer", kind: "history", why: "an ownership proof: any subscription the parent ever had shows the Stripe customer is theirs" },
   ],
   "src/services/enrollments/enrollments.service.ts": [
+    { in: "getPauseStatesForSeats", kind: "by-id", why: "the pause of each seat its caller names, by id, for the registrations tool's seats, which the groups snapshot already read as holding their place now; the pause itself is the database's answer now (pause_state)" },
     { in: "getSeatCounts", kind: "now", why: "the picker locks a child out as signed up while a seat holds its place (is_held); an ended seat leaves them free to sign up again" },
     { in: "getConfirmation", kind: "by-id", why: "the seat a confirmation link names, which reads as null unless it holds its place (is_held)" },
     { in: "getConfirmation", kind: "by-id", why: "that seat's own enrollment, for the participant's name" },

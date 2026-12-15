@@ -15,7 +15,8 @@ import { MCP_TEST_ORIGIN as ORIGIN, callTool, resultText } from "../../helpers/m
  *
  * The registrations tool is shown the same way, over the groups and photo
  * consent services: the snapshot reaches the answer whole, the consents are
- * read for exactly the people holding its seats, and a refusal is a tool error.
+ * read for exactly the people holding its seats, each seat carries its pause as
+ * the enrollments service reads it, and a refusal is a tool error.
  */
 
 const mockGetClaims = vi.fn();
@@ -36,7 +37,7 @@ vi.mock("@/services/products/products.service", () => ({
   ProductsService: vi.fn(() => products),
 }));
 
-const enrollments = { getSeatCounts: vi.fn() };
+const enrollments = { getSeatCounts: vi.fn(), getPauseStatesForSeats: vi.fn() };
 vi.mock("@/services/enrollments/enrollments.service", () => ({
   EnrollmentsService: vi.fn(() => enrollments),
 }));
@@ -79,6 +80,25 @@ function countsFor(
         waitlistCount: taken[productId]?.waitlist ?? 0,
         myGamerStates: {},
       })),
+    );
+}
+
+/**
+ * The pause read's answer: every seat asked about, not paused unless given.
+ */
+function pausesFor(
+  given: Partial<
+    Record<string, { paused: boolean; overdue: boolean; firstSessionBackAt: string | null }>
+  > = {},
+) {
+  return (seatIds: readonly string[]) =>
+    Promise.resolve(
+      new Map(
+        seatIds.map((seatId) => [
+          seatId,
+          given[seatId] ?? { paused: false, overdue: false, firstSessionBackAt: null },
+        ]),
+      ),
     );
 }
 
@@ -169,6 +189,8 @@ beforeEach(() => {
   products.listVisibleListingAmong.mockReset();
   enrollments.getSeatCounts.mockReset();
   enrollments.getSeatCounts.mockImplementation(countsFor());
+  enrollments.getPauseStatesForSeats.mockReset();
+  enrollments.getPauseStatesForSeats.mockImplementation(pausesFor());
   mockRpc.mockReset();
   mockRpc.mockResolvedValue({ data: [], error: null });
   groups.getProductGroups.mockReset();
@@ -754,6 +776,9 @@ describe("get_product_registrations", () => {
     waitlist: [entry(QUEUED)],
   };
 
+  /** The pause fields a seat not paused carries in the answer. */
+  const NOT_PAUSED = { paused: false, pause_overdue: false, first_session_back_at: null };
+
   const registrations = (productId: string = EVENT) =>
     callTool(POST, "get_product_registrations", { productId });
 
@@ -787,6 +812,13 @@ describe("get_product_registrations", () => {
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toEqual({
       ...SNAPSHOT,
+      groups: [
+        {
+          ...SNAPSHOT.groups[0],
+          members: [{ ...SNAPSHOT.groups[0].members[0], ...NOT_PAUSED }],
+        },
+      ],
+      unassigned: SNAPSHOT.unassigned.map((seat) => ({ ...seat, ...NOT_PAUSED })),
       sessions: [],
       photoConsentTypesAsked: ["lynx_educate"],
       photoConsents: rows,
@@ -795,6 +827,76 @@ describe("get_product_registrations", () => {
       photoAllowed: { [GROUPED]: true, [QUEUED]: false },
     });
     expect(JSON.parse(resultText(result))).toEqual(result.structuredContent);
+  });
+
+  it("leaves out a seat deleted between the snapshot and the pause read", async () => {
+    groups.getProductGroups.mockResolvedValue(SNAPSHOT);
+    productPhotoConsents.getForProduct.mockResolvedValue([]);
+    // The unplaced child's seat is gone by the time its pause is asked for.
+    const gone = seat(UNPLACED).seat_id;
+    enrollments.getPauseStatesForSeats.mockImplementation(async (seatIds) => {
+      const states = await pausesFor()(seatIds);
+      states.delete(gone);
+      return states;
+    });
+
+    const result = await registrations();
+
+    expect(result.structuredContent).toMatchObject({
+      groups: [{ members: [{ seat_id: seat(GROUPED).seat_id }] }],
+      unassigned: [{ ...SNAPSHOT.unassigned[1], ...NOT_PAUSED }],
+    });
+  });
+
+  it("says of every seat whether it is paused, overdue and when the person is back, and nothing of a place in line", async () => {
+    groups.getProductGroups.mockResolvedValue(SNAPSHOT);
+    productPhotoConsents.getForProduct.mockResolvedValue([]);
+    enrollments.getPauseStatesForSeats.mockImplementation(
+      pausesFor({
+        [seat(GROUPED).seat_id]: {
+          paused: true,
+          overdue: false,
+          firstSessionBackAt: "2026-11-16T14:00:00+00:00",
+        },
+        [seat(UNPLACED).seat_id]: { paused: true, overdue: true, firstSessionBackAt: null },
+      }),
+    );
+
+    const result = await registrations();
+
+    // Asked once, for exactly the seats: grouped and unassigned, not the line.
+    expect(enrollments.getPauseStatesForSeats).toHaveBeenCalledTimes(1);
+    const [seatIds] = enrollments.getPauseStatesForSeats.mock.calls[0];
+    expect([...seatIds].sort()).toEqual(
+      [seat(GROUPED).seat_id, seat(UNPLACED).seat_id, seat(ADULT).seat_id].sort(),
+    );
+    // Paused with a date back, overdue with none to name, not paused; the
+    // waiting-list entry, which holds no seat, carries none of the fields.
+    expect(result.structuredContent).toEqual({
+      ...SNAPSHOT,
+      groups: [
+        {
+          ...SNAPSHOT.groups[0],
+          members: [
+            {
+              ...SNAPSHOT.groups[0].members[0],
+              paused: true,
+              pause_overdue: false,
+              first_session_back_at: "2026-11-16T14:00:00+00:00",
+            },
+          ],
+        },
+      ],
+      unassigned: [
+        { ...SNAPSHOT.unassigned[0], paused: true, pause_overdue: true, first_session_back_at: null },
+        { ...SNAPSHOT.unassigned[1], ...NOT_PAUSED },
+      ],
+      waitlist: [entry(QUEUED)],
+      sessions: [],
+      photoConsentTypesAsked: [],
+      photoConsents: [],
+      photoAllowed: null,
+    });
   });
 
   it("says which date each seat and place in line of a trial is for", async () => {

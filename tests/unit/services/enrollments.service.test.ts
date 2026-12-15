@@ -247,6 +247,59 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
   });
 });
 
+describe("EnrollmentsService.getPauseStatesForSeats", () => {
+  let fetchMock: FetchMock;
+  let service: EnrollmentsService;
+
+  beforeEach(() => {
+    fetchMock = vi.fn<typeof fetch>();
+    service = new EnrollmentsService(createFetchStubbedClient(fetchMock));
+  });
+
+  it("reads each seat's pause_state by id, and keys the parsed pause by seat", async () => {
+    fetchMock.mockResolvedValue(
+      postgrestJson([
+        {
+          id: "seat-1",
+          pause_state: {
+            paused: true,
+            overdue: false,
+            first_session_back_at: "2026-11-16T14:00:00+00:00",
+          },
+        },
+        { id: "seat-2", pause_state: NOT_PAUSED },
+      ]),
+    );
+
+    const states = await service.getPauseStatesForSeats(["seat-1", "seat-2"]);
+
+    const url = requestedUrl(fetchMock.mock.calls[0][0]);
+    expect(url.pathname).toBe("/rest/v1/seats");
+    expect(url.searchParams.get("select")).toBe("id,pause_state");
+    expect(url.searchParams.get("id")).toBe("in.(seat-1,seat-2)");
+    expect(Object.fromEntries(states)).toEqual({
+      "seat-1": {
+        paused: true,
+        overdue: false,
+        firstSessionBackAt: "2026-11-16T14:00:00+00:00",
+      },
+      "seat-2": { paused: false, overdue: false, firstSessionBackAt: null },
+    });
+  });
+
+  it("throws rather than read a seat's unanswered pause as not paused", async () => {
+    fetchMock.mockResolvedValue(postgrestJson([{ id: "seat-1", pause_state: null }]));
+
+    await expect(service.getPauseStatesForSeats(["seat-1"])).rejects.toThrow();
+  });
+
+  it("throws when the read errors", async () => {
+    fetchMock.mockResolvedValue(postgrestError("boom"));
+
+    await expect(service.getPauseStatesForSeats(["seat-1"])).rejects.toThrow();
+  });
+});
+
 describe("EnrollmentsService.getMyEnrollments", () => {
   const RPC_PATH = "/rest/v1/rpc/get_my_enrollment_subscription_states";
   const PLAN_PATH = "/rest/v1/rpc/get_my_planned_sessions";

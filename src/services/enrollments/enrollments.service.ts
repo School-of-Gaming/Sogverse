@@ -15,6 +15,7 @@ import {
 } from "@/lib/constants/currency";
 import { seatAnswer } from "@/lib/constants/enrollments";
 import { gamersAttendSite } from "@/lib/products/delivery-mode";
+import { chunkKeys } from "@/lib/supabase/paging";
 import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import type { QueryData } from "@supabase/supabase-js";
 import {
@@ -726,6 +727,31 @@ export class EnrollmentsService {
         a.participantId.localeCompare(b.participantId) ||
         Date.parse(b.since) - Date.parse(a.since),
     );
+  }
+
+  /**
+   * Admin-only: the pause of each seat named, keyed by its id, as the seat's
+   * computed field `pause_state` answers an admin — the database's answer on
+   * its own clock. A seat deleted since its id was read is absent from the map; a
+   * non-admin's NULL throws rather than read as not paused.
+   */
+  async getPauseStatesForSeats(
+    seatIds: readonly string[],
+  ): Promise<Map<string, AdminSeatPauseState>> {
+    const states = new Map<string, AdminSeatPauseState>();
+    // One row per id, so each chunk is bounded by construction.
+    const answers = await Promise.all(
+      chunkKeys(seatIds).map((batch) =>
+        this.supabase.from("seats").select("id, pause_state").in("id", batch),
+      ),
+    );
+    for (const { data, error } of answers) {
+      if (error) throw error;
+      for (const row of data) {
+        states.set(row.id, adminSeatPauseState.parse(row.pause_state));
+      }
+    }
+    return states;
   }
 
   /**
