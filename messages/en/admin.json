@@ -1677,6 +1677,9 @@
     "participationStatus": {
       "active": "Active",
       "waitlisted": "Waitlisted",
+      "paused": "Paused",
+      "pausedPaymentFailed": "Paused · payment failed",
+      "pausedBack": "Back {date}",
       "ended": "Ended"
     },
     "emailVerified": "Email verified",

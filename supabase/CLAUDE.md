@@ -617,7 +617,7 @@ whether it means now, a session, or the history.**
   billing date; the child sees themselves "away"; an educator and an admin see a planned
   absence on the session cards, the child named as not coming on each session ahead the
   pause covers; and an admin sees the pause itself, its return and a failed restart
-  payment, on the admin user page, as a pause icon beside the club in the gamer's places.
+  payment, on the admin user page, on the status chip of the club in the gamer's places.
   No roster and no gamer chip says anything of a pause. So no educator's document carries
   a pause except as each placement's `pauses` (with its `until`, the planned resume while
   it is ahead), from which the client rebuilds the registers and who is not coming. A

@@ -1677,6 +1677,9 @@
     "participationStatus": {
       "active": "Aktiivinen",
       "waitlisted": "Jonossa",
+      "paused": "Tauolla",
+      "pausedPaymentFailed": "Tauolla · maksu epäonnistui",
+      "pausedBack": "Palaa {date}",
       "ended": "Päättynyt"
     },
     "emailVerified": "Sähköposti vahvistettu",

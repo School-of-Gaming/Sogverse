@@ -1677,6 +1677,9 @@
     "participationStatus": {
       "active": "vangtaH",
       "waitlisted": "loStaH",
+      "paused": "yev",
+      "pausedPaymentFailed": "yev · Huch luj",
+      "pausedBack": "chegh {date}",
       "ended": "rInpu’"
     },
     "emailVerified": "ngu’lu’pu’ QIn Daq",

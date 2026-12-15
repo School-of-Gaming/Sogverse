@@ -1677,6 +1677,9 @@
     "participationStatus": {
       "active": "Aktiv",
       "waitlisted": "På väntelista",
+      "paused": "Pausad",
+      "pausedPaymentFailed": "Pausad · betalningen misslyckades",
+      "pausedBack": "Tillbaka {date}",
       "ended": "Avslutad"
     },
     "emailVerified": "E-postadress verifierad",

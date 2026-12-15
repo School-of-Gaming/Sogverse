@@ -1677,6 +1677,9 @@
     "participationStatus": {
       "active": "Actif",
       "waitlisted": "En liste d’attente",
+      "paused": "En pause",
+      "pausedPaymentFailed": "En pause · paiement échoué",
+      "pausedBack": "Retour {date}",
       "ended": "Terminé"
     },
     "emailVerified": "Adresse e-mail vérifiée",

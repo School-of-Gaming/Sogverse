@@ -14,7 +14,11 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Avatar } from "@/components/ui/avatar";
 import { Identicon } from "@/components/ui/identicon";
-import { UserPlacePauseMark } from "@/components/admin/user-place-pause-mark";
+import {
+  USER_PLACE_CHIP_STYLES,
+  userPlaceChipOf,
+  type UserPlaceChip,
+} from "@/components/admin/user-place-chip";
 import { GeduCoverageEditor } from "@/components/gedu/gedu-coverage-editor";
 import { GeduCertificationCard } from "@/components/admin/gedu-certification-card";
 import { GeduQualificationsCard } from "@/components/admin/gedu-qualifications-card";
@@ -74,29 +78,6 @@ import slackMark from "@/assets/partners/slack-mark-color.svg";
 import type { GeduContractAcceptance } from "@/types";
 
 /**
- * A place's state, on the lifecycle chip's one shape: a neutral edge, no fill,
- * and the word in the state's own colour.
- *
- * Per state, on the same reading the product lifecycle chip takes: `seated` is
- * success, the state where the thing is working; `waitlisted` is info — a fact
- * an admin needs and did not ask for, where a warning on every queued row would
- * be table noise rather than a nudge; `ended` spends no colour at all, because
- * it is the quiet end and a mark on every finished seat would be the loudest
- * thing in a long list. None of them spends the brand's world colour: world
- * carries lore, display and identity in SOG-UI's tone grammar, and a lifecycle
- * state is not a place in the world. One shape for every state, so a reader
- * never re-learns the chip per row.
- *
- * The colour never carries the meaning alone: the word is the state's name and
- * the hue reinforces it, so removing the colour loses nothing.
- */
-const STATUS_BADGE_STYLES: Record<AdminPlaceState, string> = {
-  seated: "border border-border bg-transparent text-success",
-  waitlisted: "border border-border bg-transparent text-info",
-  ended: "border border-border bg-transparent text-muted-foreground",
-};
-
-/**
  * A person's team profile record, and its public page's address while it is
  * live (`teamMemberPublicAddress`) — the list read only for a live profile.
  */
@@ -133,17 +114,17 @@ const SEAT_BADGE_STYLE = "border border-border bg-transparent text-muted-foregro
 function AssignedProductRow({
   href,
   name,
-  nameMark,
   detail,
   badgeLabel,
+  badgeTitle,
   badgeClassName,
 }: {
   href: ComponentProps<typeof Link>["href"];
   name: string;
-  /** A small mark drawn directly after the name, on its line; none by default. */
-  nameMark?: ReactNode;
   detail: ReactNode;
   badgeLabel: string;
+  /** The chip's hover text, where it has more to say than its word. */
+  badgeTitle?: string;
   badgeClassName: string;
 }) {
   return (
@@ -152,14 +133,11 @@ function AssignedProductRow({
       className="group flex items-center justify-between rounded-lg border border-border p-3 transition-colors hover:bg-hover hover:text-foreground"
     >
       <div className="min-w-0">
-        <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
-          <span className="truncate">{name}</span>
-          {nameMark}
-        </p>
+        <p className="truncate text-sm font-medium">{name}</p>
         {detail}
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <Badge variant="outline" className={badgeClassName}>
+        <Badge variant="outline" className={badgeClassName} title={badgeTitle}>
           {badgeLabel}
         </Badge>
         <NavChevron size="sm" />
@@ -390,9 +368,11 @@ export default async function AdminUserDetailPage({
   });
 
   const uiLocale = resolveLocale(locale);
-  const statusLabels: Record<AdminPlaceState, string> = {
+  const statusLabels: Record<UserPlaceChip, string> = {
     seated: t("participationStatus.active"),
     waitlisted: t("participationStatus.waitlisted"),
+    paused: t("participationStatus.paused"),
+    pausedPaymentFailed: t("participationStatus.pausedPaymentFailed"),
     ended: t("participationStatus.ended"),
   };
 
@@ -408,12 +388,14 @@ export default async function AdminUserDetailPage({
         product.product_translations,
         uiLocale,
       ).name.trim();
+      const chip = userPlaceChipOf(row);
+      // A paused place's chip says when the child is next at a session.
+      const backAt = chip === "paused" ? row.pause?.firstSessionBackAt : null;
       return (
         <AssignedProductRow
           key={row.id}
           href={ROUTES.admin.product(product.product_type, product.id)}
           name={name}
-          nameMark={<UserPlacePauseMark pause={row.pause} />}
           detail={
             <PlaceGroupLine
               placed={row.group !== null}
@@ -423,8 +405,20 @@ export default async function AdminUserDetailPage({
               needsGroupLabel={t("needsGroup")}
             />
           }
-          badgeLabel={statusLabels[row.state]}
-          badgeClassName={STATUS_BADGE_STYLES[row.state]}
+          badgeLabel={statusLabels[chip]}
+          badgeTitle={
+            backAt
+              ? t("participationStatus.pausedBack", {
+                  date: formatDate(backAt, locale, {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                    timeZone,
+                  }),
+                })
+              : undefined
+          }
+          badgeClassName={USER_PLACE_CHIP_STYLES[chip]}
         />
       );
     });
