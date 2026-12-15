@@ -109,7 +109,7 @@ The virtual zones (lobby + 4 Yty) and the custom-zone icon/color palette live in
 
 **Corollary: don't reconcile your own position against the occupancy ledger continuously — seed it once.** Reacting to the realtime occupancy stream to pin/release a gamer's position races a moderator's `moveUser` on free-then-move and needs a per-zone one-shot guard to tame. So occupancy is the **privacy** ledger (→ `canReceive`) only; position rides `moveUser` + self-move, with a single pull-in seed at join for the already-placed case. A dropped `moveUser` to an *online* member leaves only *their own view* stale until they rejoin — privacy (canReceive) holds throughout — which is the accepted trade for having no reconcile-and-guard apparatus.
 
-**Corollary: a member leaving a private zone briefly over-blocks, and that's fine.** Clearing occupancy is a server write that fires regardless of echo; until the DELETE propagates, owners still project the stale row, so outsiders are briefly blocked from a member who already left (fail-safe, self-healing). We accept that over locally "correcting" our own row out of the projection — that correction is what drops the row of a mod placed by another mod.
+**Corollary: a member leaving a private zone briefly over-blocks, and that's fine.** Clearing occupancy is a server write that fires regardless of echo; until the DELETE propagates, owners still project the stale row, so outsiders are briefly blocked from a member who already left (fail-safe, self-healing). We accept that over locally "correcting" our own row out of the projection — that correction would drop the row of a mod placed by another mod.
 
 ## Audio pipeline (Chrome + iOS constraints)
 

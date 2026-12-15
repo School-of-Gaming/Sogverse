@@ -181,7 +181,8 @@ ban, and the ESLint config says so.
 
   **A consumer that mounts an editable panel inside a `<form>` owes it one thing** — Enter
   in a text input is a browser's implicit submit of whichever form the input sits in. The
-  one such consumer is the read-only one and has no text input, so it owes nothing.
+  one consumer inside a form mounts the read-only panel, which has no text input, so it
+  owes nothing.
   Every other control here is a `type="button"` or a link and reaches its own route
   directly.
 

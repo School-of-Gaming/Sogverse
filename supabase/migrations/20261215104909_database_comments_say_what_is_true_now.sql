@@ -30,7 +30,7 @@ BEGIN
     --     on the group, so a role change or a re-add draws no second card).
     --
     -- `gedu_id` is carried through rather than dropped so the closing
-    -- `WHERE a.gedu_id = p_gedu_id` still reads as the statement it always was.
+    -- `WHERE a.gedu_id = p_gedu_id` reads as a plain filter on the seat.
     WITH seat AS (
       SELECT a0.product_id,
              a0.group_id,
@@ -207,8 +207,7 @@ BEGIN
            -- is what "the same code path, restricted to that date" means — no
            -- second computation, and in particular the creations condition (4)
            -- fires for a substitution only when the substitution date really is the run's
-           -- final occurrence. An ASSIGNMENT row sees every occurrence, as
-           -- before.
+           -- final occurrence. An ASSIGNMENT row sees every occurrence.
            AND (a.substitution_date IS NULL OR occurrence.session_date = a.substitution_date)
            -- A gedu owes only the sessions they were EXPECTED at
            -- (gedu_is_expected_at_session), whichever kind of seat this row

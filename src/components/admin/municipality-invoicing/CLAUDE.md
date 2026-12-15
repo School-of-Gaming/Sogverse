@@ -109,9 +109,8 @@ that is short is a question somebody asks, and a total that is long is one nobod
 **The term is the whole of the "had it begun" rule**: the plan is clipped to it, so a term
 that starts after the month being invoiced plans nothing there without a second test for it.
 
-A club's lifecycle is nowhere in this page's arithmetic, deliberately: a lifecycle test
-here once never passed and took every club's planned dates off the invoice. The term dates
-say everything the plan needs to know.
+A club's lifecycle is nowhere in this page's arithmetic, deliberately: the term dates say
+everything the plan needs to know.
 
 **A club is on the invoice iff it has at least one line of any kind in the month**, and a
 municipality is on it iff at least one of its clubs is. An empty club row would say it did
