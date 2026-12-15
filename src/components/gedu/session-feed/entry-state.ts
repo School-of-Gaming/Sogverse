@@ -528,8 +528,8 @@ export function isPausedThroughout(
  * in the order their first such period began.
  *
  * **This is what every per-session question is asked over**: the tally, the
- * register and read-side chips, the creations obligation, which marks a save
- * may write and who the report is mailed to. A member placed after the session
+ * register and read-side chips, the creations obligation and which marks a save
+ * may write. A member placed after the session
  * ended is not on it, so growing a group never reopens a finished session; a
  * member who has since left or moved is, so a past register stays accurate and
  * a gedu can still correct their mark.

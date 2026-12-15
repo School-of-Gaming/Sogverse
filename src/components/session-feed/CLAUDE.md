@@ -291,8 +291,9 @@ session — placed before it ended, and not moved out or gone before it started 
 gamer can arrive late or leave early and still have attended. Both intervals are half-open;
 a session whose end equals its start is that one instant, held or not. One helper in the
 workspace's entry-state module says it, the twin of the database's `group_placements_during`,
-and nothing restates it inline: the card, the editor, the completeness derivation, the save
-and the report mail all ask it. The feed document carries every placement period of the
+and nothing restates it inline: the card, the editor, the completeness derivation and the
+save all ask it. The report mail does not: it goes to the group's members over the session,
+paused or not ("What a session owes", above). The feed document carries every placement period of the
 group for it, ended ones included. A member one of their seat's pauses covers for the whole
 session is off it (the twin of `seat_paused_throughout`), asked by the same helper; each
 pause's end arrives already decided on the database's clock, so the client never consults

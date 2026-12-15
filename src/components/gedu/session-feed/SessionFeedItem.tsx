@@ -821,7 +821,7 @@ function SessionEntryBody({
         <div className="space-y-3 pb-1 pt-3">
           {/* Before the start, who is expected takes the slot the register's
               chips take once it opens — the two never share a card. An empty
-              list draws nothing, which is every paid card today. */}
+              list draws nothing. */}
           {expected !== null && <ExpectedChips expected={expected} />}
           {showAttendance && (
             <AttendanceSummary register={register} attendance={marks} />
