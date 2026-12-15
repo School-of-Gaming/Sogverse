@@ -678,6 +678,10 @@ describe("buildCreateInput", () => {
     const out = buildCreateInput(s, "municipality_club", muniConfig);
     expect(out.prices).toEqual([]);
     expect(out.billing_mode).toBe("external_contract");
+    // An online municipality club is anchored to its municipality, so its
+    // location travels even though gamers attend no site.
+    expect(out.delivery_mode).toBe("online");
+    expect(out.location_id).toBe("muni-id");
   });
 
   it("writes a consumer club's end_date only when one is opted in", () => {
