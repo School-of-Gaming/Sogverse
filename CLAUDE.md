@@ -151,7 +151,8 @@ System architecture lives in **colocated `CLAUDE.md` files** next to the code th
 | Voice — scheduled group rooms | `src/components/voice/` |
 | Voice — instant rooms | `src/components/voice/instant/` |
 | Discord bot | `src/app/api/discord/` |
-| Slack app — the link command and Accept | `src/app/api/slack/` |
+| Slack app — the commands, Accept and the feedback form | `src/app/api/slack/` |
+| Slack feedback — the form, the GitHub issue it files and the GitHub App's setup | `src/lib/slack-feedback/` |
 | Partner API (Lynx Educate) | `src/app/api/partner/` |
 | MCP server — AI apps acting as an admin, its OAuth gate and consent page | `src/lib/mcp/` |
 | SOG-UI — the UI language package and its demo | `packages/sog-ui/` |

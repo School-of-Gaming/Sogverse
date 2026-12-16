@@ -2,12 +2,13 @@
 
 The endpoint of Sogverse's own Slack app, which posts the substitution requests to the
 admins' channel (`src/lib/substitution-notifications/`, which also holds the app's setup),
-and the linking of an admin's Slack account to their Sogverse account.
+links an admin's Slack account to their Sogverse account, and files the admins' feedback
+as GitHub issues (`src/lib/slack-feedback/`).
 
-## One route for the command and the buttons
+## One route for the commands, the buttons and the form
 
-`/api/slack/interactions` is both the slash command's URL and the interactivity URL. It
-tells them apart by the form body — a `command` field is the command, a `payload` field an
+`/api/slack/interactions` is both the slash commands' URL and the interactivity URL. It
+tells them apart by the form body — a `command` field is a command, a `payload` field an
 interaction — and acknowledges anything it cannot place without acting on it.
 
 - **Slack's signature is the whole gate.** The request carries no session; nothing is
@@ -16,8 +17,10 @@ interaction — and acknowledges anything it cannot place without acting on it.
 - **Every answer is an empty 200 within Slack's three seconds**, and the work runs after
   it, answering through the request's `response_url` — ephemeral, so only the person who
   acted sees it. A success needs no reply: the channel's message changing is the answer.
-- **Any command name is the link command.** Staging's app calls it `/link-staging` and
-  prod's `/link`, so both fit in one workspace, and the app has no other command.
+- **A command is told apart by its name.** Staging's app names its commands with a
+  `-staging` suffix and prod's without, so both fit in one workspace: `/link` and
+  `/link-staging` are the link command, `/feedback` and `/feedback-staging` the feedback
+  command. Any other name is acknowledged and ignored.
 
 ## Accept acts as the linked admin
 
@@ -27,6 +30,23 @@ Slack user id — through the same approval body the web's dialog uses, then syn
 in-process. **An unlinked presser is answered link-first**: the reply carries a fresh link
 button and nothing is approved. A refusal is read out as one of the web dialog's four
 refusals, in English, naming nobody — the press carries only an offer id.
+
+## Feedback acts as the linked admin too
+
+`/feedback` opens a form whose submission files a GitHub issue credited to the linked
+admin, by name, "via Slack" (`src/lib/slack-feedback/` has the form, the issue and the
+GitHub App). Three things differ from the rest of the route:
+
+- **It works in one channel only**, the same for both apps; run anywhere else, it says where
+  and opens nothing. The channel sees everything that was filed.
+- **The form opens inside Slack's three seconds or not at all.** Opening it spends the
+  command's `trigger_id`, which Slack lets live three seconds, so the deferred work does
+  the linked-admin read and opens the form before anything else. An unlinked caller gets
+  the link button instead of the form.
+- **A submission carries no `response_url`.** The empty 200 closes the form; the linked
+  admin is checked again before filing, and the reporter is answered with an ephemeral
+  posted in the channel. A blank summary is the one request answered with a body — the
+  field's error, which keeps the form open.
 
 ## Previews from the admin testing page
 
@@ -47,4 +67,5 @@ Copied from Discord's linking (`src/app/api/discord/`), admins only. The command
 one-time token, stores only its SHA-256, and replies with a button to `/link-slack`, which
 gates itself and spends nothing on render; its confirm POSTs to `/api/slack/link`, which
 spends the token on the admin's own session. A token lasts ten minutes and works once. The
-link carries one capability: a press on Accept acts as that admin.
+link carries two capabilities: a press on Accept acts as that admin, and feedback is filed
+in their name.

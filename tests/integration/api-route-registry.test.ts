@@ -1625,7 +1625,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
           kind: "webhook",
           verifier: "slack-signature",
           reason:
-            "the Slack app's slash command and interactivity endpoint. There is no session — Slack's HMAC-SHA256 over the timestamp and raw body with the app's signing secret, compared in constant time and refused when the timestamp is more than five minutes off, is the authorization. Every request is answered with an empty 200 inside Slack's three seconds and the work runs after it",
+            "the Slack app's slash commands and interactivity endpoint. There is no session — Slack's HMAC-SHA256 over the timestamp and raw body with the app's signing secret, compared in constant time and refused when the timestamp is more than five minutes off, is the authorization. Every request is answered inside Slack's three seconds — an empty 200, or a feedback form's field error — and the work runs after it. The feedback command and its form act only for a Slack user linked to an admin account, checked on opening and again on submission",
         },
         body: {
           kind: "raw",
@@ -1891,7 +1891,9 @@ const NON_ROUTE_ADMIN_CLIENT_SITES: Record<string, string> = {
   "src/lib/discord-link-token.server.ts":
     "reads the Discord username and expiry of a /link token for the confirm page, which names the account before a Gedu or an admin links it; the token table is granted to the service role alone. The page calls it only past its Gedu-or-admin gate, and it only reads: the token is spent by consume_discord_link_token on the user's own session, behind the button's POST",
   "src/lib/slack-link-token.server.ts":
-    "reads the Slack username and expiry of a Slack link token for the confirm page, which names the account before an admin links it; the token table is granted to the service role alone. The page calls it only past its admin gate, and it only reads: the token is spent by consume_slack_link_token on the admin's own session, behind the button's POST",
+    "reads the Slack username and expiry of a Slack link token for the confirm page, which names the account before an admin links it; the token table is granted to the service role alone. The page calls it only past its admin gate, and it only reads: the token is spent by consume_slack_link_token on the admin's own session, behind the button's POST. It also mints a token for the Slack app's signature-verified requests, inserting only the token's hash for the Slack user the signed request names; the token links nothing until a signed-in admin spends it",
+  "src/lib/slack-linked-admin.server.ts":
+    "resolves the Slack user id on a signature-verified Slack request to the admin account linked to it, with no Sogverse session to read through: slack_links and profiles, read for that one Slack user only, answering only the admin's name — the feedback command's gate, and the name its issue is credited to",
   "src/lib/discord-substitution.server.ts":
     "the Discord bot's /sub command acts for a gedu it knows only by the Discord user id on a signature-verified interaction, with no Sogverse session to act through. Every call is to a function granted to the service role alone that first resolves that id to the gedu account linked to it and refuses when there is none; past that, the reads and the filing are the very bodies the web reaches through auth.uid(), so the service role widens nothing but who the gedu is taken to be. The same holds for a substitution DM's Offer and Decline buttons. The one read that is not the web's is the notification snapshot a pressed DM is redrawn from, which carries the absence reason: the redraw reads only the pool's session facts and the presser's own answer from it",
   "src/lib/klaviyo-sync/sync.server.ts":

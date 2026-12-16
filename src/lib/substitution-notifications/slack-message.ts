@@ -453,6 +453,21 @@ export function buildSlackLinkFirstReply(linkUrl: string, preview = false): Slac
   );
 }
 
+/**
+ * The feedback command run by somebody whose Slack account is not linked to an
+ * admin account: no form, and the way to link it.
+ */
+export function buildSlackFeedbackLinkFirstReply(
+  linkUrl: string,
+  command: string,
+): SlackEphemeralReply {
+  return buildLinkReply(
+    `Your Slack account isn't linked to a School of Gaming admin account yet. Link it, then run ${command} again. The link expires in 10 minutes and works once.`,
+    linkUrl,
+    false,
+  );
+}
+
 function buildLinkReply(line: string, linkUrl: string, preview: boolean): SlackEphemeralReply {
   return ephemeral(line, [
     section(escapeSlack(line)),

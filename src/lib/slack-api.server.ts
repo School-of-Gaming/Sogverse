@@ -183,6 +183,44 @@ export async function updateSlackMessage(
 }
 
 /**
+ * Post a Block Kit message to one person in a channel, previews off: an
+ * ephemeral, which only they see and which is gone when Slack is reloaded. The
+ * way to answer somebody with no `response_url` in hand — a modal's
+ * submission carries none. The bot has to be in the channel.
+ */
+export async function postSlackEphemeral(
+  channel: string,
+  user: string,
+  message: SlackBlocksMessage,
+): Promise<void> {
+  await slackCall("chat.postEphemeral", {
+    channel,
+    user,
+    text: message.text,
+    blocks: message.blocks,
+  });
+}
+
+/**
+ * Open a modal. The `trigger_id` comes from the command or press that asked
+ * for it, and Slack lets it be spent for three seconds only.
+ */
+export async function openSlackView(triggerId: string, view: unknown): Promise<void> {
+  await slackCall("views.open", { trigger_id: triggerId, view });
+}
+
+/**
+ * Redraw an open modal. `hash` is the view's as the press that asked for the
+ * redraw saw it: Slack refuses the update (`hash_conflict`) when the view has
+ * changed since, so a stale redraw never overwrites a newer one. What a person
+ * has typed or picked survives in every input block whose `block_id` and
+ * element `action_id` the new view keeps.
+ */
+export async function updateSlackView(viewId: string, hash: string, view: unknown): Promise<void> {
+  await slackCall("views.update", { view_id: viewId, hash, view });
+}
+
+/**
  * Answer an interaction or a slash command through its `response_url` — the
  * way to send the presser an ephemeral reply after the 3-second window. The
  * URL is Slack's own and carries its authority, so no token is sent. Slack
