@@ -830,10 +830,9 @@ piece of work it left, is written up under it.
 
 - **Revoke `service_role` EXECUTE from the two participation engines** — the three-argument
   waitlist-join and the two-argument help-request submission functions, which take the
-  caller's identity as a parameter. Phase 3 put guarded entry points in front of them and
-  no application code calls them directly any more, but staging's *deployed* code still
-  does until this stack ships. Note they cannot be dropped, as Phase 3's note assumed:
-  the guarded entry points call them. Revoking the grant is the stronger outcome anyway —
+  caller's identity as a parameter. Guarded entry points stand in front of them, and no
+  application code calls them directly. They cannot be dropped, because the guarded entry
+  points call them. Revoking the grant is the stronger outcome anyway —
   it makes the engines reachable only through their guarded wrappers, which is the §2
   grant-lockdown posture applied to a function instead of a table:
 

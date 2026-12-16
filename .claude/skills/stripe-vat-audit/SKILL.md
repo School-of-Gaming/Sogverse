@@ -23,10 +23,9 @@ Every sale now goes through a Stripe product we own, and each of those carries a
 
 `scripts/` carries the Stripe product backfill: a re-runnable one-shot that walks the Stripe products we own — identified by a `product_id` key in their metadata — and writes the name, tax category and metadata the Sogverse catalogue says they should have. It has a report-only mode; run that to confirm no product carrying that metadata key is missing a tax category, which is the assumption the audit above rests on. Run it separately against test and live, and note the live key on a developer machine may be restricted and need product read and write access granted first.
 
-Two things decide when it runs:
+It does nothing for camps: a camp has no Stripe product to backfill, because its product is created by the checkout code at first purchase.
 
-- **The first live run happens *before* the code deploy, not after.** Club products that carry no tax category become explicit in one pass, rather than self-healing one price change at a time. It does nothing for camps — a camp has no Stripe product to backfill, because its product is created by the checkout code at first purchase — so do not treat the backfill as protecting the camp path.
-- **It is the standing answer to club drift.** A consumer club revisits its Stripe product only on its first sale and on a price change, so a club renamed, retimed or moved to another spoken language can carry stale values on Stripe indefinitely. Re-run the backfill whenever club catalogue data has moved. The tax category is the one field that cannot silently drift, because nothing changes it after creation.
+**It is the standing answer to club drift.** A consumer club revisits its Stripe product only on its first sale and on a price change, so a club renamed, retimed or moved to another spoken language can carry stale values on Stripe indefinitely. Re-run the backfill whenever club catalogue data has moved. The tax category is the one field that cannot silently drift, because nothing changes it after creation.
 
 Throwaway per-checkout products that Stripe minted for past camp sales carry no `product_id` metadata and are left alone: those sales are closed and their invoices already record the tax that was applied.
 

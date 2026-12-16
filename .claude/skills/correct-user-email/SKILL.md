@@ -111,8 +111,3 @@ re-insert it against the surviving account, preserving the original timestamp.
 Sign-in with the new address returns 200 and the old address 400. Read all three back in
 one query — `auth.users.email`, `auth.identities.email` and `profiles.email` must agree;
 two out of three is the failure this procedure exists to prevent.
-
-Last executed against prod 2026-09-03: a duplicate-account case (typo account holding a
-linked gamer and an active club seat, correct-email account empty). The empty account was
-deleted, the typo account renamed, its consent carried across, and all three columns
-verified in agreement.
