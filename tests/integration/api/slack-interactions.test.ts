@@ -467,7 +467,6 @@ describe("POST /api/slack/interactions — Accept", () => {
 // ---------------------------------------------------------------- feedback
 
 const VIEW_ID = "V0123FEEDBACK";
-const VIEW_HASH = "1712345678.d1f2e3";
 
 /** What Slack files under the form's `view.state.values`. */
 function formValues({
@@ -496,7 +495,6 @@ function formValues({
 function feedbackView(command = "/feedback", values = formValues()) {
   return {
     id: VIEW_ID,
-    hash: VIEW_HASH,
     callback_id: "feedback",
     private_metadata: command,
     state: { values },
@@ -607,7 +605,7 @@ describe("POST /api/slack/interactions — the feedback command", () => {
 });
 
 describe("POST /api/slack/interactions — the feedback form", () => {
-  it("redraws the form for the category picked, on the view's hash", async () => {
+  it("redraws the form for the category picked, sending no view hash", async () => {
     const { response, sent } = await run(slackRequest(categoryPickBody("feature")));
 
     expect(response.status).toBe(200);
@@ -616,9 +614,9 @@ describe("POST /api/slack/interactions — the feedback form", () => {
     expect(sent[0].url).toBe("https://slack.com/api/views.update");
     expect(sent[0].body).toMatchObject({
       view_id: VIEW_ID,
-      hash: VIEW_HASH,
       view: { callback_id: "feedback", private_metadata: "/feedback-staging" },
     });
+    expect(sent[0].body).not.toHaveProperty("hash");
     expect(JSON.stringify(sent[0].body.view)).toContain("What's the idea?");
   });
 

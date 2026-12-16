@@ -3,7 +3,7 @@ import {
   openSlackView,
   postSlackBlocks,
   postSlackEphemeral,
-  respondViaResponseUrl,
+  respond,
   updateSlackView,
 } from "@/lib/slack-api.server";
 import { mintSlackLinkUrl, type SlackCaller } from "@/lib/slack-link-token.server";
@@ -29,7 +29,7 @@ import {
   type FeedbackCommand,
   type FeedbackSubmission,
 } from "./feedback-modal";
-import { fileGitHubIssue } from "./github-issues.server";
+import { fileGitHubIssue, type FiledGitHubIssue } from "./github-issues.server";
 
 /**
  * **The feedback command's three steps**, each run after Slack has had its
@@ -87,15 +87,15 @@ async function linkFirstReply(origin: string, run: FeedbackCommandRun): Promise<
 }
 
 /**
- * Redraw the form for the category just picked. A refusal leaves the form as it
- * was — still usable, its details field worded for the earlier pick — so it is
- * only logged; `hash_conflict` is a second pick's redraw having won the race.
+ * Redraw the form for the category just picked. Each redraw depends only on
+ * the category picked, so the last to arrive wins and no view hash is sent. A
+ * refusal leaves the form as it was — still usable, its details field worded
+ * for the earlier pick — so it is only logged.
  */
 export async function redrawFeedbackModal(pick: FeedbackCategoryPick): Promise<void> {
   try {
     await updateSlackView(
       pick.viewId,
-      pick.hash,
       buildFeedbackModal({ command: pick.command, category: pick.category }),
     );
   } catch (error) {
@@ -112,7 +112,7 @@ export async function redrawFeedbackModal(pick: FeedbackCategoryPick): Promise<v
  */
 export async function fileFeedback(submission: FeedbackSubmission): Promise<void> {
   const { draft } = submission;
-  let issue: { number: number; url: string };
+  let issue: FiledGitHubIssue;
   let credit: string;
   try {
     const admin = await findSlackLinkedAdmin(submission.userId);
@@ -143,14 +143,5 @@ async function tellReporter(userId: string, message: SlackMessage): Promise<void
     await postSlackEphemeral(FEEDBACK_CHANNEL_ID, userId, message);
   } catch (error) {
     console.error("Slack feedback: the reporter's note failed:", error);
-  }
-}
-
-/** Answer through the `response_url`; a failure there has nowhere left to go but the log. */
-async function respond(responseUrl: string, reply: SlackEphemeralReply): Promise<void> {
-  try {
-    await respondViaResponseUrl(responseUrl, reply);
-  } catch (error) {
-    console.error("Slack response_url refused:", error);
   }
 }

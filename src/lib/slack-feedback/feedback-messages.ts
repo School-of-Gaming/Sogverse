@@ -11,6 +11,7 @@ import {
   type FeedbackCommand,
   type FeedbackDraft,
 } from "./feedback-modal";
+import type { FiledGitHubIssue, GitHubIssueDraft } from "./github-issues.server";
 
 /**
  * **What a filed piece of feedback becomes**: the GitHub issue, the channel's
@@ -22,7 +23,7 @@ import {
  */
 
 /** The label every issue filed through staging's command carries besides its category. */
-export const STAGING_TEST_LABEL = "staging test";
+const STAGING_TEST_LABEL = "staging test";
 
 /** The credit an issue and its message carry: the linked admin, via Slack. */
 export function feedbackCredit(admin: { firstName: string; lastName: string }): string {
@@ -38,7 +39,7 @@ export function buildFeedbackIssue({
   draft: FeedbackDraft;
   command: FeedbackCommand;
   credit: string;
-}): { title: string; body: string; labels: string[] } {
+}): GitHubIssueDraft {
   const above: string[] = [];
   if (draft.details !== "") above.push(draft.details);
   if (draft.firstRanInto !== "me") {
@@ -67,7 +68,7 @@ function field(name: string, value: string): { type: "mrkdwn"; text: string } {
 }
 
 /** Where an issue lives, as a Slack link reading `#212`. */
-function issueLink(issue: { number: number; url: string }): string {
+function issueLink(issue: FiledGitHubIssue): string {
   return `<${issue.url}|#${issue.number}>`;
 }
 
@@ -83,7 +84,7 @@ export function buildFeedbackChannelMessage({
 }: {
   draft: FeedbackDraft;
   credit: string;
-  issue: { number: number; url: string };
+  issue: FiledGitHubIssue;
 }): SlackMessage {
   const category = FEEDBACK_CATEGORIES[draft.category];
   const fields = [
@@ -107,7 +108,7 @@ export function buildFeedbackChannelMessage({
 }
 
 /** The reporter's private note once the issue is filed. */
-export function buildFeedbackFiledReply(issue: { number: number; url: string }): SlackMessage {
+export function buildFeedbackFiledReply(issue: FiledGitHubIssue): SlackMessage {
   const line = `:white_check_mark: Filed as ${issueLink(issue)}. You can add screenshots on the issue page. It's public: blur any parent or gamer details first.`;
   return { text: `Filed as #${issue.number}.`, blocks: [mrkdwnSection(line)] };
 }

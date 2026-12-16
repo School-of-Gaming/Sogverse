@@ -19,7 +19,7 @@ import { z } from "zod";
 const GITHUB_API_BASE = "https://api.github.com";
 
 /** The repository feedback is filed in. Public: everything filed is readable by anyone. */
-export const FEEDBACK_REPOSITORY = "School-of-Gaming/Sogverse";
+const FEEDBACK_REPOSITORY = "School-of-Gaming/Sogverse";
 
 /**
  * The JWT's lifetime. GitHub refuses one that lives longer than ten minutes, and
@@ -29,7 +29,7 @@ const JWT_BACKDATE_SECONDS = 60;
 const JWT_LIFETIME_SECONDS = 9 * 60;
 
 /** GitHub answered with something other than success. */
-export class GitHubApiError extends Error {
+class GitHubApiError extends Error {
   constructor(
     readonly status: number,
     detail: string,

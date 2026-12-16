@@ -73,7 +73,6 @@ function stateValues({
 function view(overrides: Record<string, unknown> = {}) {
   return {
     id: "V0123",
-    hash: "1712345678.abcd",
     callback_id: "feedback",
     private_metadata: "/feedback",
     state: { values: stateValues() },
@@ -181,7 +180,6 @@ describe("feedbackInteraction", () => {
     ).toEqual({
       kind: "pick",
       viewId: "V0123",
-      hash: "1712345678.abcd",
       command: "/feedback",
       category: "feature",
     });

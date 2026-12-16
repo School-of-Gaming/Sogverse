@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import type { SlackEphemeralReply } from "@/lib/substitution-notifications/slack-message";
 
 /**
  * Calling Slack's Web API as this environment's bot.
@@ -183,7 +184,7 @@ export async function updateSlackMessage(
 }
 
 /**
- * Post a Block Kit message to one person in a channel, previews off: an
+ * Post a Block Kit message to one person in a channel: an
  * ephemeral, which only they see and which is gone when Slack is reloaded. The
  * way to answer somebody with no `response_url` in hand — a modal's
  * submission carries none. The bot has to be in the channel.
@@ -210,14 +211,21 @@ export async function openSlackView(triggerId: string, view: unknown): Promise<v
 }
 
 /**
- * Redraw an open modal. `hash` is the view's as the press that asked for the
- * redraw saw it: Slack refuses the update (`hash_conflict`) when the view has
- * changed since, so a stale redraw never overwrites a newer one. What a person
- * has typed or picked survives in every input block whose `block_id` and
- * element `action_id` the new view keeps.
+ * Redraw an open modal. No `hash` is sent, so Slack applies every update and
+ * the last one to arrive wins. What a person has typed or picked survives in
+ * every input block whose `block_id` and element `action_id` the new view keeps.
  */
-export async function updateSlackView(viewId: string, hash: string, view: unknown): Promise<void> {
-  await slackCall("views.update", { view_id: viewId, hash, view });
+export async function updateSlackView(viewId: string, view: unknown): Promise<void> {
+  await slackCall("views.update", { view_id: viewId, view });
+}
+
+/** Answer through the `response_url`; a failure there has nowhere left to go but the log. */
+export async function respond(responseUrl: string, reply: SlackEphemeralReply): Promise<void> {
+  try {
+    await respondViaResponseUrl(responseUrl, reply);
+  } catch (error) {
+    console.error("Slack response_url refused:", error);
+  }
 }
 
 /**

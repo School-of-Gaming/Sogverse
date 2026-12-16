@@ -19,7 +19,7 @@ export const FEEDBACK_CHANNEL_ID = "C0AN1584HU7";
  * remembers which one opened it, and an issue filed from staging's is labelled
  * as a test.
  */
-export const FEEDBACK_COMMANDS = ["/feedback", "/feedback-staging"] as const;
+const FEEDBACK_COMMANDS = ["/feedback", "/feedback-staging"] as const;
 export type FeedbackCommand = (typeof FEEDBACK_COMMANDS)[number];
 
 export function isFeedbackCommand(name: string): name is FeedbackCommand {
@@ -77,7 +77,7 @@ export const FIRST_RAN_INTO: Record<FirstRanInto, string> = {
 };
 
 /** The modal's `callback_id`: how its submission is told apart. */
-export const FEEDBACK_CALLBACK_ID = "feedback";
+const FEEDBACK_CALLBACK_ID = "feedback";
 
 /**
  * Each input's `block_id`, which is also its element's `action_id`. **They never
@@ -211,7 +211,6 @@ export function blankSummaryErrors(): { response_action: "errors"; errors: Recor
  */
 const feedbackView = z.object({
   id: z.string(),
-  hash: z.string(),
   callback_id: z.literal(FEEDBACK_CALLBACK_ID),
   private_metadata: z.enum(FEEDBACK_COMMANDS),
 });
@@ -261,7 +260,6 @@ const submission = z.object({
 export interface FeedbackCategoryPick {
   kind: "pick";
   viewId: string;
-  hash: string;
   command: FeedbackCommand;
   category: FeedbackCategory;
 }
@@ -294,7 +292,6 @@ export function feedbackInteraction(
     return {
       kind: "pick",
       viewId: pick.data.view.id,
-      hash: pick.data.view.hash,
       command: pick.data.view.private_metadata,
       category: category.data,
     };

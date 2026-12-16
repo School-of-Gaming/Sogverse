@@ -24,8 +24,8 @@ filed as typed.
 - **Picking a category redraws the form** so the details field asks that category's
   question. A redraw keeps what was typed and picked only in the input blocks whose
   `block_id` and element `action_id` it keeps, so those ids never change between draws:
-  only a label and a placeholder do. The redraw names the view's hash, and Slack refuses
-  it when the view has changed since — a second pick's redraw winning the race.
+  only a label and a placeholder do. The redraw sends no view hash: each one depends
+  only on the category picked, so the last to arrive wins.
 - **A category is a GitHub label**: `bug`, `issue`, `feature`, `idea`. The summary is the
   title, capped at GitHub's 256 characters by the input itself.
 

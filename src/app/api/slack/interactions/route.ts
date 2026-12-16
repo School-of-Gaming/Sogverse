@@ -1,6 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
-import { respondViaResponseUrl } from "@/lib/slack-api.server";
+import { respond } from "@/lib/slack-api.server";
 import {
   answerFeedbackCommand,
   fileFeedback,
@@ -333,13 +333,4 @@ function slackApprovalRefusal(error: { code?: string; message?: string }): strin
     }
   }
   return ACCEPT_FAILED;
-}
-
-/** Answer through the `response_url`; a failure there has nowhere left to go but the log. */
-async function respond(responseUrl: string, reply: SlackEphemeralReply): Promise<void> {
-  try {
-    await respondViaResponseUrl(responseUrl, reply);
-  } catch (error) {
-    console.error("Slack response_url refused:", error);
-  }
 }
