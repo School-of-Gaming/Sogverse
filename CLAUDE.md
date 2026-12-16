@@ -167,9 +167,9 @@ System architecture lives in **colocated `CLAUDE.md` files** next to the code th
 
 **Rule: A doc states only what a reader would otherwise get wrong — omit what Claude does by default.** Every line of a `CLAUDE.md` is in context whenever its directory is, so a rule guarding against a direction nobody would take costs every session and plants the idea it guards against. Before writing a line, ask whether Claude would get it wrong without it. When a doc has to change what a session does, first find the line that produced the behaviour and change or delete it; a new line is for what no existing line covers. A line added beside the one it corrects leaves two instructions that disagree, and every session pays to read both. Don't point at what is already in context, such as a skill, whose description loads in every session.
 
-**Rule: a rule states its reason, and is applied by its reason.** The session that wrote a rule knew what it was for; the next one has only the text. So every rule carries the why beside the what. Read a rule for what it protects: a case its words cover but its reason does not is outside it, and a case its reason covers is inside it even where the words miss. When the two part ways, act on the reason and say so in the same turn; where the rule guards something that cannot be undone, such as a production write or staging's schema, stop and ask first. A rule that gives no reason to judge by is raised with the owner, because the text is then what needs fixing.
+**Rule: a rule states its reason, and is applied by its reason.** The session that wrote a rule knew what it was for; the next one has only the text. So every rule carries the why beside the what. Read a rule for what it protects: a case its words cover but its reason does not is outside it, and a case its reason covers is inside it even where the words miss. When the two part ways, act on the reason and say so in the same turn; where the rule guards something that cannot be undone, such as a production write or staging's schema, stop and ask first. A rule that gives no reason to judge by is raised with the owner when a case turns on it, because the text is then what needs fixing.
 
-**Rule: a `CLAUDE.md`, skill, command or agent file holds two kinds of line, and they are written differently.** A *description* says what the code, system or procedure beside it does. It is true or false by checking, so it is kept current in the same change as the thing it describes. A *rule* says how a future session must work: a principle, a pattern, a "never". Nothing in the code makes it true, and it sets a precedent for every session after, so it is the owner's to decide. Propose a rule's exact wording with its reason, and write it once the owner has read and approved it line by line. The same holds for changing what an existing rule asks, and for removing one. Correcting a fact inside a rule, such as a path or command that moved, is upkeep.
+**Rule: a `CLAUDE.md`, skill, command or agent file holds two kinds of line, and they are written differently.** A *description* says what the code, system or procedure beside it does. It is true or false by checking, so it is kept current in the same change as the thing it describes. A *rule* says how a future session must work: a principle, a pattern, a "never". Nothing in the code makes it true, and it sets a precedent for every session after, so it is the owner's to decide. The label does not decide it: a line marked `Rule:` that states how the code beside it behaves is a description. Propose a rule's exact wording with its reason, and write it once the owner has read and approved it line by line. The same holds for changing what an existing rule asks, and for removing one. Correcting a fact inside a rule, such as a path or command that moved, is upkeep.
 
 **Rule: Knowledge about this repo goes in a `CLAUDE.md` (or a doc or skill), never in local memory.** Local memory is not version-controlled and is lost between machines. It holds only three things: preferences that belong to the owner alone, quirks of the machine the session runs on, and personal data about real people, which never enters the repo.
 
@@ -345,10 +345,10 @@ that stops would be noticed.
 
 ### A comment or a doc says what is true now, and why
 
-**Rule: a comment (in TypeScript, in SQL, or on a database object), a doc or a string says
-what the thing does now and why, written as if it had always been that way.** Its reader
-never saw the earlier version or the conversation that replaced it, so every clause has to
-mean something to them. The reason is part of it: a choice that looks wrong and gives no
+**Rule: a comment (in TypeScript, in SQL, or on a database object), a doc, or a string a
+developer reads, such as a test title or a lint message, says what the thing does now and
+why, written as if it had always been that way.** Its reader never saw the earlier version
+or the conversation that replaced it, so every clause has to mean something to them. The reason is part of it: a choice that looks wrong and gives no
 reason gets "fixed". Three things from the past stay out, because git history holds them
 and the commit message is where what changed and why is told:
 
