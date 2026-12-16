@@ -241,14 +241,14 @@ export function VoiceRoomProvider({ children, groupId = null }: VoiceRoomProvide
     // message and resetState — reading them back from here is the bug this shape
     // exists to prevent. Daily counts an `interrupted` track as still on (a
     // stalled device, not an off one) and `setLocalAudio` only posts to the call
-    // machine, so the old read-back flipped the button to "muted" on a device
-    // hiccup, made the next click a no-op, and then flipped it back on the next
+    // machine, so a read-back would flip the button to "muted" on a device
+    // hiccup, make the next click a no-op, and then flip it back on the next
     // of the many events this runs on. Same rule as the local user's own
     // position below.
     setMediaError((prev) => nextLocalMediaError(prev, local.tracks.audio));
     // Note: the local routing zone is NOT synced from local.userData here — it's
     // owned by useZoneMembership and updated synchronously on a move. Reading it
-    // back from Daily's echo is what made routing lag a move on mobile Safari.
+    // back from Daily's echo makes routing lag a move on mobile Safari.
 
     screenShare.detectScreenSharer(list);
     void audio.manageAudioNodes(co);

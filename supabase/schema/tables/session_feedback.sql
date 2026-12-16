@@ -40,7 +40,7 @@ COMMENT ON COLUMN public.session_feedback.answers IS 'Item key -> level, for the
 -- Name: CONSTRAINT chk_session_feedback_answers_shape ON session_feedback; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON CONSTRAINT chk_session_feedback_answers_shape ON public.session_feedback IS 'The shape of `answers`, and only the shape: a JSON object, at most 32 entries, every value an integer from 1 to 5. The value clause is jsonpath in STRICT mode on purpose — lax mode auto-unwraps arrays, so `{"k": [3]}` and `{"k": []}` both slipped past it as levels. Keys are deliberately unconstrained: a statement is added or retired in the code catalogue with no migration, and this constraint is the bound on that freedom.';
+COMMENT ON CONSTRAINT chk_session_feedback_answers_shape ON public.session_feedback IS 'The shape of `answers`, and only the shape: a JSON object, at most 32 entries, every value an integer from 1 to 5. The value clause is jsonpath in STRICT mode on purpose — lax mode auto-unwraps arrays, so `{"k": [3]}` and `{"k": []}` would both pass as levels. Keys are deliberately unconstrained: a statement is added or retired in the code catalogue with no migration, and this constraint is the bound on that freedom.';
 
 
 --

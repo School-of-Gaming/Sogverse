@@ -442,7 +442,7 @@ describe("buildGeduSessionFeed — records beat projections", () => {
  * only at that same end instant, which is the line the dashboard's SQL count
  * draws too.
  *
- * Editability is the question that no longer rides on the kind: it turns on the
+ * Editability does not ride on the kind: it turns on the
  * session's *start*, so the running session takes the record editor while
  * sitting on the future side. That is asserted over in the entry-state suite,
  * where the predicates live.
@@ -480,28 +480,27 @@ describe("buildGeduSessionFeed — the in-progress session", () => {
 
   /*
    * ------------------------------------------------------------------
-   * The scenario that forced this: a daily camp running 8:00 to 23:00.
+   * The scenario that shows why: a daily camp running 8:00 to 23:00.
    * ------------------------------------------------------------------
    *
-   * The gedu feed used to split on the session's START. On a ninety-minute club
-   * that is nearly invisible - the session is "past" for the hour and a half the
-   * gedu is in it, and nobody much notices. On a fifteen-hour camp day it is the
-   * whole day: from 8:00 the workspace called the session the gedu was standing
-   * in "last time", filed it below the divider with the history, and named
-   * TOMORROW as the next session. Meanwhile the family feed, which has always
-   * split on the END, correctly called the same session today's and tagged it
-   * live. One timeline, two audiences, two different answers.
+   * A gedu feed split on the session's START would get it wrong. On a
+   * ninety-minute club that is nearly invisible - the session is "past" for the
+   * hour and a half the gedu is in it, and nobody much notices. On a
+   * fifteen-hour camp day it is the whole day: from 8:00 the workspace would
+   * call the session the gedu is standing in "last time", file it below the
+   * divider with the history, and name TOMORROW as the next session, while the
+   * family feed, splitting on the END, calls the same session today's and tags
+   * it live. One timeline, two audiences, two different answers.
    *
-   * Both feeds now split on the end. The assertions below pin the three things
-   * that have to hold simultaneously at 14:00 on such a day, which is the exact
-   * combination that was impossible before:
+   * Both feeds split on the end. The assertions below pin the three things
+   * that have to hold simultaneously at 14:00 on such a day:
    *
    *   1. the running session is `future` (so it sits at the top as current),
    *   2. the live tag is satisfiable on it (kind future AND started AND not
    *      ended - a conjunction a start-based split makes unsatisfiable), and
-   *   3. it still owes nothing, because owed keys on the end and always did.
+   *   3. it still owes nothing, because owed keys on the end.
    *
-   * MUTATION CHECK: revert the builder's split to `startsAt > now` and case (1)
+   * MUTATION CHECK: change the builder's split to `startsAt > now` and case (1)
    * fails - the entry comes back `past`. Case (2) fails with it, since the live
    * tag requires `kind === "future"`.
    */
@@ -538,8 +537,8 @@ describe("buildGeduSessionFeed — the in-progress session", () => {
     // And the workspace genuinely treats it as the current one. The feed runs
     // newest-first, so the "next session" is the LAST of the leading future run
     // - the one sitting directly above the divider - and that is the entry the
-    // page renders prominently. Under the old split this was tomorrow while the
-    // gedu was mid-session; now it is the session they are actually in.
+    // page renders prominently. A start-based split would make this tomorrow
+    // while the gedu was mid-session; it is the session they are actually in.
     const partition = partitionFeedEntries(campDay);
     expect(partition.nextSession?.id).toBe(entry?.id);
     expect(

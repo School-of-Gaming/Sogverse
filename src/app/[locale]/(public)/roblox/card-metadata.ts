@@ -6,17 +6,13 @@ import { ogCardImage } from "@/lib/og/card-metadata";
 /**
  * The programme's social card, as the six pages that carry it declare it.
  *
- * **All six declare it explicitly.** The card used to reach the three
- * sub-pages through the `opengraph-image` file convention, which is gone (see
- * `@/lib/og/cards`) — and a sub-page that declared nothing would now fall back
- * to the site-wide card, so the link a family is sent to the privacy policy
- * would unfurl as something else entirely.
+ * **All six declare it explicitly.** No card is served through the
+ * `opengraph-image` file convention (see `@/lib/og/cards`), so a sub-page that
+ * declared nothing would fall back to the site-wide card, and the link a family
+ * is sent to the privacy policy would unfurl as something else entirely.
  *
- * The copy was French for every locale while the URL could not carry one: the
- * programme is shared into French channels, and a preview card is composed for
- * whoever the link is *sent* to. Locale-prefixed routing retires that
- * reasoning — `/fr/roblox` pins French for any recipient — so the card follows
- * the URL like every other, with today's French wording as the `fr` values.
+ * The card follows the URL's locale like every other: the programme is shared
+ * into French channels, and `/fr/roblox` pins French for any recipient.
  *
  * `type`, `siteName` and `card` are restated rather than inherited: Next
  * *assigns* a child's `openGraph` and `twitter` blocks over the parent's rather

@@ -680,7 +680,7 @@ export function klaviyoSeatRecordDocument(
  * The properties a newsletter sign-up writes: the landing page's id, and the
  * visit's UTM tag as the consent gate built it. A sign-up whose visitor gave no
  * marketing cookie consent has no tag and writes none of the five, so a tag an
- * earlier sign-up recorded stands (owner ruling). One that consented but
+ * earlier sign-up recorded stands. One that consented but
  * arrived untagged writes five `""`s, replacing an earlier tag: this visit's
  * own answer is that it came untagged.
  */

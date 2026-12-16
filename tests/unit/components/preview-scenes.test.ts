@@ -1090,8 +1090,8 @@ describe("site notes follow in-person, and only in-person", () => {
 
 /**
  * The consolidated `club` scenario is the kitchen sink: everything that can
- * coexist on one product page now has to be reachable from that one page,
- * because there is no longer a second scenario to hide a missing state in.
+ * coexist on one product page has to be reachable from that one page,
+ * because there is no second scenario to hide a missing state in.
  */
 describe("the club scenario stays the kitchen sink", () => {
   const now = new Date("2026-02-11T09:00:00Z");
@@ -1497,10 +1497,9 @@ describe("the gedu dashboard scene puts every card state on one screen", () => {
   });
 
   /**
-   * **Every card's footer holds something.** It used to be a reserved zone that
-   * stood empty on any product with no room, which bought uniform heights with
-   * two bands of nothing. Now it is the Join on a remote product and the site
-   * on an in-person one. That the two are mutually exclusive is the roll-up's
+   * **Every card's footer holds something**: the Join on a remote product and
+   * the site on an in-person one. A reserved zone standing empty on any product
+   * with no room would buy uniform heights with two bands of nothing. That the two are mutually exclusive is the roll-up's
    * own rule and is pinned there; what is this fixture's job — and would put the
    * hole straight back without failing anything else — is that each of its
    * in-person cards actually names a building.
@@ -1521,8 +1520,8 @@ describe("the gedu dashboard scene puts every card state on one screen", () => {
 
   /**
    * **The finished run is a card state, so the page has to hold one.** It is
-   * the state the card’s old "no session" line used to libel as a scheduling
-   * fault, and every part of the treatment that replaced it — the muted tones,
+   * the state a bare "no session" line would misreport as a scheduling fault,
+   * and every part of its treatment — the muted tones,
    * the missing next-session line, the "Ended …" date in the footer, the badge
    * that stays loud — is invisible on a page where nothing has ended.
    */
@@ -1535,12 +1534,11 @@ describe("the gedu dashboard scene puts every card state on one screen", () => {
   });
 
   /**
-   * Remote on purpose: this is the card that used to have an *empty* footer —
+   * Remote on purpose: an ended remote card has nothing else for its footer —
    * no room to join, no building to name — which is exactly where the end date
-   * now goes. An ended in-person card would only have swapped one line for
-   * another.
+   * goes. An ended in-person card would only swap one line for another.
    */
-  it("makes the ended card the remote one, so the end date fills a footer that was empty", () => {
+  it("makes the ended card the remote one, so the end date fills a footer that would be empty", () => {
     const ended = summaries().filter((a) => runEndedOn(a, now) !== null);
     expect(ended[0].hasVoiceRoom).toBe(true);
     expect(ended[0].siteName).toBeNull();

@@ -526,7 +526,7 @@ describe("every catalog's legal namespaces", () => {
  * catalog's shape.
  *
  * What that buys is only real while the omission is total. A single
- * re-introduced key is worse than the old verbatim-copy convention it replaced:
+ * re-introduced key is worse than copying every key verbatim would be:
  * it shadows English with a value nothing keeps in step, in the one place where
  * stale text is a liability rather than a blemish. Hence an absence assertion
  * rather than a parity one, and hence it covers the leaf labels too.

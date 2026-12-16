@@ -14,8 +14,8 @@ import { productTagLabelKey, type ProductTag } from "./product-tag";
  * can do; this is the one place on either surface that answers it.
  *
  * **It deliberately does NOT render the pill again.** The hero's chip sits an
- * inch above this block, and a second identical pill read as double-labeling
- * (owner-flagged). Instead the note leads with the tag's icon and name as
+ * inch above this block, and a second identical pill read as double-labeling.
+ * Instead the note leads with the tag's icon and name as
  * inline text — the definition of the chip, not another badge — with the em
  * dash as a CSS pseudo-element so the joining stays out of the message files.
  *

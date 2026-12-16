@@ -227,10 +227,8 @@ export function IdentitySection({
       </Field>
 
       {/*
-        Staff-facing, and the hint says so. The form used to carry a
-        family-facing link directly above this one, and the pair was a trap for
-        anyone filling it in quickly; that link is gone, but the warning stays,
-        because this one reaches game educators only — it is rendered in their
+        Staff-facing, and the hint says so, because this one reaches game
+        educators only — it is rendered in their
         group workspace and on no parent or gamer surface.
       */}
       <Field

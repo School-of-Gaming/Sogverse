@@ -422,8 +422,7 @@ const MAILS: Record<string, () => [string, string][]> = {
 
   // Not registered, deliberately: a test send from the admin UI would mint a
   // real PIN-reset link for whoever pressed the button. It is swept here so
-  // that staying out of the testing UI does not also mean staying unchecked —
-  // which is exactly what it used to mean.
+  // that staying out of the testing UI does not also mean staying unchecked.
   "pin-reset": () => [
     ["pinReset", buildPinResetEmail(t, `${SITE_ORIGIN}/reset-pin?token=abc123`, "en")],
   ],
@@ -632,11 +631,9 @@ describe("house style, over every mail we can send", () => {
   /**
    * Any background a mail depends on is declared twice — as a colour and as a
    * flat gradient of it — because a dark theme rewrites `background-color` and
-   * leaves gradients alone. There is no exception: the shell used to carry a
-   * real two-tone gradient by class and was exempted for it, and the sweep that
-   * removed the gradient removed the exemption with it. The stylesheet is swept
-   * on the same terms as the markup: the shell's card fill lives in a media
-   * query now, and a fill is a fill wherever it is declared.
+   * leaves gradients alone. There is no exception, the shell included. The
+   * stylesheet is swept on the same terms as the markup: the shell's card fill
+   * lives in a media query, and a fill is a fill wherever it is declared.
    */
   it("declares every background twice", () => {
     for (const [name, html] of allMails()) {

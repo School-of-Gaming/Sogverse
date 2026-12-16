@@ -4,23 +4,21 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * The bug this exists to prevent shipped in the initial commit and survived
- * until 2026-09-01: `globals.css` declared the app's default border colour on
- * a universal selector, unlayered. Tailwind 4 emits every utility inside
- * `@layer utilities`, and unlayered CSS beats layered CSS regardless of
- * specificity — so `border-act`, `border-destructive` and every
- * `border-yty-*` in the app resolved to the neutral default and drew nothing.
+ * The bug this exists to prevent: a default border colour declared in
+ * `globals.css` on a universal selector, unlayered. Tailwind 4 emits every
+ * utility inside `@layer utilities`, and unlayered CSS beats layered CSS
+ * regardless of specificity — so `border-act`, `border-destructive` and every
+ * `border-yty-*` in the app would resolve to the neutral default and draw
+ * nothing.
  *
- * Nothing looked broken, which is why it lasted: borders rendered, just always
- * in one colour, so every coloured border in the codebase was authored blind
- * and reviewed against a render that never showed it.
+ * Nothing would look broken: borders render, just always in one colour, so
+ * every coloured border would be authored blind and reviewed against a render
+ * that never showed it.
  *
- * The fix was not to layer the default but to delete it. A default border
- * colour is a safety net that lets a missing colour hide; Tailwind 4 ships
- * `currentColor` instead precisely so an unnamed edge is visibly wrong. So
- * every hidden colour utility was removed (what the owner saw is what the app
- * shows), every bordered element now names its own edge, and coloured edges
- * come back only as SOG-UI constructs.
+ * Nor is the answer to layer the default. A default border colour is a safety
+ * net that lets a missing colour hide; Tailwind 4 ships `currentColor` instead
+ * precisely so an unnamed edge is visibly wrong. So every bordered element
+ * names its own edge, and coloured edges come only as SOG-UI constructs.
  *
  * This test asserts the shape, not the text: neither Sogverse's stylesheet nor
  * the library's theme may declare `border-color` on a universal selector, in a
@@ -37,7 +35,7 @@ type Declaration = { property: string; selector: string; layered: boolean };
  * Walks the stylesheet keeping a stack of the blocks a declaration sits in, so
  * "is this inside a layer?" is answered by the ancestry rather than by where a
  * string happens to appear. Comments are stripped first — a comment explaining
- * the rule (there is one, where the rule used to be) must not read as the rule.
+ * the rule (there is one) must not read as the rule.
  */
 function declarations(css: string): Declaration[] {
   const source = css.replace(/\/\*[\s\S]*?\*\//g, "");

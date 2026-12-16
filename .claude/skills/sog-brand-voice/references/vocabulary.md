@@ -21,7 +21,7 @@ answered by whether the product has the thing. Describe a feature only if it exi
 | **parent** | Lowercase | parents | |
 | **club** | Lowercase; fi kerho | clubs | The ongoing group a gamer belongs to |
 | **lesson** | Lowercase; fi kerhokerta; fr séance | lessons | Each meeting a club holds. A gamer joins a club and attends a lesson: "Aino's club meets on Mondays". Its length comes from the product, never from memory |
-| **virtual room** | Lowercase; fi virtuaalihuone; sv virtuellt rum; fr salle virtuelle | virtual rooms | Where a club meets online, in every surface and button. Never "voice room" in copy, and never fi "äänihuone", which reads as a recording studio (Mikko, 3 Nov 2026) |
+| **virtual room** | Lowercase; fi virtuaalihuone; sv virtuellt rum; fr salle virtuelle | virtual rooms | Where a club meets online, in every surface and button. Never "voice room" in copy, and never fi "äänihuone", which reads as a recording studio |
 | **camp**, **event** | Lowercase; fi leiri, tapahtuma | | The other two product kinds |
 | **the gamer's oath** | Lowercase, apostrophe s | | The promise to behave kindly and righteously in every game and in everyday life. One of our strongest assets and under used |
 | **Princi-Pal** | Hyphenated, capital P on both halves, "the Princi-Pal" | | English, Swedish, French. Finnish: **Reksi**. Never "principal" |
@@ -66,7 +66,7 @@ parent into a resource).
 
 | Never write | Write instead | Why |
 | :-- | :-- | :-- |
-| teacher, tutor, coach, instructor, opettaja, ohjaaja, vetäjä, valmentaja | **Gedu**, or the role word at Levels 0 and 1 | The whole professional identity lives in this word. **Mentor** is allowed only as the name of Level 3 on the Gedu Path (Mikko, 2 Nov 2026) |
+| teacher, tutor, coach, instructor, opettaja, ohjaaja, vetäjä, valmentaja | **Gedu**, or the role word at Levels 0 and 1 | The whole professional identity lives in this word. **Mentor** is allowed only as the name of Level 3 on the Gedu Path |
 | kids; children or lapset *to a child*; student, pupil, user | **gamer** | "Children" is right when speaking *about* them to a parent, never *to* them. "Kids" is the register you use about children, not to their parents |
 | course, class, curriculum, module, syllabus, kurssi, luokka | **club**, **lesson**, **camp**, **event**, **Quest**, **Season** | They describe school, and a family choosing us chose something school is not. The ban is on what a gamer is offered: a Gedu's own training is a course and may be called one, even where a family reads it |
 | program, programme (generic) | say what it is: club, camp, training | The **Roblox Programme** is a formally named joint offering and keeps its name; nothing else borrows the word |

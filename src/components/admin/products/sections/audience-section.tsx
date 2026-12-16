@@ -191,7 +191,7 @@ export function AudienceSection({
           {/* `optional` because it genuinely is — NULL is the default and by
               far the commonest state. The form's convention marks the
               exceptions rather than the norm, so the marker belongs on the
-              label and the hint no longer opens by saying "Optional.": the
+              label and the hint does not open by saying "Optional.": the
               hint's job is the self-attested/soft-block caveat, which is the
               one thing an admin must not miss here.
 

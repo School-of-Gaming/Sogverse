@@ -160,8 +160,7 @@ the company, and Sogverse is the door it opens. The company is also who acts on 
 (we received the request, we will send the link).
 
 **The lockup is `School of Gaming – Sogverse`**: brand first, platform second, separated by
-a spaced en dash (U+2013), never a hyphen or an em dash. The dash is part of the mark (Mikko,
-2 Nov 2026). Use it wherever a string carries both names; the email header and the site's
+a spaced en dash (U+2013), never a hyphen or an em dash. The dash is part of the mark. Use it wherever a string carries both names; the email header and the site's
 page title are the canonical uses. Where room runs out, the brand goes alone: the email
 sender name is "School of Gaming", because an inbox truncates hard and "School of Gaming –
 Sogv…" is worse than the short name. An em dash between the names ("Sogverse — School of
@@ -178,7 +177,7 @@ title may use the word cold, because nobody arrives there without having been to
 Gedu is. Nothing adjacent to that page shares the carve out.
 
 Wherever Gedu is not the word, each language has exactly one word for the role, chosen by
-native speakers on 13 Aug 2026: **Game Educator** (en, capitalised, a defined term),
+native speakers: **Game Educator** (en, capitalised, a defined term),
 **pelikasvattaja** (fi), **spelfostrare** (sv), **animateur / animatrice** (fr). One word
 covers marketing, product and legal text alike. The two lawyer authored Roblox programme
 documents are the exception (`vocabulary.md`).
@@ -189,7 +188,7 @@ The Princi-Pal is Mikko Perälä, CEO of School of Gaming: one man, who runs the
 the northeast tower and also signs the compliance documents. Copy never implies the
 character and the executive are different people. He is **the Princi-Pal** in English,
 Swedish and French (the hyphen and the second capital are the joke, and the joke is that he
-is on your side) and **Reksi** in Finnish (Mikko, 2 Nov 2026). Never "Principal",
+is on your side) and **Reksi** in Finnish. Never "Principal",
 "Principal Gamer" or "pääpelaaja". How he speaks is `reksi.md`.
 
 ### The legal name and the trademarks
@@ -216,7 +215,7 @@ which is part of why teacher, tutor and coach are banned as substitutes.
 **Gedu Academy**, both capitals, no article ("at Gedu Academy"): where Game Educators are
 trained, at geduacademy.com, in its own adult, professional voice. It is also where a
 prospective Gedu applies: public copy about becoming a Gedu points there, while the Gedu
-registration page is for applicants we have already accepted (Mikko, 3 Nov 2026). **Tellus**, capital T, no
+registration page is for applicants we have already accepted. **Tellus**, capital T, no
 article: our word for the physical world, at Levels 2 and 3 only; at Levels 0 and 1 write
 "everyday life" or "at home".
 
@@ -236,8 +235,7 @@ child's four relationships, and how growth is made concrete, badged and measured
 
 Valor is the relationship with the world and Wit with technology; those are the pair that gets
 swapped. Valor says "the world" (fi "maailma"), never "society" or "yhteiskunta": a dull word,
-and the owner thinks in one planet and one human race rather than nation states (Mikko, 3 Nov
-2026). Never reorder the four, never invent a fifth. The element definitions live in two
+and School of Gaming thinks in one planet and one human race rather than nation states. Never reorder the four, never invent a fifth. The element definitions live in two
 places, the `yty` messages namespace and the Yty constants module, and a change to either is
 unfinished until the other matches. Their colours are SOG-UI's.
 
@@ -254,5 +252,5 @@ charted. A place with a Finnish and an English name keeps one canonical pair.
 On Tellus, name a physical place only where something actually happens there now: the
 studio in Lauttasaari, Helsinki, where in person clubs meet, is fine in a photo caption.
 Do not build copy around a headquarters: we will be adding languages and places, and the
-office may move (Mikko, 2 Nov 2026). The company's legal address belongs in terms, invoicing
+office may move. The company's legal address belongs in terms, invoicing
 and formal partner copy only.

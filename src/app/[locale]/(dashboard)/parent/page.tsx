@@ -30,10 +30,9 @@ export async function generateMetadata(): Promise<Metadata> {
  * **Returns `null` on any failure (no session, RLS rejection, transient
  * Supabase error) — which is deliberately not `[]`.** Seeded data is stamped as
  * fetched *now*, so against the 60-second `staleTime` an empty seed is one the
- * client never asks about again. Flattened, a transient failure told a parent
- * they had signed nobody up for anything and then left that on screen, with
- * nothing to correct it — the comment here used to claim the hook refetched on
- * mount, and it does not. The shell marks a `null` seed stale so it does; a
+ * client never asks about again. Flattened, a transient failure would tell a
+ * parent they had signed nobody up for anything and then leave that on screen,
+ * with nothing to correct it: the hook does not refetch on mount. The shell marks a `null` seed stale so it does; a
  * genuine `[]` stays cached, because it is a real answer.
  */
 async function getInitialSessionRows(): Promise<MyEnrollmentRow[] | null> {
@@ -166,8 +165,8 @@ export default async function CustomerDashboardPage() {
   // it being a cookie: the server knows which guides this family has finished
   // with before it draws a single card, so the footer it renders is the final
   // one. Read from `localStorage` it could only have been known a tick after
-  // hydration, which is how the Join button used to flash in the slot the
-  // "Get ready" button was about to take.
+  // hydration, and the Join button would flash in the slot the "Get ready"
+  // button was about to take.
   const prepDismissed = await getServerTopicPrepReady(viewer?.user.id ?? null);
 
   return (

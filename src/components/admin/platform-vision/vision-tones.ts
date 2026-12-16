@@ -6,14 +6,14 @@
  * ############################################################################
  *
  * The platform vision page (`/admin/platform-vision`) KNOWINGLY VIOLATES two
- * SOG-UI colour rules (`packages/sog-ui/CLAUDE.md`), BY OWNER RULING:
+ * SOG-UI colour rules (`packages/sog-ui/CLAUDE.md`), DELIBERATELY:
  *
  *   1. THE COLOUR BUDGET. SOG-UI says no page spends all six hues, and an admin
  *      surface defaults to act plus one. This page spends all six.
  *
  *   2. NUMERALS AND MARKS ON THE YTY FILLS. `onFill` below draws the page
  *      ground (`fill-background`) on the four Yty hues -- a pairing SOG-UI does
- *      not offer. The owner checked its contrast by eye and accepts it here.
+ *      not offer. Its contrast was checked by eye and is accepted here.
  *
  * WHY IT IS ALLOWED: the page is admin only and private, and it is a full
  * celebration of the brand -- the one place staff see the whole world we are

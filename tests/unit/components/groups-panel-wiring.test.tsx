@@ -442,7 +442,7 @@ describe("GroupsPanel — a subscribed member, and the switch sheet at rest", ()
 });
 
 describe("GroupsPanel — the inbox says the placement rule by being absent", () => {
-  // The card carries no caption about automatic placement any more; on a
+  // The card carries no caption about automatic placement; on a
   // product that seats every arrival in its only group, it is simply not
   // drawn. These pin that the predicate reaches the render — the rules suite
   // proves the predicate itself.

@@ -116,8 +116,8 @@ describe("composing a mention", () => {
   });
 
   it("does not offer names for an `@` inside a word", () => {
-    // An address is the case that made this a rule: `someone@ex` used to put a
-    // list of the children in the room over the log while somebody was typing
+    // An address is the case that makes this a rule: `someone@ex` must not put
+    // a list of the children in the room over the log while somebody is typing
     // an email into a chat.
     const { field, queryByRole } = renderComposer(sendSpy());
 

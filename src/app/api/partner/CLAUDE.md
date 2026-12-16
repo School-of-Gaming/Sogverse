@@ -96,7 +96,7 @@ each count on its own and nothing more: two counts in one answer, the same range
 two days, or two overlapping ranges can differ by one family, and the page promises no
 more than that.
 
-**Rule: seats placed without an acceptance on file count as consented (owner decision).**
+**Rule: seats placed without an acceptance on file count as consented.**
 An admin moving a seat, a requirement added after the seat, or a seat older than
 acceptance tracking all leave no acceptance row, and in each an admin acted on the
 parent's behalf — so the seat is in scope and reports both Programme documents as
@@ -181,6 +181,6 @@ the NULL one included, is dropped before the answer is built. No cache: the read
 grouped query of a small table. The range is clamped at today only, since a day before
 counting began truthfully holds no answers.
 
-**Rule: there is no rate limiting (owner decision).** Lynx is trusted to pace its own
+**Rule: there is no rate limiting.** Lynx is trusted to pace its own
 pulls, so no resource answers 429 or sends `Retry-After`, and the page promises neither.
-Adding a limit is a change to the contract and to that decision, not a hardening pass.
+Adding a limit is a change to the contract and to this rule, not a hardening pass.

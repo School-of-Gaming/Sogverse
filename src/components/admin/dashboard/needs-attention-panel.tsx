@@ -12,8 +12,8 @@ import { ProductAttentionGrid } from "./product-attention-grid";
  * The ops queue an admin starts their day in — the reason to open this page at
  * all, and therefore the top of it, at the full width of the page.
  *
- * **It is products, and only products.** Gedu certification used to be its
- * second section and has moved out to a section of its own below. The two were
+ * **It is products, and only products.** Gedu certification is a section of
+ * its own below. The two are
  * never the same kind of fact: a product missing a fee is work an admin can do
  * something about right now, while a gedu who has not accepted the contract in
  * force — or, once we run them, not cleared a background check — is waiting on
@@ -27,11 +27,7 @@ import { ProductAttentionGrid } from "./product-attention-grid";
  * all", because an admin who does not see a row does not do the work and the
  * goal here is an empty panel.
  *
- * **Empty is now reachable, which it was not before.** The all-clear used to
- * wait on three conditions at once — no products, no queue, and nobody certified
- * this sitting — and that third one meant certifying the last gedu kept the
- * panel open for the rest of the sitting, at the one moment it had earned the
- * right to collapse. One condition is left: no products need anything.
+ * **The all-clear waits on one condition: no products need anything.**
  */
 export function NeedsAttentionPanel({
   products,

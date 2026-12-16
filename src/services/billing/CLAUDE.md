@@ -63,8 +63,8 @@ session is created by one shared helper, so the configuration, return address an
 locale cannot drift between the two.
 
 **Rule: A refused target is refused, never silently downgraded to the caller's
-own customer.** Falling back would reintroduce exactly the wrong-page confusion
-this routing exists to remove.
+own customer.** Falling back would cause exactly the wrong-page confusion
+this routing exists to prevent.
 
 ## UI shape
 
@@ -72,7 +72,7 @@ No customer → no billing section on the dashboard at all, heading and nav entr
 included: there is nothing for the portal to show. A failed account read shows the
 section with the single button rather than hiding it.
 
-One customer → today's single unlabelled "Manage billing" button, unchanged.
+One customer → a single unlabelled "Manage billing" button.
 More than one → a button per customer, each labelled with the children/clubs it
 covers, under a short line explaining the split.
 

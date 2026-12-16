@@ -112,12 +112,11 @@ export async function generateMetadata({
       default: title,
       template: SITE_TITLE_TEMPLATE,
     },
-    // One description, everywhere. This used to be the short line — the brand
-    // name and the tagline joined by an en dash — which spent a search snippet
-    // restating what the title above it already says, and borrowed the shape of
-    // the `School of Gaming – Sogverse` lockup for something that is not one.
-    // The longer sentence is the one that tells a stranger what we actually run,
-    // which is the job of both a snippet and a link preview, so both get it.
+    // One description, everywhere: the sentence that tells a stranger what we
+    // actually run, which is the job of both a snippet and a link preview. A
+    // short brand-and-tagline line would spend a search snippet restating what
+    // the title above it already says, and borrow the shape of the
+    // `School of Gaming – Sogverse` lockup for something that is not one.
     description,
     // **Klingon is `noindex`, not a robots.txt disallow.** `/tlh/…` is real,
     // crawlable URL-space that is excluded from the sitemap and from every

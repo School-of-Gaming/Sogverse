@@ -14,9 +14,9 @@ import {
  *
  * It returns **rows, not occurrences**. The dashboard rolls each row up to one
  * card and derives only that assignment's *next* session; the full expansion of
- * a schedule now belongs to one surface, the group workspace's feed, and
- * enumerating it here as well is what used to give a gedu with two weekly clubs
- * a screen of sixteen near-identical rows.
+ * a schedule belongs to one surface, the group workspace's feed, and
+ * enumerating it here as well would give a gedu with two weekly clubs a screen
+ * of sixteen near-identical rows.
  *
  * `initialData` is required — the gedu page server-prefetches the rows so the
  * dashboard paints on first frame with no loading state at all.

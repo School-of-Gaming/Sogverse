@@ -13,7 +13,7 @@ URL — what older emailed links carry — is resolved to its enrollment by the 
 half and redirected, locale-prefixed, to that enrollment's page; the redirect is asked only
 after the page read refuses the id, so an ordinary visit pays nothing for it. Everything the page carries is per-participant —
 attendance today, planned absences and a line to the gedu tomorrow — so a product-scoped
-page would have grown a person selector the moment the second of those landed. **Only a
+page would need a person selector. **Only a
 placed enrollment has a page**: no group means no feed and nothing to show, so a waitlisted
 card, or a seat not yet in a group (drawn as a plain seat, with nothing said about
 placement), links nowhere and the read refuses the id.
@@ -194,8 +194,7 @@ it instead of translating it clause for clause.
 
 **Rule: a placed family sees the group's whole history, including sessions from before
 their child enrolled.** Group membership grants what any member of the group sees;
-back-reading is context, not leakage. This was considered against clamping the feed at
-the child's enrollment date and settled the other way. Their attendance on those earlier
+back-reading is context, not leakage. Their attendance on those earlier
 dates is simply unmarked — nobody marked a child who was not there to mark.
 
 **Rule: a cancelled enrollment renders nothing past its paid window, anywhere.** The
@@ -240,8 +239,8 @@ enrollment's seats. The reveal
 mechanism belongs to the shared feed shell — a scroll sentinel over fully-loaded data, no
 button and no spinner — and the arithmetic ruling paging out is documented with it.
 
-**What is worth repeating here is that paging was rejected twice and must not be
-rebuilt**, because this is the surface that would want it. The client lays stored rows
+**What is worth repeating here is that paging must not be built into this feed**,
+because this is the surface that would want it. The client lays stored rows
 over the whole plan the document carries, so a partial fetch makes
 older sessions that have real reports render as "no write-up" — wrong, not merely short.
 If a club ever genuinely outgrows one fetch, paged loading can be added behind the same
@@ -273,7 +272,7 @@ drawn is the shared feed's rule (`src/components/session-feed/`).
 it — and the shape it emits is where the privacy line is drawn.** A builder generic over
 both output types would have to take every field as optional and trust each caller to
 pass the right subset, which is exactly the remember-the-rule arrangement the split
-replaces. What the two share is the plan's shaping, and that lives in
+avoids. What the two share is the plan's shaping, and that lives in
 `src/lib/planned-sessions.ts` where both read it: a session's identity is a (group,
 product-local date) pair — the row's unique key in Postgres — so a planned session and a
 row for the same day meet on the same map key, and a stored row wins outright where both
@@ -292,15 +291,15 @@ and the other is not. The voice window is not part of this: it governs how long 
 stays joinable, which is a fact about the room, and stretching the kind to cover it would
 manufacture entries that are `future` but not live.
 
-The staff feed used to split on the *start*, and the history is worth keeping because the
-reason was real: its kind was doing double duty as "may I take the register yet", since
-making the running session `past` was how it got the record editor — and roll call during
-the club is the whole point of that editor. Two questions wearing one flag. A long session
-made the cost plain: on a daily 8:00–23:00 camp the gedu spent fifteen hours being told the
-session they were teaching was history and that tomorrow was next, while a parent looking
-at the same hour was correctly told it was today's. The staff side now asks editability
-directly, against the session's start, and its live entry carries the record editor exactly
-as a past entry does — which frees the kind rule to mean one thing on both feeds.
+A start-based split is tempting on the staff side, because there the kind could double as
+"may I take the register yet": making the running session `past` would hand it the record
+editor — and roll call during the club is the whole point of that editor. That is two
+questions wearing one flag. A long session shows the cost: on a daily 8:00–23:00 camp the
+gedu would spend fifteen hours being told the session they were teaching was history and
+that tomorrow was next, while a parent looking at the same hour was told it was today's.
+So the staff side asks editability directly, against the session's start, and its live
+entry carries the record editor exactly as a past entry does — which leaves the kind rule
+meaning one thing on both feeds.
 
 **Rule: the builders stay separate for the privacy boundary, not for kind semantics.**
 They emit different shapes — one carries a gedu note, the whole group's attendance map and

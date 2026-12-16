@@ -7,10 +7,9 @@ import { renderTheme } from "../../../packages/sog-ui/src/tokens/generate";
 /**
  * The ladder is three grounds, and it stays three.
  *
- * The theme ran to four steps and the two above the card measured 1.08 and 1.15
- * against it — a difference nobody could point at, bought by spending the quiet
- * ground on a state. Three is the ruling, and the failure mode it is guarded
- * against is arithmetic: a fourth ground added later is a lift somebody has to
+ * Steps above the card measured 1.08 and 1.15 against it — a difference nobody
+ * could point at, bought by spending the quiet ground on a state. The failure
+ * mode three is guarded against is arithmetic: a fourth ground added later is a lift somebody has to
  * measure, a contrast ledger that no longer walks every ground a text token can
  * land on, and a sweep that has to be done again. So the count is asserted
  * rather than remembered, and the two deleted names are asserted absent so a

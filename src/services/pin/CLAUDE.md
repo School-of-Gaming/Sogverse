@@ -38,7 +38,7 @@ by `readSessionProvenance()` in `src/lib/auth.ts` and carried on the guard's
 about is a child signing in on a school computer and walking away from it, and a
 four-digit PIN with no rate limit is not what should stand between that machine
 and the parent's account. The obvious stronger price — the *target's* own
-password, typed here — was the previous design and it was worse than no switch at
+password, typed here — is worse than no switch at
 all: it makes this platform a password oracle, an endpoint that answers "is this
 the right password for that family member?" to whoever is sitting at the machine.
 The login page answers the same question, but it is the place built to answer it,

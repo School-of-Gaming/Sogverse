@@ -158,7 +158,7 @@ async function readSlackUsername(
  * without them and it is the highest-traffic page we have — degrading there
  * keeps a working page working. Nothing of the sort is true here: this page
  * already hard-depends on a server identity read to render at all, it is a
- * low-traffic utility page, and the owner ruled for two-state simplicity over a
+ * low-traffic utility page, and two-state simplicity wins over a
  * third state that exists only for an error nobody sees. So the gedu, Discord and
  * Slack reads throw and the page errors like any other server render.
  *

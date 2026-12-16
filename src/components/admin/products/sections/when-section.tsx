@@ -184,10 +184,8 @@ export function WhenSection({
             }
             htmlFor="p-start-date"
             // The two hints are exclusive: the billing anchor is a consumer
-            // club's, the single-date note an event's. The event's used to
-            // sit in the empty second column as a bottom-aligned box beside
-            // the input, which read as misaligned; the field's own hint slot
-            // is where every other hint on this form lives.
+            // club's, the single-date note an event's. Both take the field's
+            // own hint slot, where every other hint on this form lives.
             hint={
               startDateMovesBilling
                 ? t("hints.startDateBillingAnchor")

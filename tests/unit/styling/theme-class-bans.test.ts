@@ -81,10 +81,11 @@ describe("a border with no colour", () => {
     expect(violations('const v = { variant: "outline" };', noAbsentBorderColour)).toBe(0);
   });
 
-  it("reports a sided width, which the optional side group used to read as a colour", () => {
+  it("reports a sided width, which an optional side group would read as a colour", () => {
     // The escape this pair pins: `(?:-(?:t|r|b|…))?` backtracks to empty, so
-    // `border-t` parsed as an unsided border coloured by a token called `t` —
-    // and the whole sided family walked past a ban that reads as holding.
+    // `border-t` would parse as an unsided border coloured by a token called
+    // `t` — and the whole sided family would walk past a ban that reads as
+    // holding.
     expect(
       violations(
         'const a = <div className="border-t p-3" />;',

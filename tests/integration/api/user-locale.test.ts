@@ -8,7 +8,7 @@ import { SUPPORTED_LOCALES } from "@/lib/constants/locales";
 // for identity and `.from("profiles").update()` for the write. The write is a
 // Model B write — `profiles.locale` carries a column-level UPDATE grant and the
 // users_update_own_profile policy scopes it to auth.uid() — so there is no admin
-// client in this route to mock any more.
+// client in this route to mock.
 const mockGetClaims = vi.fn();
 const mockUpdate = vi.fn();
 const mockEq = vi.fn();

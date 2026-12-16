@@ -112,8 +112,8 @@
  *   ground that needs to lift goes to a neutral, and a surface that genuinely
  *   has to see through — over a photograph, a video, a page scrolling beneath
  *   it — takes one of the constructs in `surfaces.ts`, none of which is a
- *   colour the brand speaks. **A tile behind a mark is not an exception**,
- *   and was the last one claimed: a chip-scale square of the hue at a tenth,
+ *   colour the brand speaks. **A tile behind a mark is not an exception**:
+ *   a chip-scale square of the hue at a tenth,
  *   behind a glyph already inked in that hue, is the same colour stated twice
  *   — once at its authored value and once at a duller one. So a **glyph tile
  *   is the lifted neutral with an edge in its glyph's hue**: the square keeps
@@ -196,7 +196,7 @@
  * fill and a mark. It is the one colour on the screen that says *press this*,
  * and a paragraph set in it spends that signal on a paragraph. So the
  * restriction stands here for the reason the brand holds it, rather than for
- * the measurement that used to enforce it.
+ * the measurement that enforces it on a light ground.
  *
  * **The brand's strong/soft pair does not survive the reading, and each family
  * is one colour.** The brand fixes two values per family, tuned against a white
@@ -323,8 +323,7 @@ export const NEUTRALS = {
    *
    * **A selection is neither.** A state that has to survive the pointer leaving
    * takes a mark rather than a fill: the brand's own act colour on a leading
-   * edge, a check, or a filled chip. A ground alone cannot say *chosen*, and
-   * pretending it can is what the deleted fourth step used to be for.
+   * edge, a check, or a filled chip. A ground alone cannot say *chosen*.
    *
    * **Disabled is opacity, never this grey.** A disabled control keeps its
    * ground and loses its ink; a quiet block keeps its ink and changes ground.

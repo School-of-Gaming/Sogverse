@@ -30,10 +30,9 @@ import { TEST_CREDENTIALS } from "./constants";
  *      the whole of its vetting.
  *
  * Checks 1, 2 and 5 interlock: 1 forces a guard to exist, 2 proves the guard
- * behaves as annotated, 5 guarantees nothing escapes both. They replace the
- * grant-level "is this function on the allowlist" test that access-control.test
- * .ts used to carry — that test proved someone had *meant* to expose a function,
- * not that its body enforced anything.
+ * behaves as annotated, 5 guarantees nothing escapes both. A grant-level "is
+ * this function on the allowlist" test would prove only that someone had
+ * *meant* to expose a function, not that its body enforced anything.
  */
 
 const ROLES = ["admin", "customer", "gedu", "gamer"] as const;
@@ -746,7 +745,7 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
   },
   can_read_product: {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
-    why: "read predicate behind the product policies; anon-reachable on purpose, and it answers TRUE for any product that exists and false only for an id no product has. Every product stays readable by direct link forever (owner decision 2026-09-15), because a parent following an old link should land on the product's page and read that it has ended rather than meet a not-found. That makes it self-scoping by the widest reading the category admits — the same one search_locations and the fold primitives sit on: it names no user, reads no uid, takes no argument that could be aimed at somebody else, and answers every caller identically. There is no scope to leak because there is no per-caller answer, and the scope test is what proves that rather than assumes it: an anonymous caller and a privileged one are asked the same ids and get the same answers. It stays a function rather than a USING (true) in each of the seven policies that call it — products plus its six satellite tables — so a future tightening is one edit; the arms it used to carry (admin, a party to an active or waitlisted participation, an assigned gedu, and the term test that bounded the public one) are removed rather than dormant, because with existence answering true none of them could decide anything. is_visible is not tested here either and never was — that column decides LISTING on the browse pages, which is a query filter, not a read rule",
+    why: "read predicate behind the product policies; anon-reachable on purpose, and it answers TRUE for any product that exists and false only for an id no product has. Every product stays readable by direct link forever, because a parent following an old link should land on the product's page and read that it has ended rather than meet a not-found. That makes it self-scoping by the widest reading the category admits — the same one search_locations and the fold primitives sit on: it names no user, reads no uid, takes no argument that could be aimed at somebody else, and answers every caller identically. There is no scope to leak because there is no per-caller answer, and the scope test is what proves that rather than assumes it: an anonymous caller and a privileged one are asked the same ids and get the same answers. It stays a function rather than a USING (true) in each of the seven policies that call it — products plus its six satellite tables — so a future tightening is one edit. is_visible is not tested here — that column decides LISTING on the browse pages, which is a query filter, not a read rule",
   },
   holds_place_on_product: {
     scopeTest: "tests/db/exposed-function-scope.test.ts",

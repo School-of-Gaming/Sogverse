@@ -22,29 +22,28 @@ import { REPORT_CLAMP_REM, reportOverflows } from "./report-clamp";
  * report that has more to give fades out over its last line — a mask, not a
  * painted gradient, so it works on whatever surface the card is drawn on.
  *
- * **The control sits *above* the body, not under it.** It used to sit
- * underneath, which is where the eye finishes reading and is exactly why it was
- * wrong: expanding inserts several lines between the text and the button, so the
- * button the reader had just clicked shot down the page and whatever was beneath
- * it went with it. A control above its own region is the only arrangement where
+ * **The control sits *above* the body, not under it.** Underneath is where the
+ * eye finishes reading, and that is exactly why it would be wrong: expanding
+ * inserts several lines between the text and the button, so the button the
+ * reader had just clicked would shoot down the page and take whatever was
+ * beneath it along. A control above its own region is the only arrangement where
  * a reveal grows away from everything already painted — the same arrangement
  * every other disclosure in a feed row uses, so they all behave alike.
  *
  * **Nothing here measures anything.** Whether a control is offered is decided
  * from the markdown source, by arithmetic the server and the browser both run,
- * and it is never revised afterwards. This component used to seed that decision
- * from an estimate and correct it from a measured height in a layout effect,
- * which is the textbook shape and was wrong for this surface: the *server's*
- * HTML is on screen long before any of it runs, so a borderline report grew its
- * "Read more" a whole hydration after the reader was already reading the text
- * it belonged to — and shoved the rest of the feed down as it landed. A control
- * that is occasionally a line eager or a line late beats one that appears out
- * from under the cursor, so the estimate is the only authority and the whole
- * correction path is gone.
+ * and it is never revised afterwards. Seeding the decision from an estimate and
+ * correcting it from a measured height in a layout effect is the textbook shape
+ * and is wrong for this surface: the *server's* HTML is on screen long before
+ * any of it runs, so a borderline report would grow its "Read more" a whole
+ * hydration after the reader was already reading the text it belongs to — and
+ * shove the rest of the feed down as it landed. A control that is occasionally
+ * a line eager or a line late beats one that appears out from under the
+ * cursor, so the estimate is the only authority.
  *
  * **Expanding is instant, and deliberately not animated.** Animating it would
  * mean knowing the report's natural height — which means measuring it, which is
- * the thing this component no longer does. The reveal grows downward under a
+ * the thing this component never does. The reveal grows downward under a
  * control the reader just clicked, which is the one direction a reflow is
  * allowed to go.
  */

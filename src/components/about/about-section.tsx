@@ -66,9 +66,8 @@ export function AboutSection({ id }: AboutSectionProps) {
 
       {/* Mission */}
       <div className="mx-auto mt-16 max-w-4xl">
-        {/* The plain card ground: this block used to be washed act-to-world,
-            and a brand colour is never blended into another. Nothing replaces
-            it — the card is already lifted off the page, and a rule here would
+        {/* The plain card ground, with no wash: a brand colour is never
+            blended into another. Nothing marks it either — the card is already lifted off the page, and a rule here would
             be the hero's mark spent on a paragraph. */}
         {/* Two of the team beside the mission, so the page shows people
             behind it rather than only saying so. The photo is small on purpose — its master is

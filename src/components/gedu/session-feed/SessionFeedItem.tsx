@@ -193,8 +193,7 @@ interface SessionFeedItemProps {
    * handed this node, which draws the same `⋯` over the office's actions and
    * renders its flows behind it. The two are mutually exclusive — a surface
    * supplies one or the other — so the cluster never holds two menus, and an
-   * admin's card is exactly the gedu's card with different rows in it
-   * *(owner, 2026-09)*.
+   * admin's card is exactly the gedu's card with different rows in it.
    */
   sessionMenu?: ReactNode;
   /** Open this entry's editor (or close it if it is already open). */
@@ -243,9 +242,9 @@ interface SessionFeedItemProps {
  *
  * **A past session says one of two things, or nothing.** An owed session missing
  * either half — a register that is not finished, a report that was never written
- * — is an alert icon and label on an otherwise ordinary card. It used to wear a
- * tinted background too, which made the feed's most common transient state look
- * like a failure and painted half the page in the warning tone for a gedu catching up after
+ * — is an alert icon and label on an otherwise ordinary card. It wears no
+ * tinted background: that would make the feed's most common transient state look
+ * like a failure and paint half the page in the warning tone for a gedu catching up after
  * half term. Both halves present is the one state that earns a mark of its own,
  * a green check, because it is what the gedu is aiming at and nothing else on the
  * card can tell them they have arrived. Everything else is silent: a future
@@ -269,10 +268,7 @@ interface SessionFeedItemProps {
  * appears as the register fills, neutral while the session runs and
  * warning-toned once it has ended owing something.
  *
- * **The report counts as owed work, and that reverses an earlier call.** A
- * marked-off session with nothing written used to be deliberately silent, on the
- * argument that the report was optional and a badge would nag for work nobody
- * owed. The family surfaces render the report as the main thing a parent comes
+ * **The report counts as owed work, not as optional.** The family surfaces render the report as the main thing a parent comes
  * to read, so a session without one is missing the half that faces outward — and
  * a card that says nothing about it is hiding the more visible of the two gaps.
  *
@@ -294,7 +290,7 @@ interface SessionFeedItemProps {
  * reader must never have to work out from a date. The tone is info rather than
  * the brand's act because the two signals in this feed sit inches apart
  * ("this is coming up" and "this owes you work") and act is close enough to
- * the warning tone that a column of cards read as one wash of attention. Info
+ * the warning tone that a column of cards would read as one wash of attention. Info
  * separates on hue, so the two are told apart from across the room.
  *
  * **Which editor opens follows whether the session has STARTED, not which side
@@ -308,7 +304,7 @@ interface SessionFeedItemProps {
  * rooms are joined from the group surfaces, never from a session card.
  *
  * **Closing the editor hands focus back to the Edit button, and the feed does
- * it.** The reason it is not done here is that this component no longer decides
+ * it.** The reason it is not done here is that this component does not decide
  * when the editor shuts: a save closes it only once the write has landed, which
  * only the feed knows about. So the button is handed upward as it mounts and
  * the feed restores focus on both closing paths. Why it has to be restored at
@@ -375,18 +371,15 @@ export function SessionFeedItem({
    * The photo block, on **every** editor this card can open — the pre-epoch
    * row's and the future session's plan editor included.
    *
-   * Two exclusions used to live here and both have gone, each for its own
-   * reason. The no_record editor's was attach-on-pick: a photo committing the
-   * moment it was picked would have materialized the session and turned the
-   * quiet dashed row into a card mid-edit. Photos are draft scope now — a Save
-   * carries text and photos together — so nothing mutates until the gedu
-   * commits. It mattered in practice: on a group whose past sessions all predate
-   * the record-keeping epoch, the exclusion left no photo affordance anywhere on
-   * the page (owner-found).
+   * Photos are draft scope — a Save carries text and photos together — so
+   * nothing mutates until the gedu commits, and the no_record editor can carry
+   * them without materializing the session and turning the quiet dashed row
+   * into a card mid-edit. Without them there, a group whose past sessions all
+   * predate the record-keeping epoch would have no photo affordance anywhere on
+   * the page.
    *
-   * The **plan** editor's exclusion was the plan's own reasoning — photos
-   * document what happened — and the owner has reversed it: a gedu who can write
-   * notes about next Monday has no reason to be refused a picture of it. So one
+   * The **plan** editor carries them too: a gedu who can write notes about next
+   * Monday has no reason to be refused a picture of it. So one
    * block, one slot and one set of staged semantics on both sides of the
    * present; what still separates the two editors is the register, which a
    * session that has not started cannot take.
@@ -698,10 +691,10 @@ export function SessionFeedItem({
   // so its offsets resolve against this row rather than against whatever
   // ancestor happens to be positioned. It is **unconditional** — present on
   // every carded entry, signed or not — because it is what keeps the card's
-  // subtree identity stable across state flips. It used to appear and vanish
-  // with the chip, which meant toggling this entry's editor swapped the whole
-  // card for a structurally different tree: React discarded the node mid-flush,
-  // taking the Edit button the feed refocuses on close and the report's
+  // subtree identity stable across state flips. A wrapper that appeared and
+  // vanished with the chip would make toggling this entry's editor swap the
+  // whole card for a structurally different tree: React discards the node
+  // mid-flush, taking the Edit button the feed refocuses on close and the report's
   // Read-more state with it. The shell wraps the whole card — collapsible
   // regions and all — so the row still renders exactly one element either way.
   return (
@@ -902,8 +895,7 @@ const NO_MARKS: AttendanceMarks = {};
  *
  * One component for both sides of the present, because they render identically
  * on both: a note written on Sunday about Monday and one written on Tuesday
- * about Monday are the same field at two moments, and the display used to say so
- * twice in byte-identical markup. A future entry's "nothing written yet" line is
+ * about Monday are the same field at two moments. A future entry's "nothing written yet" line is
  * not here, because a past entry says the same thing a different way — the
  * missing report is one of the gaps its header is already alerting on, and a
  * second line in the body restating it would be the same nag twice.

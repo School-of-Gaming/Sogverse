@@ -27,11 +27,11 @@ import { WeekRows } from "./week-rows";
  * The bottom of the dashboard: this week in detail, and the coming months in
  * outline, one under the other.
  *
- * They were two tabs and are not any more. A tab is right when two views compete
+ * They are not tabs. A tab is right when two views compete
  * for the same space and only one is wanted at a time; these two do not compete
  * — "what is on this week" is seven rows and "what is lined up" is a short dated
- * list — and a tab was charging a click for something that fits underneath. It
- * also hid the coming-up half from anyone who never thought to look for it,
+ * list — and a tab would charge a click for something that fits underneath. It
+ * would also hide the coming-up half from anyone who never thought to look for it,
  * which for a planning aid is close to deleting it.
  *
  * Everything here is local state over data already in the page, so a filter chip
@@ -115,9 +115,8 @@ function ThisWeek({
   // everything. An empty set reading as "all" rather than "none" is the only
   // behaviour that lets a chip row start with nothing lit.
   //
-  // Type is the only axis. Status used to be a second row of chips and was
-  // removed with the rest of the status display: filtering a week by "running"
-  // selects every chip in it, because a chip in a week *is* something running.
+  // Type is the only axis. There is no status row: filtering a week by
+  // "running" would select every chip in it, because a chip in a week *is* something running.
   const [types, setTypes] = useState<ReadonlySet<ProductType>>(new Set());
 
   // `windowWeekStarts` always returns at least one week, so this is a module

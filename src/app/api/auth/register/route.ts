@@ -146,8 +146,7 @@ export const POST = defineRoute({
       console.error("[auth/register] createUser failed", authError);
       // The one refusal the registrant can act on gets its own status, so the
       // form can offer them the sign-in link instead of a dead end. It says no
-      // more than the sign-in form would already tell them, and no more than
-      // the old client-side flow did.
+      // more than the sign-in form would already tell them.
       if (isEmailAlreadyRegistered(authError)) {
         return NextResponse.json(
           { error: "That email is already registered. Sign in instead." },

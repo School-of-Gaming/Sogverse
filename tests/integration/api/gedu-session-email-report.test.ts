@@ -289,7 +289,7 @@ const MEMBERS: MemberSeatFixture[] = [
 /**
  * Aino again, holding a mailbox of her own: the real-email sign-in, which is
  * the whole of what earns a child their own copy. Nothing here says whether
- * she has verified the address, because the route no longer asks.
+ * she has verified the address, because the route does not ask.
  */
 const EMAIL_CHILD: MemberSeatFixture = {
   ...MEMBERS[0],

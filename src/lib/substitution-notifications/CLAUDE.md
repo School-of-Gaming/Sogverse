@@ -15,8 +15,8 @@ and the Slack app in `src/app/api/slack/`.
 **Rule: the database says only *which request changed*; this directory decides what every
 message should now say.** Triggers on the requests, on the answers to them and on session
 cancellations (every non-withdrawn request on the cancelled or restored date) put the
-request's id in an outbox, and nothing about Discord, Slack or wording reaches SQL. That is
-the owner's answer to coupling the schema to the messaging *(owner, 2026-10-08)*: a trigger
+request's id in an outbox, and nothing about Discord, Slack or wording reaches SQL. That keeps
+the schema uncoupled from the messaging: a trigger
 cannot know which message a change affects, so it does not try — the sync reads one snapshot
 of the request as it stands now and redraws everything from it. A new kind of change that
 should move a message therefore needs only to enqueue the request; a new message needs no
@@ -61,7 +61,7 @@ up to 50 seconds of a 60-second function; whatever is left is the next kick's.
 
 ## What the sync decides
 
-**Announced means open, whatever the request's history** *(owner, 2026-10-08)*. A sync that
+**Announced means open, whatever the request's history.** A sync that
 finds a never-announced request open announces it; one never open — filed already
 substituted, which is how an admin seats somebody on a seat with no request — sends
 nothing. Cleared back to open later, it is announced then. Once announced, every change
@@ -88,7 +88,7 @@ recently linked gedu is them. A Discord account linked to two gedu accounts answ
 later one, so a DM about the other would be answered as the wrong person.
 
 **The accepted DM goes to whoever is seated on an announced request, however they were
-seated, at most once per (request, gedu)** *(owner, 2026-10-08)* — an approved offer, an
+seated, at most once per (request, gedu)** — an approved offer, an
 admin's seating of somebody who never offered, a re-pointed substitution. Never for a
 session already past or cancelled, never on a request that was never announced, and never
 twice: a sub unseated and seated again is not told again.
@@ -109,10 +109,10 @@ table carries each gedu's phone, written `+` and the stored digits, for an admin
 **Order within one sync:** the announcement, then the DMs, then the Slack message, so its
 tags say who was reached, and last the state they were drawn in.
 
-**The Slack message is English, written in the renderer** *(owner, 2026-10-08)*. The channel
+**The Slack message is English, written in the renderer**. The channel
 is staff-only and has no locale. The DMs are in the gedu's own app locale, else the default;
 times in both are the product's wall clock with its zone's short name, as `/sub` writes them
-(`src/app/api/discord/` has the ruling).
+(`src/app/api/discord/` has the rule).
 
 **The state leads the Slack message as a plain section, never Slack's alert block**, which
 Slack accepts in modals only: a message carrying one is refused whole as `invalid_blocks`,

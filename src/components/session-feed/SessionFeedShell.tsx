@@ -106,9 +106,9 @@ interface SessionFeedShellProps<T extends FeedShellEntry> {
  * kind of row on the same rail — future sessions included. The only thing
  * separating them from the past is a slim divider carrying the "N upcoming
  * sessions" toggle, and that divider is the sole piece of chrome in the column.
- * The future used to be a dashed container that grew downward inside itself,
- * which quietly taught that a session ahead of you is a different kind of object
- * from a session behind you. It is not.
+ * A dashed container for the future, growing downward inside itself, would
+ * quietly teach that a session ahead of you is a different kind of object from
+ * a session behind you. It is not.
  *
  * Three things keep a long feed navigable without ever moving painted content:
  *

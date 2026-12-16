@@ -133,10 +133,9 @@ export function useBrowseCardViewProps(
   // the footer-left empty; every other product states its price there.
   //
   // This bar is the only seat information on any browse card. Nothing else here
-  // reads `seat_count`, deliberately: caps are legal on every product type now,
-  // and the meta row used to print the capacity of any capped non-muni product
-  // — a number that reads as availability and is at its most misleading on a
-  // product that is full. Fullness belongs to the details page.
+  // reads `seat_count`, deliberately: caps are legal on every product type, and
+  // a capacity printed on a capped non-muni product reads as availability and
+  // is at its most misleading on a product that is full. Fullness belongs to the details page.
   //
   // **The guard is what makes the price line's missing external shape a
   // compile-time fact rather than a convention.** It asks the one question two

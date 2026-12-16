@@ -83,7 +83,7 @@ export interface MarkdownLook {
  * Body size, leading and ink for everything inside, and the first block flush.
  *
  * Body is 16px in a mail too: the report is somebody's writing and reads as it
- * does on the page (owner's ruling — one style, mail included). The mail's own
+ * does on the page (one style, mail included). The mail's own
  * type is fitted around this scale, never the other way round.
  */
 export const MARKDOWN_CONTAINER = {

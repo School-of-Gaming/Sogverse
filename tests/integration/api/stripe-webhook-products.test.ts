@@ -744,7 +744,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       expect(res.status).toBe(200);
 
       // One sub row, keyed to the seat, with the Price snapshot. There
-      // is no separate item join row anymore — the sub IS the (gamer, club) link.
+      // is no separate item join row — the sub IS the (gamer, club) link.
       expect(inserts.family_subscriptions).toHaveLength(1);
       expect(inserts.family_subscriptions[0]).toMatchObject({
         customer_id: CUSTOMER_ID,
@@ -801,10 +801,10 @@ describe("POST /api/webhooks/stripe/products", () => {
    *
    * A club bought before it starts sets a billing anchor and disables
    * prorations, so the Checkout Session totals zero and Stripe reports
-   * `payment_status: "no_payment_required"`. The handler used to require
-   * `"paid"` and returned 200 having created nothing — a silent failure that
-   * would have made the whole feature produce no seats at all. The
-   * widening is keyed on the session's **mode**, not on any deferral marker, so
+   * `payment_status: "no_payment_required"`. A handler requiring `"paid"`
+   * would answer 200 having created nothing — a silent failure that would make
+   * deferred billing produce no seats at all. Acceptance is keyed on the
+   * session's **mode**, not on any deferral marker, so
    * it also covers a 100%-off promotion code on a club starting today.
    */
   describe("checkout.session.completed — a €0 subscription still buys a seat", () => {
@@ -1005,8 +1005,8 @@ describe("POST /api/webhooks/stripe/products", () => {
 
   describe("checkout.session.completed — unexpected RPC shape", () => {
     it("returns 500 so Stripe retries when the RPC answers with an unknown kind", async () => {
-      // There is no 'orphan' outcome any more — nothing exists before payment
-      // to go missing. A kind this handler doesn't know is a real mismatch
+      // Nothing exists before payment to go missing, so every known kind is
+      // an outcome of a payment. A kind this handler doesn't know is a real mismatch
       // between route and database, so it must not be swallowed as a 200.
       mockConstructEvent.mockReturnValue(createCompletedEvent());
       const inserts = mockAdmin();
@@ -1456,9 +1456,9 @@ describe("POST /api/webhooks/stripe/products", () => {
     // `family_subscriptions.status` has a CHECK accepting only
     // active | past_due | cancelled | incomplete | canceling. Stripe's own status
     // set is wider and spells cancellation differently, so every value is
-    // translated before it is written. Passing one through verbatim used to
-    // produce a rejected write whose error was dropped: the row kept its old
-    // status and the route answered 200.
+    // translated before it is written. Passed through verbatim, one would
+    // produce a rejected write: the row would keep its status while the route
+    // answered 200.
     const OURS = UPDATED_FAM_SUB;
 
     it("never writes a subscription that ended with its seat", async () => {

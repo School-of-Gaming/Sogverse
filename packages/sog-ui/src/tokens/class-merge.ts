@@ -41,7 +41,7 @@ const SCALE_UTILITIES = typeSizes().map(({ cssName }) =>
  * **`bg-hover` is a background image.** The hover layer is emitted in the image
  * namespace so it composites over whatever ground an element already has, and
  * a ground beside it is the point: `cn("bg-lifted", "hover:bg-hover")` must keep
- * both. Read as a colour, the layer replaced the ground it exists to sit on. It
+ * both. Read as a colour, the layer would replace the ground it exists to sit on. It
  * joins the background-image group, so it conflicts only with another image
  * (`bg-none`, a gradient) — which it is.
  *

@@ -803,12 +803,12 @@ export interface ShopCatalogEntry {
    * full-width row. So the showcase grid carries names a shop would actually
    * ship (varied, so the grid does not read as one club ten times), and the
    * scenario descriptor moves down into `descriptionOverride` where it is still
-   * legible but is no longer pretending to be a product name.
+   * legible but is not pretending to be a product name.
    */
   nameOverride: string;
   /**
    * The card's short description, and where each card says which fixture it is
-   * — the job the name suffix used to do, moved somewhere it does not distort
+   * — the job the name suffix does in other scenes, moved somewhere it does not distort
    * what is being judged.
    */
   descriptionOverride: string;

@@ -274,9 +274,8 @@ describe("buildProductConfirmationEmail", () => {
   });
 
   /**
-   * The product name is emphasised by weight, not by the brand's world colour it
-   * used to carry: Gmail's dark-theme rewriting left that purple unreadable against
-   * the card, and weight is the emphasis every client renders the same way.
+   * The product name is emphasised by weight, not by the brand's world colour:
+   * Gmail's dark-theme rewriting leaves that purple unreadable against the card, and weight is the emphasis every client renders the same way.
    * The brand purple is still in the mail — it fills the My SOG button — so the
    * assertion is on the name's own markup rather than on the colour's absence.
    */

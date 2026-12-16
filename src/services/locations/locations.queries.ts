@@ -49,7 +49,7 @@ export const locationKeys = {
     [...locationKeys.children(), parentId ?? "root"] as const,
   search: () => [...locationKeys.all, "search"] as const,
   // Every argument that changes the answer is in the key. The country
-  // restriction is one of them now that the database applies it: a search
+  // restriction is one of them, since the database applies it: a search
   // scoped to Finland and the same needle unscoped return different rows and a
   // different total, so sharing a cache entry would serve one picker the
   // other's answer.

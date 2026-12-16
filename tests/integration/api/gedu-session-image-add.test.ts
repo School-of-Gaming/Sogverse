@@ -87,9 +87,9 @@ const HEIC_BYTES = new Uint8Array([
 /**
  * Real JPEGs, built once.
  *
- * They have to be real now: the route decodes and re-encodes what it accepts,
- * so the three-byte stub this file used to post would be refused as a JPEG that
- * will not decode — which is itself one of the cases below.
+ * They have to be real: the route decodes and re-encodes what it accepts, so a
+ * byte stub would be refused as a JPEG that will not decode — which is itself
+ * one of the cases below.
  */
 let cleanJpeg: Buffer;
 let exifJpeg: Buffer;

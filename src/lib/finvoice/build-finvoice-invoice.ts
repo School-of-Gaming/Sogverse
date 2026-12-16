@@ -48,8 +48,7 @@ import {
  * net is its session count times its fee; its VAT is that net times the rate,
  * rounded half up; its gross is the two added. The invoice's three totals are
  * the sums of the rows' three figures — never a second calculation over the
- * invoice net, which is what made the old system's files disagree with
- * themselves by a cent. The division into euros happens once, in the
+ * invoice net, which can leave a file disagreeing with itself by a cent. The division into euros happens once, in the
  * serializer.
  *
  * ## What it refuses, and why refusing beats answering

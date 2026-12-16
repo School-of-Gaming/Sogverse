@@ -23,8 +23,8 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * `?redirect=` is read here rather than with `useSearchParams()` in the form.
  * A search-params hook in a client component has to sit under a `<Suspense>`
- * boundary, and it is the boundary's *fallback* the server prerenders — so this
- * page used to ship a grey card and only assemble the real form after
+ * boundary, and it is the boundary's *fallback* the server prerenders — so the
+ * page would ship a grey card and only assemble the real form after
  * hydration. Reading the param server-side makes the page dynamic (correct: an
  * auth form is not cacheable content) and the form fully server-rendered.
  *

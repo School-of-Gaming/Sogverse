@@ -1,18 +1,18 @@
 /**
  * The dashboard's pixel sprites: artwork, painted in their own colours.
  *
- * **Why a sprite at all.** The all-clear had become the one state on this page
- * with nothing to look at — an icon and a paragraph centred in the space the
- * queue used to fill, which reads as an *empty* panel rather than a *cleared*
+ * **Why a sprite at all.** Without one, the all-clear is the one state on this
+ * page with nothing to look at — an icon and a paragraph centred in the space
+ * the queue fills, which reads as an *empty* panel rather than a *cleared*
  * one. A drawn mark is what makes that difference legible at a glance, and a
  * pixel one reads as a reward to the audience this page has, a games company's
  * own staff. The sprite is the only pixel thing in the panel: the words beside
  * it are the app face, like every other title on the page.
  *
  * **Artwork, not brand.** The cup is gold because it is a gold trophy, not
- * because the brand's signature colour happens to be near gold. It once borrowed
- * the brand's amber and a 55% shade of it, which tied a picture of a trophy to a
- * token whose meaning is "the thing to do"; the owner ruled that a mistake. A
+ * because the brand's signature colour happens to be near gold: the brand's
+ * amber would tie a picture of a trophy to a token whose meaning is "the thing
+ * to do". A
  * piece of artwork carries its own palette under the artwork exemption the UI
  * language grants, spends no brand token, and does not move when the brand does.
  * The colours below are therefore literal, and that is the point rather than a
@@ -91,8 +91,7 @@ export const TROPHY_CUP: PixelArt = {
  * A firework burst: gold rays from a white core, secondary sparks at the tips.
  *
  * **Deliberately unrendered.** It was drawn for the all-clear header and cut
- * from it by the owner, who specified that row as the wordmark, the cup and the
- * check and nothing else. It is kept because keeping it costs ten lines and
+ * from it: that row is the wordmark, the cup and the check and nothing else. It is kept because keeping it costs ten lines and
  * redrawing it costs an afternoon — if the header is ever asked for the flourish
  * again it is one `<PixelSprite art={FIREWORK_BURST} />` away. Delete it the day
  * that question is closed for good.

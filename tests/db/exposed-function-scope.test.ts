@@ -37,10 +37,10 @@ import { seedAssignment } from "./assignment-helpers";
 
 /**
  * A term that ended long ago, in the helper's default UTC zone, so "this
- * product has ended" is true wherever and whenever this suite runs. Since the
- * 2026-09-15 ruling that is a fact about the product and not about who may read
- * it — every product stays readable by direct link forever — so the fixture is
- * here to prove exactly that, rather than to close anything.
+ * product has ended" is true wherever and whenever this suite runs. That is a
+ * fact about the product and not about who may read it — every product stays
+ * readable by direct link forever — so the fixture is here to prove exactly
+ * that, rather than to close anything.
  */
 const FINISHED_END = "2020-01-31";
 
@@ -289,20 +289,15 @@ describe("self-scoping exposed functions", () => {
   });
 
   /**
-   * The owner's 2026-09-15 ruling, stated as a test: every product that exists
-   * is readable by everybody, and the only `false` the predicate has left is
-   * for an id no product has. Listing is decided by `is_visible` and the browse
-   * queries; buying is decided by the term dates, the seat cap and the
-   * registration window. Neither is this predicate's business.
+   * Every product that exists is readable by everybody, stated as a test: the
+   * only `false` the predicate has is for an id no product has. Listing is
+   * decided by `is_visible` and the browse queries; buying is decided by the
+   * term dates, the seat cap and the registration window. Neither is this
+   * predicate's business.
    *
-   * **Three assertions were deleted here when the ruling landed**, each of them
-   * a claim that some caller could NOT read a product: an ended product
-   * answering `false` for an unrelated customer, the same for anon, and the
-   * products row failing to arrive for anon. No caller is refused any more, so
-   * there was nothing left for them to prove. What stands in their place is the
-   * positive form — every caller gets the identical answer — which is also what
-   * keeps this a scope test worth the name: a predicate that answers every
-   * caller the same has no scope to leak.
+   * Every caller gets the identical answer, which is what keeps this a scope
+   * test worth the name: a predicate that answers every caller the same has no
+   * scope to leak.
    */
   describe("can_read_product", () => {
     it("is true for every caller on a product that exists, listed or not, ended or not", async () => {
@@ -385,7 +380,7 @@ describe("self-scoping exposed functions", () => {
    * The two §3.2 party-to predicates. They unify the customer and gamer columns
    * into one question — "do I pay for or hold a seat holding its place here" — which
    * is what makes them reusable across the customer-side and gamer-side
-   * policies that used to inline the subquery separately. So the scoping claim
+   * policies. So the scoping claim
    * has two halves: both parties get `true`, and nobody else does.
    */
   describe("holds_place_on_product", () => {

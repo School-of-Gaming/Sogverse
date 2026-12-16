@@ -35,13 +35,12 @@ const SCHOOL_OF_GAMING_FIELD_ID = "settings-school-of-gaming-email";
  * **A parent's optional, revocable marketing consents — as a group of fields
  * inside the Profile card, not a card of its own.**
  *
- * It used to be a standalone card that committed each tick immediately. That
- * made it the settings page's only auto-saver: every other control there — the
- * name fields, the phone, the spoken languages, the home location — is edited
- * freely and committed by the Profile card's Save button, so a page where one
- * group silently wrote on click and the rest waited for a button taught two
- * contradictory models at once. The consents now live inside that card, above
- * the location field, and are saved by the same button.
+ * Every other control on the settings page — the name fields, the phone, the
+ * spoken languages, the home location — is edited freely and committed by the
+ * Profile card's Save button, so a group that silently wrote on click while the
+ * rest waited for a button would teach two contradictory models at once. The
+ * consents live inside that card, above the location field, and are saved by
+ * the same button.
  *
  * **Purely presentational, and controlled.** It holds no query and no mutation:
  * the card above owns the seed, the local edits and the writes, which is what

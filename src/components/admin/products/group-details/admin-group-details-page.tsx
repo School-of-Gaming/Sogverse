@@ -113,10 +113,9 @@ interface AdminGroupDetailsPageProps {
  * the same standing notes, the same reference rail with its roster, its
  * newcomer badges and its per-gamer dialogs, and the same session timeline with its
  * registers and its Send. Nothing here is an
- * admin-styled copy of any of it. The admin's view of a group used to be a
- * re-composition at the foot of the product page — a group selector in front of
- * a subset of the same components — and it was a second arrangement of the same
- * material that could only ever drift from the first. A per-group page cannot:
+ * admin-styled copy of any of it. A re-composition of a subset of the same
+ * components elsewhere would be a second arrangement of the same material that
+ * could only ever drift from the first. A per-group page cannot:
  * whatever a gedu's workspace grows, this grows with it.
  *
  * **What the shell owns is where the data comes from, and it comes from two

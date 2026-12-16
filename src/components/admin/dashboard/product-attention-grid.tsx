@@ -157,9 +157,8 @@ function ProductCard({ product }: { product: ProductAttention }) {
     >
       <span className="flex items-start gap-2">
         {/* The same tinted sidebar glyph the schedule chips and the key wear.
-            The card used to carry a bare colour bar, which meant the one section
-            an admin reads first was the one section whose colour nothing on the
-            page explained. `mt-0.5` lines it up with the first line of a name
+            A bare colour bar would make the one section an admin reads first
+            the one section whose colour nothing on the page explained. `mt-0.5` lines it up with the first line of a name
             that wraps to two. */}
         <Icon
           className={cn("mt-0.5 h-4 w-4 shrink-0", presentation.text)}

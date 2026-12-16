@@ -170,8 +170,7 @@ export function ProgrammePage({ format }: { format: ProgrammeFormat }) {
       </section>
 
       {/* For parents */}
-      {/* Plain ground, not the tinted one it used to sit on: "Why join" now runs
-          directly above it, and two tinted bands in a row read as a single
+      {/* Plain ground, not tinted: "Why join" runs directly above it, and two tinted bands in a row read as a single
           section with a stray heading in the middle. */}
       <section className="py-16 sm:py-24">
         <div className="container mx-auto px-4">

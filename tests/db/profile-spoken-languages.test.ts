@@ -77,8 +77,7 @@ describe("Profile spoken_languages validation", () => {
     );
 
     // 22P02 is invalid_text_representation — Postgres refusing to read "xx" as
-    // a member of the enum, which is the column type doing the work the
-    // trigger's reference-table lookup used to do.
+    // a member of the enum: the column type does the validating.
     expect(result.code).toBe("22P02");
   });
 

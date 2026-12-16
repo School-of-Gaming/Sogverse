@@ -1046,8 +1046,7 @@ describe("AccountMenu — the gamer switch gate", () => {
     asGamer("own", "parent");
 
     // Zoe signs in from her parent's account and so holds no credential of her
-    // own — which used to make her row an explanation nobody could click. The
-    // gate is a fact about the *viewer's* session now, so her row is exactly
+    // own. The gate is a fact about the *viewer's* session, so her row is exactly
     // like every other one, chevron included.
     const zoe = row("Zoe");
     expect(zoe.hasAttribute("disabled")).toBe(false);

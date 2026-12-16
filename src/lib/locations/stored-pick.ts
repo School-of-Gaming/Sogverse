@@ -18,7 +18,7 @@
  * therefore means "no answer yet" and is never an answer — which also covers a
  * read that failed outright, where dropping the value would be worse still.
  *
- * **One function, because every control that picks a place now asks the same
+ * **One function, because every control that picks a place asks the same
  * question.** They all reach their rows through the tree dialog, which browses
  * the whole hierarchy and fetches no collection to test membership of — so the
  * question is never "is this id in the set I hold" but "what did this id turn
@@ -27,9 +27,7 @@
  * row** is a *resolved* answer — the row is gone — while for a set the same
  * absence is indistinguishable from "not fetched". A set-shaped guard would
  * therefore keep a dangling id forever, and a keyed-shaped one reading a set
- * would wipe a valid pick. The set-shaped guard that used to live here went
- * with the last set-shaped picker, rather than being left behind to be reached
- * for by accident.
+ * would wipe a valid pick.
  *
  * A named function rather than a condition inline in an effect, because it is
  * the whole of the decision, and a decision worth a test is worth naming.

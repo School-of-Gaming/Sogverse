@@ -105,8 +105,8 @@ export interface SessionStaffingEditorProps {
  * today-or-later guard, and a second date test in the browser would only be a
  * second answer free to disagree with it.
  *
- * **It is the same `⋯` a gedu's card carries**, and that is the owner's
- * decision rather than a convenience *(owner, 2026-09)*: one idiom for "what
+ * **It is the same `⋯` a gedu's card carries**, and that is a deliberate
+ * decision rather than a convenience: one idiom for "what
  * else can I do with this session", whoever is looking. The visible buttons it
  * replaces spent a band of every admin card on actions that are rare even for
  * the office, and the card is shorter for losing them.
@@ -440,7 +440,7 @@ function SetSubFlowOverlays({
         // this session" that is a lie about the one person this flow is about.
         // The sheet's own precedence is current-wins, one reason at a time, so
         // naming them here is the whole fix: the row still cannot be picked,
-        // and it now says why it is there *(owner, 2026-09)*.
+        // and it now says why it is there.
         highlightId={currentSubstituteId(absent)}
         requirements={requirements}
         onSelect={(gedu, missingRequirements) =>
@@ -666,8 +666,7 @@ function AbsentGeduStep({
  * their sub swapped. Neither is something an admin should discover from the
  * card afterwards.
  *
- * **The reason is asked only when filing on the gedu's behalf** *(owner,
- * 2026-09)*: a seat with no live request. Where a request exists its reason is
+ * **The reason is asked only when filing on the gedu's behalf**: a seat with no live request. Where a request exists its reason is
  * already on the row, and asking the admin for it again read to a tester as
  * the form forgetting what the gedu had told it — so the step asks nothing,
  * sends neither field, and the write keeps what is recorded. The reason itself
@@ -917,10 +916,10 @@ function ReasonFields({
  * The categories, read off the generated enum rather than retyped — the same
  * two, in the same order, the gedu's own dialog offers.
  *
- * **There is no "not stated" any more** *(owner, 2026-09)*: an admin filing an
+ * **There is no "not stated"**: an admin filing an
  * absence on a gedu's behalf states why, exactly as a gedu filing one does.
  * That is the only case that asks — a seat whose request already exists keeps
- * the reason on it and is never asked for it again *(owner, 2026-09)*. The
+ * the reason on it and is never asked for it again. The
  * database refuses a filing with no reason, so the one race left is refused
  * rather than recorded: the write is keyed by the seat, and if the gedu
  * withdraws their request while the dialog for a seat that had one is open,

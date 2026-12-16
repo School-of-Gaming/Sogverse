@@ -44,7 +44,7 @@ export type LocationFormParent = Pick<
  * The one dialog for naming a location by hand: adding a child under a parent,
  * and in practice the child is always a `site`.
  *
- * There is deliberately no "add a country" mode any more, and no free-text
+ * There is deliberately no "add a country" mode, and no free-text
  * creation above the site level. Countries, regions and municipalities are
  * official reference data seeded from each country's statistical
  * classification, never named by someone typing. A site is the only level that

@@ -3,11 +3,11 @@ import { vi } from "vitest";
 /**
  * Shared mock of the Stripe SDK.
  *
- * Every suite that touches Stripe mocks the same module, and each used to
- * hand-roll the same constructor wrapper around a different *subset* of
- * methods — so a call added to production code surfaced as "is not a function"
- * in whichever suite happened to omit it, rather than as a failing assertion.
- * One surface here means a newly-called method is added once.
+ * Every suite that touches Stripe mocks the same module. Each hand-rolling the
+ * constructor wrapper around a different *subset* of methods would make a call
+ * added to production code surface as "is not a function" in whichever suite
+ * happened to omit it, rather than as a failing assertion. One surface here
+ * means a newly-called method is added once.
  *
  * The surface is deliberately the whole set this codebase calls, not the set a
  * given suite exercises: an unused `vi.fn()` costs nothing, and a missing one

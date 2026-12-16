@@ -100,7 +100,7 @@ describe("the ingestion config and the UI hierarchy config", () => {
     // exist by way of an ingestion entry, so the two sets are the same set. An
     // entry with no hierarchy config is a seed nothing can label; a hierarchy
     // config with no entry is a country an admin can pick and a family can
-    // never match — which is what this list used to carry and no longer does.
+    // never match.
     const configured = Object.keys(COUNTRIES).sort();
     const declared = SUPPORTED_COUNTRIES.map((country) => country.code).sort();
 

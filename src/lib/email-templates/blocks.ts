@@ -36,9 +36,8 @@ import {
 /**
  * The same three names the app's `Button` uses, meaning the same three things,
  * because a mail is the app's style in an inbox and a shared vocabulary is half
- * of that. `secondary` is the brand purple, the world colour — it used to name
- * the outlined button here, which left the world colour with no way to be
- * spelled and made "secondary" mean two different things in two places.
+ * of that. `secondary` is the brand purple, the world colour, as it is in the
+ * app, so "secondary" means one thing in both places.
  */
 type CtaVariant = "primary" | "secondary" | "outline";
 
@@ -232,7 +231,8 @@ export function ctaButtonRow(left: RowButtonOptions, right: RowButtonOptions): s
  *
  * The variant is narrowed rather than defaulted: a row is for two alternatives,
  * so two amber `primary` cells is the arrangement it must not be able to make,
- * and it used to be the arrangement you got by leaving the argument out. A shape
+ * and a default would make it the arrangement you get by leaving the argument
+ * out. A shape
  * forbidden in prose and reachable by omission is not forbidden. The narrowing
  * reaches that one shape only — two `secondary` halves still compile.
  */
@@ -371,18 +371,16 @@ export const PLAIN_MARKUP_TAGS = {
  * Label–value rows, ruled above and between: the one facts block every mail
  * here states its facts in.
  *
- * **It is the session report's block, promoted — the box it replaced is gone.**
- * The old shape was a bordered, rounded card of label–value rows, and on a
- * phone it spent 34px of the content column on each side — a border, a radius
- * and 16px of cell padding — before a value had any room at all. On the narrow
- * column the shell gives a phone that is most of a word a line, and what it
- * bought was an outline around facts no reader was going to mistake for
+ * **Open rules, not a box.** A bordered, rounded card of label–value rows
+ * would spend 34px of a phone's content column on each side — a border, a
+ * radius and 16px of cell padding — before a value had any room at all. On the
+ * narrow column the shell gives a phone that is most of a word a line, and what
+ * it would buy is an outline around facts no reader is going to mistake for
  * anything else. Open rules cost nothing, close the list just as clearly, and
  * hand the whole column back to the values.
  *
  * **Every mail takes it, the ones we send to ourselves included.** Staff read
- * mail on phones too — that is the owner's ruling and it is the whole of the
- * reason — and a second arrangement of the same five rows would be a helper
+ * mail on phones too, and that is the whole of the reason; and a second arrangement of the same five rows would be a helper
  * with a knob for each difference, kept alive for two blocks nobody ever wanted
  * to correct in opposite directions.
  *
@@ -548,7 +546,7 @@ interface CalloutPanelOptions {
  * besides — the act is the colour that means *ours*, not *careful*.
  *
  * **The border carries the status, at full value.** The app's alerts do the
- * same thing and for the same reason: with no tinted ground left, an edge in
+ * same thing and for the same reason: with no tinted ground, an edge in
  * the status hue is what brings the eye to a panel whose whole job is to be
  * noticed, and an edge is one of the roles a brand colour may take. It is drawn
  * as a fill (`framedCell`) rather than as a `border`: a status colour cannot
@@ -560,7 +558,7 @@ interface CalloutPanelOptions {
  * rule for this construct — coloured ink only on a label, never on something a
  * reader reads through — and here it is also a contrast fact: on the message
  * panel the info blue measures 7.53:1 as text, well clear of the body floor,
- * where on the wash it used to sit at 4.46:1 and could not be spent at all. The
+ * where on a tinted wash it would sit at 4.46:1 and could not be spent at all. The
  * app puts a glyph beside that label; a mail has no icon system to draw one
  * with, so the label carries the tone alone. `palette-contrast.test.ts` pins
  * the label on both grounds the shell can put the panel on — the message panel

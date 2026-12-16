@@ -295,9 +295,8 @@ describe("PATCH /api/gedu/gamers/[gamerId]/roblox", () => {
   });
 
   /**
-   * **A blank field is the destructive half of "no format rule", and this is
-   * the direction that changed.** It used to be a 400; it now clears the child's
-   * stored account outright, so it has to be pinned as a clear — the name
+   * **A blank field is the destructive half of "no format rule".** It clears
+   * the child's stored account outright, so it has to be pinned as a clear — the name
    * argument sent as the RPC's empty-string sentinel and the id argument absent,
    * no lookup — rather than as a no-op that leaves the old handle on the row.
    */

@@ -124,7 +124,7 @@ them back.
 
 **These files list everything the catalog holds, the platform's objects as well as
 ours.** Nothing can tell an extension a migration installed from one the image was born
-with, and guessing is what kept this content out of the directory in the first place. So
+with, and a guess would keep real objects out of the directory. So
 a CLI version bump moves these files, and that is exactly when they should move.
 
 ## CLI version
@@ -281,7 +281,7 @@ them. That silently turns "I added an assertion" into "I added an assertion that
 never executed anywhere"; if the addition is assertion-only, a wrong assertion can even
 pass CI vacuously. Accepted costs: fix-up migrations in history, and a replacement
 function's assertion block must deliberately re-assert the invariants of the migration it
-supersedes (re-derive them; a hand-copy dropped a clause once). psql remains the right
+supersedes (re-derive them; a hand-copy drops clauses). psql remains the right
 tool for *checking* staging state. A local stack that has already applied the file you
 edited is the same trap on a smaller scale, and `npm run db -- reset` is its answer.
 
@@ -383,8 +383,8 @@ you reach for instead):
   schema in the feature's `*.contracts.ts`, written from the function body in
   `supabase/schema/functions/`; the call site's declared return type checks the schema's
   output, and the db tests parse real RPC output through the same schema in CI. If the
-  JOIN is ever relaxed, the parse fails loudly — unlike the old `Omit`+intersection alias
-  casts this replaced, which went silently stale.
+  JOIN is ever relaxed, the parse fails loudly — unlike an `Omit`+intersection alias
+  cast, which goes silently stale.
 - **CHECK-tightened columns:** a type-guard helper (`(row): row is Tightened` whose body
   really checks the predicate) adjacent to the row alias in `src/types/index.ts`, doc
   comment naming the source constraint. Type predicates are trusted, not verified — keep
@@ -415,12 +415,11 @@ lint cannot see:
 
 **Rule: Migrations must explicitly `GRANT` every object they create — new tables, views,
 sequences, and functions have no Data API access by default, not even for
-`service_role`.** This holds identically in every environment: fresh local stacks since
-CLI v2.106.0, and hosted DBs since a migration revoked the legacy auto-expose default
-privileges (ahead of Supabase's 2026-10-30 platform flip) after an earlier one backfilled
-explicit grants for everything older. That revoke stands at the top of the baseline
-schema migration, ahead of every object it creates: a fresh database is born with the
-legacy defaults, and a schema dump can only add a grant, never take one back. Grant
+`service_role`.** This holds identically in every environment: local stacks from CLI
+v2.106.0 grant nothing by default, and the baseline schema migration revokes the
+auto-expose default privileges at its top, ahead of every object it creates (Supabase's
+hosted platform stops granting them itself from 2026-10-30): a fresh database is born with
+those defaults, and a schema dump can only add a grant, never take one back. Grant
 deliberately per role —
 `GRANT EXECUTE ... TO authenticated` for browser-called RPCs, `TO service_role` for
 admin-client-called ones — and classify any function exposed to `authenticated`/`anon`
@@ -464,8 +463,7 @@ refreshed it — which holds `BYPASSRLS`, so what is stored is already every row
 everything it selected from, with no predicate left anywhere to narrow it. Granting one
 to `authenticated` therefore publishes the underlying tables wholesale through the Data
 API, and nothing the application does can walk that back. CI enforces it: the
-access-control test fails on any relation of kind `materialized view` in `public`, and so
-does the migration that widened the catalog helper to see them. If a rollup is genuinely
+access-control test fails on any relation of kind `materialized view` in `public`. If a rollup is genuinely
 too expensive to compute per read, the answer is an ordinary table maintained by triggers
 — RLS-capable, indexable, and cheap to reason about — not a matview with a grant on it.
 
@@ -738,8 +736,7 @@ why — assigned or unassigned, or a role change. A period's start never moves a
 once; one gedu's periods on a product never overlap, and only one of them is current. A
 writer names `started_at` (there is no default), and `apply_group_changes` stamps every
 period of a batch with one `clock_timestamp()`. A period is never backdated: a gedu added
-after some of a group's sessions ran is neither staffed on nor paid for any of them (owner
-ruling, 2026-11-24) — admins assign before the first session. Each reader — a function, view or policy
+after some of a group's sessions ran is neither staffed on nor paid for any of them — admins assign before the first session. Each reader — a function, view or policy
 in `schema/`, or a read under `src/` — is classified in
 `tests/helpers/assignment-reader-registry.ts`, and a unit test fails on one that is
 missing and on an entry whose read is gone. A row is deleted only with its group or
@@ -752,8 +749,8 @@ transactions, stamp it with `clock_timestamp()`, not `now()`.** `now()` is
 `transaction_timestamp()` — fixed at transaction start and identical for every statement
 in that transaction. Transactions serialized on a row lock (e.g. the seat writers'
 product-gate lock) still have independent start times, so `now()` stamps can tie or
-invert relative to lock-acquisition order: two concurrent `join_waitlist` calls each
-derived waitlist rank 1 this way. `clock_timestamp()` reads the wall clock at the
+invert relative to lock-acquisition order: two concurrent `join_waitlist` calls can each
+derive waitlist rank 1 this way. `clock_timestamp()` reads the wall clock at the
 statement — run under the lock it executes after the prior transaction committed, so
 stamps follow real serialization order (keep an `id` tiebreaker for sub-tick ties).
 `now()` stays correct for deadlines and defaults where cross-row ordering doesn't matter,

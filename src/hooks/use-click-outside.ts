@@ -14,7 +14,7 @@ export function useClickOutside(elementRef: RefObject<HTMLElement | null>, onCli
   useEffect(() => {
     const handler = (event: MouseEvent) => {
       // A non-Node (or null) target can't be inside the element, so it counts
-      // as an outside click — same result `contains(null)` used to give.
+      // as an outside click.
       const target = event.target;
       if (elementRef.current && !(target instanceof Node && elementRef.current.contains(target))) {
         callbackRef.current();

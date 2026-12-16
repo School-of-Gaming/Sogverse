@@ -67,8 +67,8 @@ export async function GET(request: Request) {
           justifyContent: "space-between",
           // The flat ground, as the home card is. What colours this card is the
           // amber in the headline and the violet rule under it, both at their
-          // authored values; the pre-blended two-tone wash that used to open it
-          // was the brand pair at an alpha step wearing a solid's clothes.
+          // authored values. A pre-blended two-tone wash would be the brand pair
+          // at an alpha step wearing a solid's clothes.
           backgroundColor: DARK_THEME.bg,
           padding: "48px 80px",
         }}

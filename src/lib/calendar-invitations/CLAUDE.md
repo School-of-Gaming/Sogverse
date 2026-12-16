@@ -5,9 +5,8 @@ primitives (escaping, octet-counted folding, both timestamp forms, one `VTIMEZON
 zone the tool offers) and the builder that composes a message out of them.
 
 **This module answers "what does a client do with this property", not "what do we want to
-say".** It replaced a builder that took a seat's schedule and composed a family's
-invitation from it, and the replacement is the point: the format's own behaviour has to
-be known before any sentence written on top of it can be trusted to arrive. So the input
+say".** The format's own behaviour has to be known before any sentence written on top of
+it can be trusted to arrive. So the input
 mirrors RFC 5545 and RFC 5546 — nothing here knows what a club is, and nothing here
 composes a sentence.
 
@@ -25,10 +24,10 @@ difference that fails to appear could be the client's doing or could be the prop
 never having been supported in the first place. A knob that cannot produce a clean answer
 is not a knob.
 
-Written here and removed for exactly that reason: `X-ALT-DESC`, `GEO`, `CATEGORIES`,
+Left out for exactly that reason: `X-ALT-DESC`, `GEO`, `CATEGORIES`,
 `PRIORITY`, `CLASS`, `X-MICROSOFT-CDO-BUSYSTATUS`, the RFC 7986 additions (`CONFERENCE`,
 `COLOR`, `IMAGE`, `ATTACH`), and the explicit `RDATE` list, which Outlook handles poorly.
-Adding one back is a decision about the audience, not a tidy-up.
+Adding one is a decision about the audience, not a tidy-up.
 
 **The alarms are the one deliberate exception, and they prove the rule rather than
 breaking it.** The three clients are *known* to disagree about them — Apple keeps what
@@ -240,8 +239,8 @@ builder as it stood before the explorer replaced it — the primitives are uncha
 those findings still hold for the properties they covered.
 
 What is still open is iCloud, a Gmail account read through Apple Mail, the per-client
-answer for every knob the explorer now exposes, and the assumption the whole design rests
+answer for every knob the explorer exposes, and the assumption the whole design rests
 on: that re-stating the same identifier with a higher revision number replaces the entry
 a client already holds rather than adding a second one. Those questions are answered by
 sending from the explorer and looking, not by a document: the template is the living
-record of this feature, by the owner's decision, and there is no investigation file.
+record of this feature, and there is no investigation file.

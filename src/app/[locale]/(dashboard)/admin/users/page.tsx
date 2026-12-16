@@ -37,11 +37,10 @@ export default function AdminUsersPage() {
   /**
    * The list, the search and the role filter are one server-side query.
    *
-   * Nothing here narrows anything in the browser any more: the needle matches a
+   * Nothing here narrows anything in the browser: the needle matches a
    * family-wide blob in the database — so a hit on a child's name returns the
    * family row the child is inside — and the role pill is an equality filter on
-   * the same read. The children are already nested inside their family's row,
-   * which is what the page used to build from two whole-table reads.
+   * the same read. The children are already nested inside their family's row.
    */
   const list = useUserList({
     search: searchQuery,

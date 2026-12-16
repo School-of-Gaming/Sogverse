@@ -344,11 +344,11 @@ function HeaderCard({
     <header>
       <Card>
         <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-start">
-          {/* The project ratio here too (owner rule — one aspect ratio wherever
+          {/* The project ratio here too (one aspect ratio wherever
               a product image shows), shaped the way the shop card shapes it —
               rounded, borderless: this header is where an admin looks at a
               product they manage, and it must show the same crop the family
-              surfaces paint. w-40 lands near the old square's 112px height. */}
+              surfaces paint. */}
           <ProductBanner
             src={catalogueImageSrc("product", imagePath)}
             className="w-40 shrink-0 rounded-md"
@@ -601,7 +601,7 @@ function ProductDetailsCard({
   });
 
   // `null` when the embed came back empty — the creator's profile is gone or
-  // not readable — and an admin who has left is, by the owner's ruling, an
+  // not readable — and an admin who has left is, deliberately, an
   // unknown creator rather than a gap in the record.
   const creator = product.creator;
   const creatorName = personName(creator);

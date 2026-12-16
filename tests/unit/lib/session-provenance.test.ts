@@ -6,8 +6,8 @@ import { amrNamesPassword, sessionProvenance } from "@/lib/session-provenance";
  * pins is that **`family` is a marker the switch route minted, never something
  * inferred from the token**.
  *
- * The inference is what this used to be, and the case that killed it is asserted
- * below: a password-RECOVERY session records `otp` in its `amr` exactly as a
+ * The case that rules out inference is asserted below: a password-RECOVERY
+ * session records `otp` in its `amr` exactly as a
  * switch does, so "no password method" cannot mean "switched in" — a child who
  * opens their own reset link would otherwise hold a PIN-only path into the
  * parent's account. Only the mint site separates the two.
@@ -74,8 +74,8 @@ describe("sessionProvenance", () => {
   it("falls to `own` with no marker, whatever the token says", () => {
     // The conservative direction, and the point of the marker model: an
     // unclassifiable session is refused the switch rather than offered it for
-    // four digits, so it can never be the cheap way in. The old derivation
-    // defaulted to `family`, which was fail-open toward the weaker gate.
+    // four digits, so it can never be the cheap way in. Defaulting to `family`
+    // would fail open toward the weaker gate.
     expect(sessionProvenance({ amr: undefined, familyMarkerValid: false })).toBe(
       "own",
     );

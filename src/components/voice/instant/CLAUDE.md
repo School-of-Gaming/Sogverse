@@ -63,19 +63,16 @@ they still join as themselves. The check is `isGeduCertified`
 One UX surface mirrors the boundary (UX only — the server gates above are the real
 boundary): the `/gedu` dashboard's Tools section hides the create card. The notice in its
 place is the *section's*, not this feature's — certification gates every tool under that
-heading at once, so one card explains it for all of them rather than one per panel. The join lobby no longer mirrors anything, because it no longer asks the question:
+heading at once, so one card explains it for all of them rather than one per panel. The join lobby mirrors nothing, because it does not ask the question:
 its only conditional element is the name input, and that turns on *sign-in*, not on
 moderation.
 
 **One predicate, one consumer.** The owner-eligibility decision (admin or certified gedu →
 moderator identity, else guest) lives in a single `instantRoomModerator`
 (`../../../lib/voice/instant-room-moderator.ts`), and the token route is the only thing
-that reads it. The `/voice/[code]` page used to read it as well, so the lobby could show
-the guest name input to exactly the viewers the server would treat as guests; sharing the
-predicate was what stopped an unverified gedu from being shown a mod lobby (no name field)
-and then 400-bounced by the guest-name requirement. **That hazard is gone structurally, not
-by vigilance**: a signed-in unverified gedu needs no name at all now, so there is no
-mismatch left to have. What the page reads instead is the session itself
+that reads it. The `/voice/[code]` page has no use for it: a signed-in viewer, moderator or
+not, needs no name, so nothing on the lobby turns on moderation and the lobby and the token
+route cannot disagree about it. What the page reads instead is the session itself
 (`getUserWithProfile`) — the same session the token route reads — so lobby and token still
 agree about identity by construction. One residual edge sits on the *freshness* axis
 rather than the predicate axis: the page's session read is a render-time snapshot, so a
@@ -102,7 +99,7 @@ The room is open by design; defenses target privilege escalation and bounding bl
   instant rooms are public by nature and trade some privacy for that. A profile id is not
   a secret (everything it could key is RLS-gated), and the real id is what keeps a
   person's identicon consistent between lobby preview, in-call avatar, and scheduled
-  rooms. If that trade ever needs revisiting, the alternative considered was a
+  rooms. If that trade ever needs revisiting, the alternative is a
   room-scoped pseudonymous id (an HMAC of profile id + room code) — at the cost of the
   same person wearing a different identicon per room and per surface.
 - **Signed-out guest UUIDs are server-generated** via `crypto.randomUUID()` so a guest can't choose a UUID that yields a targeted identicon. For them the lobby's preview identicon uses a throwaway client UUID and intentionally won't match the in-call one — identicons are abstract, not identity. A signed-in joiner has no such gap: their lobby preview and their in-call avatar are both their `profiles.id`.
@@ -128,7 +125,7 @@ The room is open by design; defenses target privilege escalation and bounding bl
 - **`EndCallModal`** — leave confirmation. Guests get "Leave call"; mods additionally get "End for everyone" as the **destructive middle action** (so a fast click on the affirmative only leaves the mod, never nukes the call). The row runs Cancel, End for everyone, Leave — the three-or-more spine from the `src/CLAUDE.md` "Button Order" rule, so naming that middle button by position would be wrong in one of the two layouts.
 - **`CallEndedScreen`** — dead-end after the call wraps. `reason: "left"` (reassuring, shows the `RoomLinkChip` to rejoin) vs `"ended"` (hard close). Reuses the home-hero tagline + a server-rendered copyright slot (threaded in to avoid year-boundary hydration mismatch). No "return home" / "create new" buttons.
 - **`RoomNotFoundScreen`** — echoes the entered code char-by-char for typo-spotting; offers mods a shortcut to create a fresh room.
-- **`RoomLinkChip`** — the one click-to-copy affordance for a room link, in two variants. `full` (default) shows the host-relative URL in a wide chip with a hint: create card, lobby, "you left" screen. `compact` shows just the code in a small bordered button, for a spot where the link shares a row with other content — the in-call title row, via `VoiceRoom`'s `titleAccessory` slot. Both copy the same absolute URL through the same hook. **Rule: a new home for the room link takes a variant of this component, not a hand-rolled copy button** — the last one of those was the special header's, and it drifted.
+- **`RoomLinkChip`** — the one click-to-copy affordance for a room link, in two variants. `full` (default) shows the host-relative URL in a wide chip with a hint: create card, lobby, "you left" screen. `compact` shows just the code in a small bordered button, for a spot where the link shares a row with other content — the in-call title row, via `VoiceRoom`'s `titleAccessory` slot. Both copy the same absolute URL through the same hook. **Rule: a new home for the room link takes a variant of this component, not a hand-rolled copy button** — a hand-rolled copy drifts from this one.
 - **`CreateInstantRoomCard`** — dashboard panel: idle "Create voice room" button → URL chip + Join after creation.
 
 Shared pieces live in the parent (`VoiceRoomProvider`, `VoiceRoom`, `ZoneList`, the zone cards/avatars) and `../hooks/` (`use-local-stream-glow` drives the lobby glow from a raw `getUserMedia` stream, paralleling `use-speaking-glow` which reads from Daily). See `../CLAUDE.md`.

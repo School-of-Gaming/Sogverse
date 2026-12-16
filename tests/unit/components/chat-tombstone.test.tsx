@@ -10,7 +10,7 @@ const messages = { chat: enChat };
 
 /**
  * ============================================================================
- * A removed message takes its reactions with it (owner ruling).
+ * A removed message takes its reactions with it.
  * ============================================================================
  *
  * The tally is a record of what people thought of words that are no longer on

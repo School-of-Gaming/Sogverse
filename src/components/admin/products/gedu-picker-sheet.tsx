@@ -140,12 +140,11 @@ interface GeduPickerSheetProps {
  * server-side.
  *
  * **One page at a time, and the same read the admin users list and the
- * participant picker use.** There used to be a second definition of what
- * "matches what I typed" means here — a browser-side match over three fields of
- * a list of every gedu on the platform — and the two agreed only by habit,
- * which is exactly how this picker once became unable to find a surname the
- * users list could. Asking the shared read leaves one definition of a match,
- * and it reaches further than the local one ever could: a phone number
+ * participant picker use.** A second definition of what "matches what I typed"
+ * means here — a browser-side match over a list of every gedu on the platform —
+ * would agree with the users list only by habit, and could leave this picker
+ * unable to find a surname the users list finds. Asking the shared read leaves
+ * one definition of a match, and it reaches further than a local one could: a phone number
  * recognised before the tokenizer splits it, and both game handles, which live
  * in tables a `Profile` row cannot see.
  *

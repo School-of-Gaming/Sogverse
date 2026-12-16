@@ -97,12 +97,11 @@ place the date by, draws nothing there rather than the report. The feeds draw wh
 cancellations the document carries on a date they show; which cancellations are in effect
 is decided in the database, never re-derived here.
 
-The staff feed used to split on the session's *start*, because its kind was standing in
-for "may I take the register yet": making the running session `past` was how it reached
-the record editor. That conflation is gone. Editability is asked directly now, against the
-session's start, and the live entry carries the record editor exactly as a past entry
-does. A daily 8:00–23:00 camp is what made the old behaviour untenable — it spent fifteen
-hours calling the session in progress history and naming tomorrow as next.
+An entry's kind never stands in for "may I take the register yet". Editability is asked
+directly, against the session's start, and the live entry carries the record editor
+exactly as a past entry does. Splitting the kind on the start instead would make a daily
+8:00–23:00 camp spend fifteen hours calling the session in progress history and naming
+tomorrow as next.
 
 **Rule: a feed takes its `now` as a prop from whoever owns its entries — it must not call
 `useNow()` inside itself.** Entry kind, the live tag and editor selection are all derived
@@ -122,9 +121,9 @@ about whether a room is open — and the split is which of them may be stopped.
 **Corollary: the predicates deciding which editor an entry opens are the component's own
 rule, not a parallel one.** They live beside the gedu feed, take the same `now`, and are
 built from one expression and its negation so they are total and disjoint by
-construction. A component deriving its own inline version is how the two drift apart —
-which they had, silently, because the drift is only observable on the incoherent
-entries-and-clock pair the freeze bug produced.
+construction. A component deriving its own inline version is how the two drift apart,
+and silently, because the drift is only observable on an incoherent entries-and-clock
+pair, the kind a feed reading the ticking clock under a freeze produces.
 
 **Rule: family surfaces never import gedu code — enforced, not promised.** One
 `no-restricted-imports` zone in the ESLint config covers the whole family *path*, not
@@ -178,7 +177,7 @@ two *different* renderers of one string.
 **Rule: a string both feeds render lives in a shared namespace, never under a role's.**
 `sessionFeed`, `sessionBadge`, `productType`, `activityCard` exist for this. A shared
 string under `gedu.*` means a copy edit for the workspace silently rewrites what a parent
-reads — that bug shipped once; the namespaces are the fix. New strings a *surface* owns
+reads. New strings a *surface* owns
 (a panel heading, a selector's accessible name) belong to that surface's namespace
 instead — an admin panel's chrome is not a shared string just because it sits above a
 shared feed.
@@ -285,8 +284,8 @@ genuinely unsent — nothing delivered, or no report left to deliver — hands t
 button back with one short line under it, cleared the moment the next attempt
 starts.
 
-**Rule: a session's register is everybody placed in the group at some point during it
-(owner, 2026-12-08).** A gamer is on it when one of their placement periods overlaps the
+**Rule: a session's register is everybody placed in the group at some point during it.**
+A gamer is on it when one of their placement periods overlaps the
 session — placed before it ended, and not moved out or gone before it started — because a
 gamer can arrive late or leave early and still have attended. Both intervals are half-open;
 a session whose end equals its start is that one instant, held or not. One helper in the
@@ -302,28 +301,28 @@ sessions they miss name them instead (below). Gedus keep their own rule — the 
 the session's start — because a gedu runs the session.
 
 Two consequences are the point. **Growing a group never reopens a finished session**: a child
-placed into a group in week six was never on week two's register — the alternative, which
-shipped once, demanded an answer that could only be cleared by recording an absence that
+placed into a group in week six was never on week two's register — a register of today's
+members would demand an answer that could only be cleared by recording an absence that
 never happened. **Past registers stay accurate after moves and departures**: a member who
 has since left or moved is still drawn on the sessions they were placed for, so their mark
 can be corrected and the session can be finished.
 
 **Rule: somebody off the register is omitted from that session entirely — no register row,
-no attendance chip, no creations chip.** A first cut kept a muted "joined later" row; the
-owner removed it, because a card telling a gedu that Juha joined late on a session that ran
-six months before Juha arrived is a sentence with nothing behind it.
+no attendance chip, no creations chip.** Not even a muted "joined later" row: a card telling
+a gedu that Juha joined late on a session that ran six months before Juha arrived is a
+sentence with nothing behind it.
 
 **Corollary: the omission is rendering, counting and writing only — storage keeps
 everything.** The editor seeds every stored mark and carries it through its draft, and a
 save writes only the register's marks that changed, which is also all the database accepts.
-So a stored mark for somebody off the register — one of the false absences gedus were forced
-to record before the register followed placements — is never sent and never cleared by a
+So a stored mark for somebody off the register — such as a false absence on a row written
+before the register followed placements — is never sent and never cleared by a
 reopen-and-save.
 
 **Corollary: a session whose register is empty drops the whole register block, not just its
-rows.** A group formed mid-term has sessions every placement postdates, and the editor there
-used to draw an "Attendance" heading, "0 of 0 marked", the hint explaining how to clear a
-mark, and then an empty list — four promises of a list and no list. The heading stays,
+rows.** A group formed mid-term has sessions every placement postdates, and an editor there
+drawing an "Attendance" heading, "0 of 0 marked", the hint explaining how to clear a mark,
+and then an empty list would make four promises of a list and keep none. The heading stays,
 because the editor's sections keep one order and one set of names; the count and the hint
 go; and one line says why there is nothing to mark. The read side falls silent on the same
 test, so the card and the editor agree. The two written fields are untouched: a session
@@ -346,7 +345,7 @@ it arrives with the feed, so nothing shifts. Never on the family feed: it names 
 people's children.
 
 **Rule: the final session's CREATIONS obligation is scoped by the same register, narrowed to
-the members marked present on it and still in the group.** The owner's principle: if a gamer
+the members marked present on it and still in the group.** The principle: if a gamer
 was in the group at the time of the last session then that gedu owes that gamer a creation.
 So a member placed into the group after the final session ended owes nothing and cannot
 reopen a finished run, and one card cannot omit somebody from its register while itemizing
@@ -409,7 +408,7 @@ imprecision is a settled product decision.** The stored row's audit column is st
 every recorded touch — materializing the row, saving either written field, and each
 attendance mark or unmark — so a gedu who only corrected a tick is named beside a write-up
 somebody else typed. In practice the gedu who touches one part of a session touches all of
-it, and a per-field author column was judged not worth the schema for that edge. **Do not
+it, and a per-field author column is not worth the schema for that edge. **Do not
 close the gap by adding a report-author column**; that is a new product decision, not a
 refactor, and the field is named *last edited by* rather than *author* precisely so the
 claim on screen stays true. Both halves of the pair — the id that seeds the identicon and
@@ -433,19 +432,19 @@ half is shared.
 
 **Rule: every editor a staff card can open carries the block, on both sides of the
 present.** A past session, the one running now, a pre-epoch row and a session still ahead
-all take the same block in the same slot. It was withheld from the future session's plan
-editor on the reasoning that photos document what happened; that is overruled *(owner)* —
-a gedu who may write notes about next Monday has no reason to be refused a picture of it,
-and a rule that let one half of a card's draft cross the present but not the other half
-was a distinction the model does not have. What still separates the two editors is the
+all take the same block in the same slot. That photos document what happened is no
+reason to withhold it from the future session's plan editor: a gedu who may write notes
+about next Monday has no reason to be refused a picture of it, and a rule that let one
+half of a card's draft cross the present but not the other half would be a distinction
+the model does not have. What still separates the two editors is the
 register, which a session that has not started cannot take.
 
 **Rule: the staff block is draft scope, exactly like the register and the two written
 fields.** A picked file is prepared in the browser and *held*; the ✕ on a stored photo
 crosses it out without deleting anything; one Save commits the whole card and Cancel
-throws the whole card away. Photos used to attach the instant they were picked, which made
-them the one thing on an open editor that was already stored and cost a whole idiom to say
-so; the edit is one edit now, and the block greys with everything else while it commits.
+throws the whole card away. A photo attached the instant it was picked would be the one
+thing on an open editor that was already stored, and would cost a whole idiom to say so;
+the edit is one edit, and the block greys with everything else while it commits.
 What still happens at pick time is any refusal the *browser* can make — a file the decoder
 will not open — because learning at Save that one of five files was never usable is the
 worst possible moment to be told. What waits for Save is the network, not the verdict on
@@ -550,7 +549,7 @@ where focus lands are one set of expectations wherever a picture is opened to be
 at, and the chat log has exactly the same ones — so there is one overlay and it takes a
 list of `{ src, width, height }` plus a position. What differs between the two surfaces is
 what a set *is* and where its pictures live, and that is what the thin viewer in this
-module still owns: a session photo is addressed by its **id** through the shared
+module owns: a session photo is addressed by its **id** through the shared
 session-image URL helper, and the words are the feed's own (photos, not images), handed to
 the overlay as labels rather than pulled from a namespace of its own. Chat needs no
 equivalent adapter because its images already carry a servable `src`. The gallery, the

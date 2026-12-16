@@ -45,7 +45,7 @@ export function RobloxHero({ format }: { format: ProgrammeFormat }) {
     // Same treatment as the home page hero, pulled up under the translucent
     // header, so the programme page reads as part of the same site rather than
     // a microsite bolted on: the page ground and one world rule under the
-    // headline, where a two-hue wash used to be — and the headline drawn the
+    // headline — and the headline drawn the
     // hero way the library declares (`brand.ts`, beside the label rule), the
     // payoff beat in act and the rest in ink, which is what the programme's
     // own OG card draws too.
@@ -71,7 +71,7 @@ export function RobloxHero({ format }: { format: ProgrammeFormat }) {
             </div>
             {/* The tagline is the promise, so it is drawn in ink at a size of
                 its own rather than in the muted grey a supporting sentence
-                takes: the headline now says what the page *is*, and the three
+                takes: the headline says what the page *is*, and the three
                 beats are the only place the page says what a reader will do. */}
             <p className="mt-6 text-xl font-medium leading-8 sm:text-2xl md:max-w-xl">
               {t("hero.subtitle")}
@@ -81,8 +81,8 @@ export function RobloxHero({ format }: { format: ProgrammeFormat }) {
                 walk away with. Supporting copy, so it keeps the muted grey and
                 the body size the tagline gave up — and it is two short
                 sentences because on a phone the name, the rule and the tagline
-                all have to clear the fold above it. The three partner names it
-                used to carry are the lockup's job. */}
+                all have to clear the fold above it. The partner names are the
+                lockup's job, not this line's. */}
             <p className="mt-4 text-lg leading-8 text-muted-foreground md:max-w-xl">
               {t("hero.blurb")}
             </p>

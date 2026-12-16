@@ -109,10 +109,8 @@ that is short is a question somebody asks, and a total that is long is one nobod
 **The term is the whole of the "had it begun" rule**: the plan is clipped to it, so a term
 that starts after the month being invoiced plans nothing there without a second test for it.
 
-A club's lifecycle is nowhere in this page's arithmetic, deliberately. A stored status was
-here once, and it was the defect: it never advanced past its initial value, so a test on it
-was a test that never passed, and every club on the invoice lost its planned dates. The
-term dates say everything the plan needs to know.
+A club's lifecycle is nowhere in this page's arithmetic, deliberately: the term dates say
+everything the plan needs to know.
 
 **A club is on the invoice iff it has at least one line of any kind in the month**, and a
 municipality is on it iff at least one of its clubs is. An empty club row would say it did
@@ -284,8 +282,7 @@ carries is its own, under its own name, and it is not the count printed beside a
 municipality: one says what a file would be wrong about, the other what the month is
 missing.
 
-**The money rule is the one improvement over the files the previous system wrote, whose
-totals sometimes did not foot.** Integer cents end to end: a row's net is its billed count
+**The money rule is what makes the file's totals foot.** Integer cents end to end: a row's net is its billed count
 times its fee, its VAT is that net at the rate rounded half up, its gross is the two added
 — and the invoice's three totals are **the sums of the rows**, never a second calculation
 over the invoice's own net. The two differ by a cent exactly where it matters most: three
@@ -382,7 +379,7 @@ repeats what the line beside it already says. Every figure is set in tabular fig
 column of money is a column of digits that line up.
 
 **The whole month is one panel, divided.** Not a panel per municipality: a border, a gap and
-two lots of padding per municipality bought nothing the municipality's own name was not
+two lots of padding per municipality buy nothing the municipality's own name is not
 already saying, and cost the reader the bottom half of the month. One panel is also what
 makes the money axis exact rather than approximate — the month's total, every municipality's
 total and every club's total end on one right inset, because there is one right inset.
@@ -430,8 +427,8 @@ furniture, which is where the house style keeps its caps. The club's name is tru
 column and carries the whole name for a pointer, and links to its own admin page, which is
 the repair path for the one thing this page can find wrong. **The link is the name's own
 words and nothing more** — the cell does the truncating and the anchor stays inline, so it is
-exactly as wide as the text that underlines on hover; a block anchor filling the cell made
-the whole Club column navigate away, including the empty space after a short name, which is
+exactly as wide as the text that underlines on hover; a block anchor filling the cell would
+make the whole Club column navigate away, including the empty space after a short name, which is
 the part of a row a reader is most likely to click when they meant to open it.
 
 **The whole row opens the dates, and the club's name is the only thing on it that does
@@ -472,8 +469,8 @@ line above it, because an indent and the rule above are what say *these belong t
 lifting a run of rows off its neighbours would make a club's own dates read as a different
 kind of thing from the club. The week and the status word ride with the date rather than
 taking columns of their own: day, week and outcome are one fact — *what became of this day* —
-and a fixed layout that gave each a column set them at intervals across the table, where the
-week read as a figure belonging to something else and the status word sat in the middle of
+and a fixed layout that gives each a column sets them at intervals across the table, where the
+week reads as a figure belonging to something else and the status word sits in the middle of
 the row attached to nothing either side of it. The tone belongs to the whole line rather than
 to the word, which is what keeps the phrase one phrase: a warning-toned word after a plain
 date would read as two facts about two different things, and the thing being flagged is the
@@ -547,13 +544,12 @@ anybody: the invoice *is* per municipality, and there is no arithmetic that turn
 with nobody to invoice into an invoice line. The read therefore stops and names the
 product, and the page shows the failure it shows for any other refusal off the wire.
 
-The rule is a deliberate trade, and both halves are worth stating. This page once put such
-clubs in a trailing bucket, which meant a figure printed outside every total on the page —
-the exact shape of a total that is quietly short — and a reader with no way to tell a club
-that was never invoiceable from one whose location was mistyped an hour ago. Refusing sends
-the same person to the same repair, raises no invoice in the meantime, and costs this page
-a state it no longer has to carry anywhere: not in the contract, not in the arithmetic, and not
-in the copy.
+The rule is a deliberate trade, and both halves are worth stating. Putting such clubs in a
+trailing bucket would mean a figure printed outside every total on the page — the exact
+shape of a total that is quietly short — and a reader with no way to tell a club that was
+never invoiceable from one whose location was mistyped an hour ago. Refusing sends the same
+person to the same repair, raises no invoice in the meantime, and spares this page a state
+it would otherwise carry everywhere: in the contract, in the arithmetic and in the copy.
 
 What the schema guarantees on its own is only that a municipality club carries a location;
 it does not force that location's ancestor chain to reach a municipality. The refusal is
@@ -575,5 +571,4 @@ points at the municipality directly, which is why the walk is ancestor-or-*self*
 **The walk passes through retired locations and never filters them.** A school that closed
 last term still sat in its municipality while it was running the sessions being invoiced,
 and dropping a retired row from the chain would leave every club that met there with no
-municipality at all — which is now a refused month rather than a quietly short total, and
-only for the months where it matters most.
+municipality at all — a refused month, and only for the months where it matters most.

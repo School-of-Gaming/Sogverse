@@ -75,7 +75,7 @@ import { VISION_TONES, type VisionTone } from "./vision-tones";
  *
  * **BRAND RULE EXCEPTION — read the banner at the top of `vision-tones.ts`.**
  * This page knowingly breaks SOG-UI's colour budget (all six hues on one page,
- * and page-ground numerals on the Yty fills), by owner ruling, for this page
+ * and page-ground numerals on the Yty fills), deliberately, for this page
  * alone. Headings and prose stay ink; colour arrives as edges, rules, marks,
  * glyphs, element names beside their glyphs, and the artwork.
  *

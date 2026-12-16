@@ -5,11 +5,11 @@ description: Resolve a user's email change the admin user page refuses — a dup
 
 # Correcting a user's email by hand
 
-**A plain signup typo is not a hand operation any more.** An admin fixes it from the
+**A plain signup typo is not a hand operation.** An admin fixes it from the
 pencil beside the address on the user's admin page (`/admin/users/<id>`), which runs the
 same two writes described below through `PATCH /api/admin/users/[id]/email`. That page
 refuses exactly one case — the target address already belongs to another account — and
-that case is this skill's reason to exist. The script also remains for scripted or bulk
+that case is this skill's reason to exist. The script also serves scripted or bulk
 changes, and for when there is no admin session to hand.
 
 **A gamer's address is in scope only in `email` sign-in mode.** A child in `parent` or

@@ -62,12 +62,12 @@ import {
  * because the code is a caller's constant and the name has to be resolved from
  * the country row for the viewer's locale — see `useBoundCountryName`.
  *
- * The search half is now restricted **in the database**, which is where it has
+ * The search half is restricted **in the database**, which is where it has
  * to happen: the server ranks and caps the page before any caller could filter,
- * so a needle matching many rows in other countries used to push the wanted
- * ones off the page entirely and report a "showing N of M" whose M counted
- * matches this picker would never offer. Passing the country through fixes the
- * page and the total together. The row filter below stays as the panel's own
+ * so filtering afterwards would let a needle matching many rows in other
+ * countries push the wanted ones off the page entirely and report a "showing N
+ * of M" whose M counted matches this picker would never offer. Passing the
+ * country through keeps the page and the total right together. The row filter below stays as the panel's own
  * guarantee — it is what browsing needs, since a browse level is read whole and
  * filtering it hides nothing reachable, and it costs nothing on a page of at
  * most fifty already-restricted search hits.

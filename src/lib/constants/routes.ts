@@ -66,9 +66,8 @@ export type MaybeInertHrefObject = AppHrefObject | typeof INERT_HREF;
 // types a wrapped `Link`'s href against the pathnames map's keys, and a dynamic
 // route has to be passed as `{ pathname, params }` rather than a built string —
 // which is exactly what makes the compiler surface a missed call site instead
-// of shipping a `[id]` in someone's address bar. A builder that used to bake a
-// query string into its return value carries it as the href object's separate
-// `query` field.
+// of shipping a `[id]` in someone's address bar. A builder whose URL carries a
+// query string carries it as the href object's separate `query` field.
 //
 // **String variants carry a `Path` suffix and exist only where a string is
 // genuinely needed** — an absolute URL built server-side for an email or for
@@ -504,8 +503,8 @@ export const ROUTES = {
   /**
    * Public identity page — who School of Gaming is, what Yty is, and the
    * public FAQ. Reached from the header in both auth states: it is the one
-   * page carrying this copy, and the home page it used to live on is
-   * unreachable for a signed-in reader (the proxy bounces `/` to their
+   * page carrying this copy, because the home page is unreachable for a
+   * signed-in reader (the proxy bounces `/` to their
    * dashboard).
    *
    * Deliberately **not** PIN-exempt: a locked customer session meets the
@@ -917,8 +916,7 @@ export const ROUTES = {
      * voice room and the Minecraft Education password reset, both shared by
      * admins and certified gedus. The gedu half lives on their dashboard's
      * Tools section rather than at a URL of its own; a gedu has no sidebar to
-     * reach one with. `/admin/voice` used to hold the room card and now only
-     * redirects here.
+     * reach one with. `/admin/voice` redirects here.
      */
     tools: "/admin/tools",
     uiComponents: "/admin/ui-components",

@@ -64,7 +64,7 @@ export interface TraineeFlairMaps {
  *   caller — because a placement stamp is on the trainee's roster and the badge is
  *   something a gamer on the group would notice too.
  * - **Notes** are keyed only for members with one, and the value is withheld:
- *   the row's button lights (the owner allows the trainee to know a note
+ *   the row's button lights (the trainee may know a note
  *   exists) and the dialog draws filler in the note's field.
  * - **Editors and creations** are empty: neither is on the document.
  */

@@ -93,10 +93,9 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
   const locale = useLocale();
   const topicLabel = useTopicLabel();
   // The Language row's vocabulary is the `spoken_language` enum — a constant, so
-  // the row is complete in the first frame with nothing to await. It used to be
-  // a query, and the row was rendered only once that query had answered: a
-  // failed prefetch hid it and a later refetch put it back, moving every row
-  // below on data's own schedule.
+  // the row is complete in the first frame with nothing to await, so no failed
+  // read can hide it and a later one put it back, moving every row below on
+  // data's own schedule.
   const languageName = useLanguageNames();
   // Product category (Clubs | Camps | Events) leads the filter card as the
   // "Type" row. Unlike the other filters it lives in its own URL param
@@ -161,7 +160,7 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
 
   // Audience sits directly under Type because it is the same coarse cut:
   // both answer "which shelf am I looking at" before anything about the
-  // product itself — and, by owner decision, the school pages withhold it
+  // product itself — and, deliberately, the school pages withhold it
   // along with Type, because there both have one answer. Two chips, not three:
   // a chip is the badge its cards wear, so each one matches exactly the
   // products bearing that tag, and gamers-only — the assumed default, badged
@@ -193,8 +192,8 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
 
   // "Designed for" follows Audience because it is the other half of the same
   // question — the row above says who may hold a seat, this says who the
-  // sessions were built for. Unlike Audience the school pages offer it too
-  // (owner decision, 2026-08-12): Type and Audience are withheld there
+  // sessions were built for. Unlike Audience the school pages offer it too:
+  // Type and Audience are withheld there
   // because everything on a school page is that school's own gamers-only club
   // and both rows would have one answer, but a tag is orthogonal to that
   // structure — one school can offer a beginner club beside a neuroinclusive

@@ -122,15 +122,14 @@ function endsAName(text: string, at: number): boolean {
  * form is what makes a mention survive a rename and key its highlight on an
  * account rather than on a string — but it is unreadable, and a writer watching
  * their own sentence fill with brackets and a UUID is watching the product's
- * plumbing *(owner ruling)*. So the suggestion picker inserts the display form
- * and this runs once, at send, over what they wrote. Nothing else changes: the
- * token, the parser and every renderer are exactly as they were.
+ * plumbing. So the suggestion picker inserts the display form
+ * and this runs once, at send, over what they wrote.
  *
- * The consequence worth stating: a mention no longer has to come from the
+ * The consequence worth stating: a mention does not have to come from the
  * picker. Somebody who types `@Aino` because they know how it is spelt gets the
  * same mention as somebody who picked her from the list, which is what a reader
  * expects and what the picker's `@Name` output makes indistinguishable anyway.
- * (The **rendering** rule is unchanged and unrelated: a bare `@name` inside an
+ * (The **rendering** rule is a separate one: a bare `@name` inside an
  * already-stored body stays plain text, because by then it is a mention nobody
  * resolved.)
  *

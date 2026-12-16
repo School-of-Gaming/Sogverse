@@ -148,8 +148,8 @@ export function buildGeduSubstitutionsFixture(
 }
 
 /**
- * The seats the picker is a list of — **a working gedu's week, at the size the
- * owner asked this list to survive**: five weekly clubs and a camp.
+ * The seats the picker is a list of — **a working gedu's week, at the size
+ * this list has to survive**: five weekly clubs and a camp.
  *
  * The mix is what the forward rule is judged on. Three clubs are open-ended, so
  * each projects the app's next-eight and stops; one runs to an end date ten

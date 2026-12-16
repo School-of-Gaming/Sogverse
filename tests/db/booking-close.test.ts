@@ -195,7 +195,7 @@ describe("booking closes", () => {
 
     it("refuses one once its session has ended, though its day is still running", async () => {
       expect(await closesAt(EVENT_OVER)).toBe(MIDDAY.instant(TODAY, "09:00"));
-      // The lifecycle still says running, which is what the old gate accepted.
+      // The lifecycle still says running, which a gate on the lifecycle alone would accept.
       const status = await admin.rpc("effective_status", { p_product_id: EVENT_OVER });
       expect(status.error).toBeNull();
       expect(status.data).toBe("running");

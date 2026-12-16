@@ -260,7 +260,7 @@ describe("who the voice session page asks for feedback", () => {
     vi.restoreAllMocks();
   });
 
-  it("shows the old session-ended card, and no question, to a viewer it does not ask", async () => {
+  it("shows the plain session-ended card, and no question, to a viewer it does not ask", async () => {
     // Joined, then ejected: the join resolves without leaving the call joined,
     // which is the shape Daily's token `exp` produces at the window's close.
     room.joinSticks = false;
@@ -300,7 +300,7 @@ describe("who the voice session page asks for feedback", () => {
       expect(feedbackHeading()).not.toBeNull();
     });
     expect(screen.getByText(ENDED)).toBeDefined();
-    // The old card is gone entirely — the question replaces it, rather than
+    // The plain card is not shown at all — the question replaces it, rather than
     // being stacked under it.
     expect(
       screen.queryByRole("link", { name: messages.common.back }),

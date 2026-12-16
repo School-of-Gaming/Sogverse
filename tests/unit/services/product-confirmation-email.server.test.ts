@@ -31,12 +31,11 @@ const { sendTransactionalEmail } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/brevo", () => ({ sendTransactionalEmail }));
 
-// A static import, deliberately — it used to be an `await import()` inside the
-// test body, which charged the transformation of the sender's whole
-// import graph (every email template, the calendar invitation, the topic
-// guide) to the test's five-second clock instead of to collection. Under
-// CPU contention that alone took longer than the clock, and the test timed
-// out on a machine running lint and type-check beside it. The mock above is
+// A static import, deliberately — an `await import()` inside the test body
+// would charge the transformation of the sender's whole import graph (every
+// email template, the calendar invitation, the topic guide) to the test's
+// five-second clock instead of to collection, and under CPU contention that
+// alone can take longer than the clock. The mock above is
 // hoisted over this import either way, so nothing else changes.
 import { sendProductConfirmationEmail } from "@/services/enrollments/product-confirmation-email.server";
 

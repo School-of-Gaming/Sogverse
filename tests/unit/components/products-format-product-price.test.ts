@@ -47,10 +47,8 @@ describe("formatProductPrice", () => {
    *
    * A muni club's card shows how full it is rather than what it costs, so this
    * formatter is never called for one — and `billingMode` excludes
-   * `external_contract` so that a caller cannot ask. The old test asserted a
-   * `kind: "external"` line that no card could render; deleting the shape is
-   * what deleted the unreachable chip and its translations. There is nothing
-   * runtime left to assert, so the guarantee is pinned by a type-level check:
+   * `external_contract` so that a caller cannot ask. There is nothing runtime
+   * to assert, so the guarantee is pinned by a type-level check:
    * this stops compiling the moment the exclusion is relaxed.
    */
   it("refuses an externally-contracted product at the type level", () => {

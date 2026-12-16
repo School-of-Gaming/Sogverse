@@ -21,7 +21,7 @@ interaction is the one thing the platforms share exactly; everything they differ
 on already lives in the descriptor.
 
 **A roster with no identity cell is shorter, and reserves nothing.** The
-precedent is the adult seat, which has always rendered the same absence for the
+precedent is the adult seat, which renders the same absence for the
 same reason: a blank cell beside a pencil that edits an account the product has
 no use for is an affordance pointing at nothing, and a slot held open for
 something that cannot appear while the page is open is dead space. Neither
@@ -48,10 +48,10 @@ across two Sogverse accounts is a supported shape.
 The first two are how an identity is *drawn*; the second two are how a surface
 that owns one connects it to storage. **A surface that saves a game username
 composes `GameAccountField` and supplies `onSave` — it does not wire a row up
-itself.** Three pages did exactly that once, each with its own copy of the same
-error handling, the same silhouette-vs-render decision and the same rethrow, and
-the copies had already started to differ. The field is where a rule about saving
-gets applied once instead of two times out of three.
+itself.** Wired per page, each surface carries its own copy of the same error
+handling, the same silhouette-vs-render decision and the same rethrow, and the
+copies drift apart. The field is where a rule about saving gets applied once
+instead of once per page.
 
 **Rule: there is one row shape, and no size knob on it.** No compact badge, no
 `size` prop, no skin-less form. A game identity renders one way, and the moment
@@ -61,11 +61,10 @@ contributing its own inconsistency.
 
 **The one permitted axis is `figure`: `"full"` or `"head"`** — how much of the
 character is drawn, and therefore how tall the row is. It is a density decision,
-not a size knob, and it exists because `full` was measurably too tall on two
+not a size knob, and it exists because `full` is measurably too tall on two
 specific surfaces, not because a caller might fancy something smaller. Heights
 live in one exported record keyed by figure. **A third value needs a surface that
-measurably needs it** — the size-variant sprawl this directory removed once is
-exactly what a casual third value grows back into.
+measurably needs it** — a casual third value is how size-variant sprawl grows.
 
 **`head` is for the two dense lists and nothing else: the voice participant row
 and the admin gamer chip.** Everything else takes the whole figure — settings,
@@ -75,7 +74,7 @@ people in a rail does not. When a surface feels tight, check whether it is
 actually a dense list before reaching for `head`.
 
 **Rule: a surface that needs breathing room around the row buys it at the call
-site, never by padding the component.** Only two places have wanted it, and a
+site, never by padding the component.** Only two places want it, and a
 margin on the row's own `className` is the whole fix there; baking spacing into
 the component would loosen every other surface's rhythm to solve two pages'
 problem, and the fixed-geometry promise is about the row's *box*, not about the
@@ -85,15 +84,14 @@ Within `full` the figure's *width* is per-platform, because the render's
 proportion is (a whole body is 1:2, a bust is 1:1). **Within `head` it is not:**
 a Minecraft face render and a Roblox headshot are both square, so the compact row
 has identical geometry on both platforms. That is the variant's quiet win, and it
-is worth preserving — a per-platform head width would be reintroducing a
+is worth preserving — a per-platform head width would be introducing a
 divergence that does not exist upstream.
 
 **Rule: first capture is the same row, opened.** A surface with nothing saved
 passes `autoEdit` and gets the row already in edit mode, with the input where the
 name will be. A labelled input with a Verify button beside it and a preview row
-underneath was the previous design and is explicitly rejected — it made a
-register page meet the identity as a different, taller species than every other
-page did.
+underneath is explicitly rejected — it makes a register page meet the identity
+as a different, taller species than every other page does.
 
 **`autoEdit` is about what the surface is for, not about whether anything is
 saved, and it never buys height.** Both modes declare the same height at the same
@@ -112,7 +110,7 @@ control asking "is that real?" is the question the commit already asks. Enter or
 the tick closes the editor, the typed name appears immediately, and the lookup
 runs with its spinner in the status square the tick will later occupy — a slot
 that already exists at a fixed size, so nothing moves. A surface that wants a
-Verify button back is asking for the rejected pattern.
+Verify button is asking for the rejected pattern.
 
 ## The four states
 
@@ -121,9 +119,8 @@ Verify button back is asking for the rejected pattern.
 
 **Rule: a failed lookup is not a state.** It is an unverified account plus a
 sentence. The name is still saved — it is the child's answer — and the reason is
-rendered next to it. An earlier vocabulary carried `idle` and `invalid`; neither
-is a state an account can be *in* (one described a component's lifecycle, the
-other one lookup's outcome), and both evaporated on reload.
+rendered next to it. A component's lifecycle and one lookup's outcome are not
+states an account can be *in*, and both evaporate on reload.
 
 **Presence of the account key is the whole of "verified".** Nothing reads its
 value, which is how a dashed Mojang UUID and a Roblox integer share one prop
@@ -138,22 +135,21 @@ an example handle for the input's placeholder, its figure's width and drawn
 placeholder, and its verify adapter. Components are generic and render from it.
 
 **Rule: a platform is the only authority on which of its own names exist, and we
-hold no opinion about their shape.** There was a username rule on each
-descriptor, shared with the wire schemas so the field and the server agreed by
-construction — and they did agree, on something false. Both platforms issued
-accounts long before they had signup validators, so live handles carry spaces,
-run shorter than the modern minimum, and use characters the current rules refuse;
-a check written from those rules told real children their own handle could not
-exist, without ever asking. Agreeing by construction is worth nothing when what
-both ends agree on is wrong.
+hold no opinion about their shape.** Both platforms issued accounts long before
+they had signup validators, so live handles carry spaces, run shorter than the
+modern minimum, and use characters the current rules refuse; a format check
+written from those rules tells real children their own handle cannot exist,
+without ever asking. Sharing such a check with the wire schemas makes the field
+and the server agree by construction, which is worth nothing when what both ends
+agree on is wrong.
 
 **So the whole path is: normalize, bound the length, send it, let the platform
 answer.** A name that resolves lands verified with the account key beside it; a
 name that does not is stored unverified with the "couldn't find" sentence — which
-is also where a lookup during an outage lands, and where a name we would once
-have refused outright now lands too.
+is also where a lookup during an outage lands, and where a name of any shape the
+platform does not recognise lands.
 
-**What survives is the transport rule, and every part of it is a statement about
+**What the path does hold is the transport rule, and every part of it is a statement about
 our own request and our own rendering rather than about names:**
 
 - **Strip the Unicode format characters (category `Cf`)** — zero-width spaces and
@@ -180,14 +176,14 @@ length as a `maxLength`, so the bound is enforced before a name can be typed pas
 it rather than only on save.
 
 The editor has no format branch either, for the same reason: every committed name
-goes to the lookup, and a miss lands exactly where a miss has always landed.
+goes to the lookup, and a miss lands exactly where any other miss lands.
 
 **The figure is the only thing that says which platform a row is about.** There
-is no platform glyph beside the name — there was one, and once every row carried
-a skin it was labelling something the picture already said. That is why the drawn
+is no platform glyph beside the name — every row carries a figure, so a glyph
+would label something the picture already says. That is why the drawn
 stand-ins differ in shape between platforms rather than sharing one generic
 figure: a row with no picture yet still has to answer the question, and the
-silhouette is now the only thing left to answer it with.
+silhouette is the only thing it has to answer it with.
 
 **Rule: components take a single platform.** A surface may end up showing only
 the identity that matters for the product in front of the child; composing across
@@ -213,12 +209,10 @@ id; **loading a page starts from an id we already stored**, which is the fact �
 the name is only its label. Going by id drops a third of the upstream calls,
 needs no `users.roblox.com` call at all, and is the only form that batches.
 
-There was a period where stored Roblox rows simply drew the silhouette until
-someone re-saved them, on the reasoning that a picture was not worth three
-upstream calls a view. That reasoning died with the id column: two calls, for any
-number of accounts on the page, is worth it, and a verified row that showed a
-green tick beside a grey silhouette read as a bug to the person looking at it —
-because it was one.
+A stored, verified Roblox row draws its picture rather than the silhouette: two
+calls, for any number of accounts on the page, is worth it, and a verified row
+showing a green tick beside a grey silhouette reads as a bug to the person
+looking at it — because it is one.
 
 **Rule: an *unverified* handle stays on the silhouette, and that is not a
 performance decision.** It has no id, and resolving the *name* instead would draw
@@ -357,7 +351,7 @@ platform cannot resolve is stored all the same, with a null key — an unverifie
 name is still the child's answer, which is the whole of why `unverified` is a
 state and a failed lookup is not.
 
-**One route predates that rule and still adopts the spelling its lookup returned
+**One route departs from that rule and adopts the spelling its lookup returned
 — the gedu's Minecraft edit — and it is a known divergence rather than the
 pattern to copy.** Its own test pins the behaviour, so changing it is a decision
 with a test to rewrite; until somebody makes that decision, read the rule above

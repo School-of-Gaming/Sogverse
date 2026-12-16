@@ -642,11 +642,9 @@ function describeAgeFit(
  * container, the same three tracks, the same band, the same 3:2 hero and the
  * same two rails, with ghosts where the content goes.
  *
- * That mirroring replaces an older flat stack under a 5xl cap, which the
- * comment beside it defended on the grounds that a skeleton anchors nothing and
- * so need not match the final grid. True as far as it goes — nothing here
- * survives into the loaded page, so nothing moves — but it was a picture of a
- * single-column page that no longer exists, and "ghosts shaped like the
+ * A flat stack would do on the grounds that a skeleton anchors nothing and so
+ * need not match the final grid. True as far as it goes — nothing here
+ * survives into the loaded page, so nothing moves — but "ghosts shaped like the
  * content" is the house rule for a skeleton that is going to be on screen long
  * enough to read.
  */

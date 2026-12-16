@@ -17,7 +17,7 @@ import { ProductsService } from "@/services/products/products.service";
 
 /**
  * Robots policy for product pages: **decided per request, from the product's
- * own row** (owner, 2026-10-01). A product page is indexable exactly when its
+ * own row**. A product page is indexable exactly when its
  * product is on the shop's listing — listed, a shop type, and not ended, by
  * the very query the shop grid reads — and only at its shop address. Every
  * other product page is `noindex, nofollow`: an unlisted product, one that has
@@ -27,7 +27,7 @@ import { ProductsService } from "@/services/products/products.service";
  * while a parent who was sent the link still gets in, because nothing here
  * gates the page itself.
  *
- * The owner's trade, stated with it: being found beats the occasional false
+ * The trade, stated with it: being found beats the occasional false
  * positive, so a product a search engine indexed while it was listed stays in
  * the index until its next crawl reads the tag that unlisting put there.
  * Search Console's removal tool is the fast path when that wait matters. The
@@ -103,20 +103,16 @@ export function productPagePath(id: string): TranslatedPagePath {
  * the joined shapes the products service selects (prices, slots, locations)
  * exist for the page body and would be a large second fetch for two strings.
  *
- * **The translation is resolved at the request locale — the URL's.** It used to
- * resolve at the default locale, and the reason was sound while it held: a link
- * scraper carries no cookie, so it would have got the default anyway, and
- * saying so beat leaving it to a coincidence. The URL carries the locale now, so
- * a `/fi/kauppa/<id>` shared into a Finnish group unfurls with the Finnish name
+ * **The translation is resolved at the request locale — the URL's** — so a
+ * `/fi/kauppa/<id>` shared into a Finnish group unfurls with the Finnish name
  * and short description. The translation pick walks
  * locale → `en` → first row from there, so a product without that language
  * degrades exactly as the page body does rather than falling back to the
  * site-wide card. The picture is the product's own and is not
  * localized; only the text moves.
  *
- * A missing product — which now means only a bad id, since every product that
- * exists is readable — returns the robots-only metadata unchanged, exactly what
- * these routes served before the card existed.
+ * A missing product — which means only a bad id, since every product that
+ * exists is readable — returns the robots-only metadata unchanged.
  */
 export async function buildProductMetadata(
   id: string,
@@ -143,13 +139,10 @@ export async function buildProductMetadata(
   if (!product) return PRODUCT_ROBOTS_ONLY;
   const translation = resolveRequiredTranslation(product.product_translations, locale);
 
-  // The product's name and nothing else. It used to be an absolute
-  // `… | School of Gaming` string built by hand to bypass a root template that
-  // said `%s | Sogverse` — a shared product link is cold contact, and the brand
-  // is the name a parent recognises. The template says the brand on every page
-  // now (the `sog-brand-voice` skill), so the document title arrives at the
-  // same words by inheriting it, and the hand-built version has nothing left to
-  // fix. The Open Graph and Twitter cards take this name bare, because there the
+  // The product's name and nothing else. A shared product link is cold contact
+  // and the brand is the name a parent recognises, and the root template says
+  // the brand on every page (the `sog-brand-voice` skill), so the document title
+  // arrives at `… | School of Gaming` by inheriting it. The Open Graph and Twitter cards take this name bare, because there the
   // brand has its own field — `og:site_name` below — and a card whose site and
   // title both say "School of Gaming" spends its widest line saying it twice.
   const title = translation.name;
@@ -176,7 +169,7 @@ export async function buildProductMetadata(
   // rather than merging it, so declaring the block at all discards the layout's
   // images, and `{ images: undefined }` is a declared, empty one. An imageless
   // product would then emit no `og:image` whatsoever, which is strictly worse
-  // than the card it used to inherit. `image_path` is tested for truthiness, as
+  // than the site-wide card. `image_path` is tested for truthiness, as
   // every reader of it is: an empty string means no picture, like null.
   const images = product.image_path
     ? [ogPictureImage("product", product.image_path, translation.name)]

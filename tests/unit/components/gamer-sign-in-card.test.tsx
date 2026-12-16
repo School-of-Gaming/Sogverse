@@ -19,7 +19,7 @@ const messages = { parent: enParent, gamerSignIn: enGamerSignIn, common: enCommo
  * submit because each is its own decision: a new password for a username-mode
  * child, and a new username. There is deliberately no third for an address:
  * moving an account to another mailbox is an admin's correction, made from the
- * admin user page (owner ruling), and the parent's route refuses one on an
+ * admin user page, and the parent's route refuses one on an
  * account already in `email` mode, so the card offers no field that would ask
  * for it.
  *

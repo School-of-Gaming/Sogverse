@@ -29,13 +29,10 @@ import type { LocationType } from "@/types";
  * Choosing the site an in-person product runs at — every way of choosing one,
  * in a single dialog.
  *
- * This used to be the "open a new site" escape hatch behind a flat list of
- * every site that exists. The list is gone: it was Finland-shaped by accident
- * (it looked bounded only because only Finnish sites existed) and it had no
- * answer for a site in a country whose sites nobody had created yet. What it
- * was genuinely good at — finding a building by name without knowing its kunta
- * — the search index does better, across every country, so that is where it
- * now happens.
+ * There is no flat list of every site that exists: one would look bounded only
+ * while a single country has sites, and would have no answer for a site in a
+ * country whose sites nobody has created yet. Finding a building by name
+ * without knowing its kunta is the search index's job, across every country.
  *
  * ## Two ways in, and why a site is pickable but not browsable
  *
@@ -44,9 +41,9 @@ import type { LocationType } from "@/types";
  * entrances work off one configuration, `pickableTypes = [municipality, site]`:
  *
  * - **Browsing** walks countries → regions → (districts) → municipalities and
- *   stops there, because a municipality is now terminal. Confirming one is not
+ *   stops there, because a municipality is terminal. Confirming one is not
  *   the answer, it is the *next question*: this dialog then lists the sites in
- *   it and offers to name a new one. That is the two-step flow, unchanged —
+ *   it and offers to name a new one. That is the two-step flow —
  *   *where in the world* is answered by the seeded hierarchy, *which building*
  *   by an admin, and there is nothing between them because the confirmed row is
  *   already the site's parent.

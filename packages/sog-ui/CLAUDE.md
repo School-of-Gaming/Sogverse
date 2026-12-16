@@ -90,10 +90,9 @@ same value. No new colour arrives by conversion or by eye.
 own full value, never at an alpha step. A ground that needs to lift goes to a neutral; the
 brand arrives at full value on an edge, ink, mark or fill. The one exemption is artwork
 carrying its own palette. **A glyph tile is the lifted neutral with an edge in its glyph's
-hue.** It used to be a square of the hue at a tenth behind a glyph already inked in it,
-which was the same colour stated twice — once at its authored value and once at a duller
-one — and the tint went; what replaced it was nothing at all, and a bare grey square is
-too little to say which hue a tile belongs to when the glyph inside it is sixteen pixels
+hue.** A square of the hue at a tenth behind a glyph already inked in it states the same
+colour twice — once at its authored value and once at a duller one — and a bare grey square
+is too little to say which hue a tile belongs to when the glyph inside it is sixteen pixels
 across. The edge is the answer the ban already allows: it draws the hue at full value,
 around a ground that stays neutral, so the colour reaches the reader twice and is diluted
 neither time. A tile whose glyph is the quiet ink has no hue to draw and keeps the plain
@@ -158,7 +157,7 @@ named rather than "a mark", because a logotype is the one graphic the non-text f
 exempts and a glyph is not. Nothing drawn to be read is drawn in world: no icon, no
 tick, no arrow, no word. **A status panel is that division drawn whole: no ground, a
 coloured edge, the glyph and a label in the hue, and the body in ink** — the edge
-carries the attention the tint used to, and it costs nothing, because the panel was
+carries the attention a tinted ground would, and it costs nothing, because the panel was
 already being drawn by a neutral one. **A boxed status is that panel and carries its
 edge; a status stated inline — under a field, along a row — is a line and has no box at
 all.** There is no third shape between the two, and the third shape is what keeps
@@ -294,9 +293,8 @@ the page. It says one thing about what is under it, and that splits two kinds of
 - **A thing that has an action menu says so with a `⋯` that is always shown.** A menu
   has no cursor of its own to announce it, so an object that opens one when clicked
   looks exactly like one that opens nothing, and a trigger revealed only on hover is
-  invisible until the pointer happens to find it. This was learned from experience: a
-  card whose menu opened only on a click of the card had that menu forgotten within
-  months.
+  invisible until the pointer happens to find it: a card whose menu opens only on a click
+  of the card has that menu forgotten within months.
 
 ## The API
 

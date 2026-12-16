@@ -319,9 +319,9 @@ export class GeduSessionsService {
    *
    * **The address is not one of them.** It is family-facing site detail owned
    * by the location record and edited by admins; a note-taking path that carried
-   * it let a gedu save over an admin's correction with a stale cached copy
+   * it would let a gedu save over an admin's correction with a stale cached copy
    * without either of them noticing, and let any assigned gedu rewrite it
-   * outright. The RPC no longer accepts one, so there is nothing here to send.
+   * outright. The RPC does not accept one, so there is nothing here to send.
    * The current address comes back in the result for display.
    */
   async setSiteNotes(args: {

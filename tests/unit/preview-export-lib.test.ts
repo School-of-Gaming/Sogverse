@@ -338,7 +338,7 @@ describe("captureOf", () => {
     expect(captureOf({ slug: "a", capture: "page" })).toBe("page");
   });
 
-  it("refuses the old names and the element crop by name", () => {
+  it("refuses `fullPage` and the element crop by name", () => {
     expect(() => captureOf({ slug: "a", capture: "fullPage" })).toThrow(/Entry "a".*"fullPage"/);
     expect(() => captureOf({ slug: "a", capture: { selector: "main" } })).toThrow(/Entry "a"/);
   });

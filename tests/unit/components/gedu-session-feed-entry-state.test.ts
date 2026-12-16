@@ -154,7 +154,7 @@ const attendanceTally = (
 
 /**
  * Every roster member answered — one of the two halves an owed session needs.
- * On its own it no longer clears the alert; a report has to land as well.
+ * On its own it does not clear the alert; a report has to land as well.
  */
 const ALL_MARKED = { a: "present", b: "absent", c: "present" } as const;
 
@@ -332,14 +332,14 @@ describe("isEditableEntry", () => {
 
   /*
    * THE ROLL-CALL CASE. A gedu takes the register and writes the report while
-   * the session is running, and that has to keep working now the running
-   * session is classified `future` rather than `past`.
+   * the session is running, and that has to work with the running session
+   * classified `future` rather than `past`.
    *
-   * The scenario that surfaced this is a daily camp scheduled 8:00-23:00. Under
-   * the old start-based split the session dropped into history at 8:00 and the
-   * workspace spent the next fifteen hours calling it "last time" and naming
+   * The scenario that shows why is a daily camp scheduled 8:00-23:00. Split on
+   * its start, the session would drop into history at 8:00 and the workspace
+   * would spend the next fifteen hours calling it "last time" and naming
    * tomorrow as next - while the gedu was still standing in it. A ninety-minute
-   * club hid the problem; a fifteen-hour one makes it the whole day.
+   * club hides the problem; a fifteen-hour one makes it the whole day.
    */
   it("accepts a future session that has already started — roll call", () => {
     expect(isEditableEntry(future("live"), MID_SESSION)).toBe(true);
@@ -353,17 +353,16 @@ describe("isEditableEntry", () => {
    * of the builder — the kind means "has not ended", so entries and clock are
    * built from one instant and agree. It arises only when somebody hands these
    * predicates a FRESHER clock than the entries were built from, which is
-   * exactly the defect they were reconciled with the feed component to prevent:
-   * the workspace freezes the feed's clock while an editor is open, and a
-   * component reading the ticking provider instead produced precisely this pair
-   * and swapped the open editor out from under a gedu mid-roll-call.
+   * exactly the defect they share one definition with the feed component to
+   * prevent: the workspace freezes the feed's clock while an editor is open,
+   * and a component reading the ticking provider instead would produce
+   * precisely this pair and swap the open editor out from under a gedu
+   * mid-roll-call.
    *
    * Pinned here so the pair stays total and disjoint even on input that should
    * never occur. Both predicates are one expression and its negation, so no
    * clock — coherent or not — can produce an entry offering two editors or
-   * none. Under the old start-only definition this same entry was editable
-   * *and* plannable's complement disagreed with the component's own rule, which
-   * is the drift that let the two definitions come apart unnoticed.
+   * none.
    */
   it("holds a stale future entry to exactly one editor", () => {
     const stale = future("stale");
@@ -429,18 +428,16 @@ describe("isPlannableEntry", () => {
  * families — and it wears the green check once they are. Everything else says
  * nothing at all.
  *
- * The report used to be exempt: a marked-off session with nothing written sat on
- * a silent middle rung, because a report was optional and a badge there would
- * have nagged for work nobody owed. The family surfaces render the report as the
- * thing a parent opens the page to read, so it is owed work now, and the tests
- * below are written against that reversal rather than around it.
+ * The report is owed work, not an optional extra: the family surfaces render
+ * it as the thing a parent opens the page to read, so a marked-off session with
+ * nothing written is flagged rather than left silent.
  */
 describe("entryCompleteness", () => {
   it("flags an owed session until both halves are in", () => {
     // Nothing at all.
     expect(entryCompleteness(past("a"), ROSTER)).toBe("needs_attention");
-    // The register finished, and no word to the families. The case the rule
-    // change is about — this used to be silent.
+    // The register finished, and no word to the families. The case a reader
+    // might expect to be silent.
     expect(
       entryCompleteness(past("b", { attendance: ALL_MARKED }), ROSTER),
     ).toBe("needs_attention");
@@ -966,7 +963,7 @@ describe("entryOwesCreations", () => {
   it("owes nothing from a member marked absent at the final session", () => {
     // Väinö is marked absent on the fixture register and has no creation. He
     // made nothing at the session the creation is the work of, so the run is
-    // square (owner ruling, 2026-12-08).
+    // square.
     expect(
       entryOwesCreations(sentPast("final"), ROSTER, obligation(["a", "c"])),
     ).toBe(false);
@@ -2109,7 +2106,7 @@ describe("draftFromEditorState", () => {
   });
 
   it("emits a partial sheet unchanged rather than refusing it", () => {
-    // It used to return null here and the gedu lost the marks they had made.
+    // Returning null here would lose the marks the gedu had made.
     // The unmarked rows stay unmarked — nothing is padded into an absence.
     expect(
       draftFromEditorState({ ...base, attendance: { a: "present" } }),

@@ -116,11 +116,9 @@ export default function HomePage() {
     <>
       {/* Hero Section */}
       {/* The hero sits on the page ground and marks itself with one world
-          rule under the headline. It used to carry a two-hue wash — act at
-          20% blended into world at 10% under a vertical fade — and a brand
-          colour is never blended into another and never starts at a lower
-          alpha: what that painted was two colours neither of which was ours.
-          The rule is world at its authored value, which is the display and
+          rule under the headline. It carries no wash: a brand colour is never
+          blended into another and never starts at a lower alpha, and a blend
+          paints two colours neither of which is ours. The rule is world at its authored value, which is the display and
           identity colour, and it is the whole of the colour the hero spends
           besides the headline's one act phrase and the act call to action.
 
@@ -324,8 +322,8 @@ export default function HomePage() {
         <Card className="relative mx-auto max-w-3xl overflow-hidden">
           {/* The card is the plain card ground with one world rule along its
               top edge — the hero's construct, so the page opens and closes on
-              the same idea. It used to be washed act-to-world; two brand
-              colours blended into each other is a smear, and act here would
+              the same idea. Two brand colours blended into each other is a
+              smear, and act here would
               only repeat the colour of the button inside the card. */}
           <div className="absolute inset-x-0 top-0 h-[3px] bg-world" />
           <CardContent className="flex flex-col items-center py-12 text-center">
@@ -349,7 +347,7 @@ export default function HomePage() {
             <TrustLine className="mt-4" />
             {/* The card signs off below the button with where we are: online,
                 from home, in several languages. It names neither the languages
-                nor an office, by the CEO's ruling (2026-11-02): the languages
+                nor an office: the languages
                 keep growing and the office may move. It sits after the ask so
                 the card reads as one pitch rather than two stacked paragraphs,
                 and it matches the subheading's size and ink so it reads as the

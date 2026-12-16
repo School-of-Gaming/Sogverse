@@ -203,10 +203,9 @@ export function SettingsSectionContent({
   const isAdmin = profile?.role === "admin";
   // **The question is whether this account's address reaches a person, not
   // whether its holder is a child.** Every adult holds a mailbox; a gamer holds
-  // one only in `email` mode. The three rows below that used to test the role
-  // test this instead, because the role was only ever standing in for it — and
-  // it stopped being a safe stand-in the day a child could be given a real
-  // address of their own.
+  // one only in `email` mode. The three rows below test this rather than the
+  // role, because the role is not a safe stand-in for it: a child can be given
+  // a real address of their own.
   const hasMailbox = hasRealEmail({
     role: profile?.role ?? null,
     sign_in: gamerSignIn ?? null,
@@ -973,8 +972,7 @@ export function SettingsSectionContent({
           kind is an admin's. */}
       {isAdmin && <NotificationPreferencesCard />}
 
-      {/* Security is the last card on the page for every role — an owner
-          ruling. The exit and the rarely-used credential actions come after the
+      {/* Security is the last card on the page for every role. The exit and the rarely-used credential actions come after the
           things people came to edit. */}
       <Card>
         <CardHeader>

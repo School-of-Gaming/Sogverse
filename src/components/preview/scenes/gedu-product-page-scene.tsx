@@ -95,7 +95,7 @@ import type {
  * the ✕ crosses one out; Cancel throws the lot away. Pressing Save is what
  * commits them, which is also the one save in this scene with a pause in it —
  * long enough to see the photo block greyed alongside the register and the two
- * written fields, which is exactly what it did not used to do.
+ * written fields.
  *
  * **The Roblox scenario is the one whose product asks the photo consent**, so
  * its editors' photo blocks carry the verbal-ask note over a list of who may be
@@ -269,9 +269,9 @@ export function GeduProductPageScene({
     setEntries((prev) =>
       prev.map((entry) => {
         if (entry.id !== entryId) return entry;
-        // Both predicates take the clock now: since the kind flips at the
-        // session's *end*, "may this take a register" is a question about the
-        // start and no longer readable off the kind alone.
+        // Both predicates take the clock: the kind flips at the session's
+        // *end*, so "may this take a register" is a question about the start
+        // and not readable off the kind alone.
         if (draft.kind === "plan") {
           return isPlannableEntry(entry, now)
             ? applyPlanDraftToEntry(entry, draft)
@@ -779,7 +779,7 @@ const SIMULATED_CHECK_ROBLOX_ID = 2748301956;
  * re-saving a child's own name lands verified rather than reading as a
  * regression; anything else misses and shows the unverified row with its
  * sentence. `Old Timer` is the one that is not on the roster and is the point of
- * the list: a name with a space in it, which our own format checks used to call
+ * the list: a name with a space in it, which a format check would call
  * impossible and which both platforms have been issuing accounts under for
  * longer than they have had signup validators.
  */

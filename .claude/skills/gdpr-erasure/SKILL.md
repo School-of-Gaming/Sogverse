@@ -19,8 +19,8 @@ Look the address up in `auth.users`, then read `public.profiles.role`.
 became one (a provider sign-up abandoned before its sign-up page was sent, or a direct
 GoTrue sign-up), and no family data can hang off it: every family table keys on `profiles`.
 `leftover_auth_user_for_email(<address>)` over psql returns its id. Erasing it is deleting
-that auth user, after the owner's go-ahead like any delete here (owner's ruling,
-2026-12-04: this is the GDPR handling for a leftover row), with
+that auth user, after the owner's go-ahead like any delete here (this is the GDPR
+handling for a leftover row), with
 `SELECT delete_leftover_auth_user_by_id('<id>')` over psql. It checks for a profile and
 deletes under one lock, so a row that became an account since the lookup is kept rather
 than cascaded away; it returns the id when it deleted, and NULL when the row is gone or

@@ -82,7 +82,7 @@ async function settleDeferred(): Promise<void> {
 
 // The route runs on the USER-bound client from `requireRole`, so the RPC mock
 // hangs off the `supabase` handed back by that mock rather than off the admin
-// client — which this route no longer touches at all. The confirmation mail
+// client — which this route does not touch at all. The confirmation mail
 // reads through the very same client, deliberately: everything behind it is a
 // read this parent may already make.
 const mockRpc = vi.fn();

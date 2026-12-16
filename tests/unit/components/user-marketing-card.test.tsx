@@ -32,9 +32,9 @@ const messages = { settings: enSettings, common: enCommon, admin: enAdmin };
  * both: what the boxes are seeded from, when they may be clicked, and exactly
  * which writes one Save makes.
  *
- * The consents used to be a card of their own that committed on every tick.
- * That made them the settings page's only auto-saver, on a page where every
- * other control waits for Save, so they moved into the Profile card. Three
+ * They live in the Profile card rather than in a card of their own that
+ * committed on every tick, which would make them the settings page's only
+ * auto-saver, on a page where every other control waits for Save. Three
  * claims carry the weight here and none is visible from reading the component:
  *
  * - A box is **not clickable before the read lands**: seeded from an unresolved

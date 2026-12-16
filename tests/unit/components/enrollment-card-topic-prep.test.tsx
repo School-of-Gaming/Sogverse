@@ -407,8 +407,8 @@ describe("the cards that never offer it", () => {
 
   it("still offers the guide on a remote card whose topic brings no steps", () => {
     // The room is the thing to get ready for, and every remote product has
-    // one — so the affordance is drawn on a topic that used to have nothing to
-    // say, and it takes the locked Join's slot like any other guide.
+    // one — so the affordance is drawn on a topic with no steps of its own,
+    // and it takes the locked Join's slot like any other guide.
     renderCard({ topic: "esports" });
 
     expect(screen.queryByText(TRIGGER)).not.toBeNull();

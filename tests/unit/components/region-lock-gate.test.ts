@@ -46,8 +46,8 @@ describe("deriveRegionGate", () => {
 
 /**
  * What the live page does when it has no country to compare — the half of the
- * decision that used to live inside a component and could therefore only be
- * checked by reading it.
+ * decision that lives outside the component, so it can be checked without
+ * reading one.
  */
 describe("resolveRegionGate", () => {
   const base = {

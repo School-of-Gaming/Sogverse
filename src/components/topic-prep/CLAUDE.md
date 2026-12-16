@@ -98,7 +98,7 @@ bring them to an online one.
 topic, and appended as the last step of every guide for a product with a voice room; in a
 hybrid guide it closes the home section.** It is a fact about the product's room, not about any topic — so writing it into every topic
 block would be one paragraph copied per topic, drifting apart the first time one of them
-was edited. It is added by `hasVoiceRoom`, never by its scope, and its scope says
+is edited. It is added by `hasVoiceRoom`, never by its scope, and its scope says
 `ownDevice` because the room runs in a browser on a machine of the family's.
 
 **Consequence: a label-only topic has a guide wherever there is a voice room.** The
@@ -107,8 +107,8 @@ topics that name subject matter rather than one piece of software (the ones with
 generic intro of its own rather than a topic's. That makes `null` unreachable on a product
 with a voice room: the empty answer belongs to a product without one.
 
-**Consequence: an intro may not count the steps.** A guide that opened "Three things to sort
-out" was true of what the topic declared and false the moment a shared step joined it. The
+**Consequence: an intro may not count the steps.** An intro like "Three things to sort
+out" is true of what the topic declares and false the moment a shared step joins it. The
 intros state what the guide is about and leave the numbering to the list.
 
 Three consequences the surfaces have to honour:
@@ -175,8 +175,8 @@ not finishing with it.
 
 **Rule: the dialog carries a visible "not yet" control beside the affirmative, and pressing
 it is the same act as closing the overlay — nothing is remembered and the card keeps its
-offer.** It exists because the affirmative standing alone was pressed as the way out, by
-families who had not done the steps: a lone button in a footer reads as a door, and the
+offer.** It exists because an affirmative standing alone gets pressed as the way out, by
+families who have not done the steps: a lone button in a footer reads as a door, and the
 honest exits — Escape, the backdrop — are not controls a thumb can find on a phone.
 Drawing the negative as a lesser button of its own is what lets a family leave without
 claiming a setup they have not finished.
@@ -235,12 +235,10 @@ browser has stored.
 
 **Rule: the guide is offered from the moment the seat became this family's until the end
 of the second session that starts after it, and after that the card offers nothing —
-answered or not.** The dismissal alone was never enough. A family six weeks into a club
+answered or not.** The dismissal alone is not enough. A family six weeks into a club
 has a working setup, and a rule that only stops offering once they *confirm* a dialog
-about their first session means the platform introduces itself to every long-standing
-family by asking them to do exactly that, on the day the feature ships. The window is
-what makes a release quiet: for everyone whose second session is behind them, nothing
-changes at all.
+about their first session would ask every long-standing family to do exactly that. The
+window is what keeps the guide away from everyone whose second session is behind them.
 
 **Two sessions, not one**, because the first session is where a setup problem is
 *discovered* rather than where it stops mattering: a family who could not get the account
@@ -330,15 +328,14 @@ starts at the browser's `new Date()`, or one mounted without the server's instan
 this feature's frozen placements back on the wrong side of hydration for any family whose
 window closes between the two, so it is a change to this feature too.
 
-That is a fix rather than a refinement, and the shape it replaced is worth remembering.
-The answer used to live in `localStorage`, which a server cannot read, so a card had to
-render its *undismissed* state first and correct itself once the browser had spoken. In
-the locked Join's slot that cost a visible flash of the Join button in the frame before
-"Get ready" took the slot — the button a family was reaching for, appearing and vanishing
-under them. On the two additive placements it cost a shift: the button arrived a tick
-after hydration and grew the card downward, pushing every card below it down the column.
-Neither is a cost this design pays any more, and no future arrangement that reintroduces
-a post-hydration read is an acceptable trade for it.
+Browser storage such as `localStorage` is the store a reader reaches for, and a server
+cannot read it, so a card would have to render its *undismissed* state first and correct
+itself once the browser had spoken. In the locked Join's slot that costs a visible flash
+of the Join button in the frame before "Get ready" takes the slot — the button a family
+is reaching for, appearing and vanishing under them. On the two additive placements it
+costs a shift: the button arrives a tick after hydration and grows the card downward,
+pushing every card below it down the column. No arrangement that brings in a
+post-hydration read is an acceptable trade for it.
 
 What the card still holds for itself is one thing: the reader's own answer, this visit.
 A dismissal changes the card the instant the dialog's affirmative is pressed, without

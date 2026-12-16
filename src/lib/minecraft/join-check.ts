@@ -62,8 +62,7 @@ export interface JoinCheckSeat {
  * function alone. A seat qualifies when it is live now, on a product the family
  * pays for, and today in the product's own zone falls within the product's
  * dates, both ends included; an open-ended club has no last day. One rule for
- * every product type, and deliberately no more than that (the organiser's
- * ruling, October 2026):
+ * every product type, and deliberately no more than that:
  * - before a club, camp or event starts and after it ends, the seat is out;
  * - the hours between sessions are in — the servers keep their own opening
  *   times, and this gate only answers whether the account may play at all;

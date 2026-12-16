@@ -487,9 +487,8 @@ describe("POST /api/auth/register", () => {
     );
   });
 
-  // The cookie the pixels used to read is gone entirely: nothing on this
-  // response tells a page script that a registration happened, because nothing
-  // in a page needs to be told any more.
+  // Nothing on this response tells a page script that a registration
+  // happened, because nothing in a page needs to be told.
   it("sets no conversion cookie on the response", async () => {
     const response = await POST(
       registerRequestWithConsent({ analytics: true, marketing: true }),

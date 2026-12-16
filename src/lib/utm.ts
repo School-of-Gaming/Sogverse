@@ -41,7 +41,7 @@
  *
  * **What a landing replaces.** The cookie holds parts, and a landing replaces
  * only the parts it carries: the five tag fields are one part (a tagged link
- * replaces the whole tag, as before, and a link with no tag leaves it), and
+ * replaces the whole tag, and a link with no tag leaves it), and
  * each platform's click id is a part of its own (a link carrying a new `fbclid`
  * replaces the stored one, and leaves the Reddit id alone) — the same rule
  * Meta's own `_fbc` follows. A link carrying nothing writes nothing. Every part

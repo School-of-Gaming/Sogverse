@@ -472,8 +472,8 @@ function buildSharedFields(
   // admin toggling Unlimited and back finds their tick still there.
   //
   // What sending `false` here does, server-side: `update_product` DELETES every
-  // waitlist entry on the product. Silently — no confirmation, no email — by
-  // owner decision, on the reasoning that the same edit opens seats, so a
+  // waitlist entry on the product. Silently — no confirmation, no email —
+  // deliberately, because the same edit opens seats, so a
   // dropped family can sign up again through the front door. Both branches of
   // this line reach it: unticking the box and choosing Unlimited are one wire
   // shape by the time the RPC sees them.
@@ -988,10 +988,8 @@ export function existingFormState(
  * it is derived from the dates the clone copies, so a clone reads exactly as
  * the product it was cloned from would if it had those dates.
  *
- * **The picture is copied**, along with everything else. It used to be cleared,
- * because a picture was a file one product owned and editing one product's
- * image deleted the other's; a picture is now a catalogue entry any number of
- * products may point at, so sharing one is the ordinary case and a clone that
+ * **The picture is copied**, along with everything else. A picture is a
+ * catalogue entry any number of products may point at, so sharing one is the ordinary case and a clone that
  * dropped it would just make the admin re-pick what they already had.
  */
 export function cloneFormState(

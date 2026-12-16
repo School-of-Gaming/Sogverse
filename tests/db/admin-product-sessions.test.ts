@@ -561,8 +561,8 @@ describe("admin product sessions", () => {
         .eq("location_id", SITE)
         .single();
       // The address is not a parameter and is never written. It belongs to the
-      // location record; a notes path that carried it is how one page's stale
-      // copy used to revert somebody's correction.
+      // location record; a notes path that carried it would let one page's
+      // stale copy revert somebody's correction.
       expect(data?.address).toBe("1 Test Street");
       expect(data?.notes).toBe("Parking is round the back.");
     });

@@ -185,8 +185,7 @@ export interface FutureSessionFeedEntry extends SessionFeedEntryBase {
    * honestly nothing until the club opens.
    *
    * This is what lets the running session take the record editor without being
-   * misfiled as history — the arrangement that replaced the old start-based
-   * kind split, whose only real job was getting that editor onto the card.
+   * misfiled as history.
    */
   attendance: AttendanceMarks;
   /**
@@ -435,20 +434,15 @@ export type ScheduledSessionFeedEntry = Exclude<
 >;
 
 /*
- * **There is deliberately no `EditableSessionFeedEntry` type.** There used to
- * be — `past | no_record`, excluding `future` — and it worked only for as long
- * as the kind flipped at the session's *start*, which made "has begun" and "is
- * not future" the same statement.
- *
- * The kind now flips at the **end**, so the session in progress is a `future`
+ * **There is deliberately no `EditableSessionFeedEntry` type.** The kind flips
+ * at the session's **end**, so the session in progress is a `future`
  * entry and is editable: the register opens when the session starts. That makes
  * every kind but `cancelled` editable-shaped, and which of them is editable
  * right now still turns on the clock — a type cannot carry that.
  *
- * So editability is a **runtime** question now, asked of the entry and the
- * clock together by `isEditableEntry` in this directory's `entry-state` module.
- * TypeScript cannot express "a future entry that has already started", and
- * pretending otherwise is what the deleted alias was doing.
+ * So editability is a **runtime** question, asked of the entry and the clock
+ * together by `isEditableEntry` in this directory's `entry-state` module.
+ * TypeScript cannot express "a future entry that has already started".
  */
 
 /**

@@ -51,7 +51,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 // Only the network hop is replaced. Neither platform module carries a format
-// rule any more — the wire schema is a trim and a length bound, and the platform
+// rule — the wire schema is a trim and a length bound, and the platform
 // alone decides whether a name resolves.
 const mockLookupMinecraftUser = vi.fn();
 vi.mock("@/lib/mojang", () => ({
@@ -308,7 +308,7 @@ describe("PATCH /api/gamers/[id]", () => {
   it("holds a child's password to the same bar as their parent's", async () => {
     // The account policy is one rule, shared with parent registration: a child's
     // credential guards the same kind of account, so a weaker bar here would be
-    // a decision nobody made. It used to be six characters here and eight there.
+    // a decision nobody made.
     mockAuthenticated();
 
     const [req, ctx] = createRequest(GAMER_ID, { password: "1234567" });
@@ -716,9 +716,8 @@ describe("PATCH /api/gamers/[id]", () => {
   });
 
   /**
-   * **A blank field clears, and that is the direction that changed.** It used to
-   * be a 400 on both platforms; it now empties the child's stored account, so
-   * each spelling of "nothing here" has to be pinned as the destructive write it
+   * **A blank field clears.** On both platforms it empties the child's stored
+   * account, so each spelling of "nothing here" has to be pinned as the destructive write it
    * is — both columns null, no lookup — and not as a no-op leaving the old name
    * in place. The invisible case is the one `.trim()` alone would let through.
    */
@@ -1281,8 +1280,8 @@ describe("PATCH /api/gamers/[id]", () => {
 
     it("refuses a username the resolved mode has no use for", async () => {
       // A `username` against a child who signs in through their parent names a
-      // field that mode does not have. It used to be dropped and answered 200,
-      // which tells the parent their edit landed.
+      // field that mode does not have. Dropping it and answering 200 would tell
+      // the parent their edit landed.
       currentSignIn = "parent";
       mockCredentialChange();
 

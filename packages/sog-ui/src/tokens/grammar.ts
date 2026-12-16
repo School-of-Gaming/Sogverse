@@ -211,9 +211,8 @@ export type RoleId = "admin" | "customer" | "gamer" | "gedu";
  * One role's tone: the family that carries it, and nothing else.
  *
  * **No glyph, unlike the two tables above**, and the absence is the decision —
- * see the table below. `family` is not nullable: every role wears one, and the
- * null the admin row used to carry is gone, so a role without a colour is no
- * longer a shape this table can express.
+ * see the table below. `family` is not nullable: every role wears one, so a
+ * role without a colour is not a shape this table can express.
  */
 export interface RoleGrammarRow {
   readonly family: YtyFamilyId;
@@ -223,14 +222,12 @@ export interface RoleGrammarRow {
  * Role → Yty family.
  *
  * **The families, spent as figures: a neutral chip and the role's word in its
- * family's colour.** A role badge used to be a fill — act for a gamer, world
- * for a parent, a blend of the two for a gedu — and a brand colour under a
+ * family's colour.** A role badge is not a fill: a brand colour under a
  * label is the shape this palette is worst at, because every fill it offers is
  * light enough that only a dark label reads on it. On the dark ground the
  * colour is at its most vivid as ink, so the word carries it and the chip's
- * edge stays neutral. The gedu's act-to-world gradient goes with this: two
- * brand colours blended into each other is a smear, and it was the only one in
- * the product.
+ * edge stays neutral. No role blends two families either: two brand colours
+ * blended into each other is a smear.
  *
  * **The word alone, and there is no role mark anywhere.** The role's own name
  * is always beside the colour — "Gamer", "Parent" — so the colour reinforces a
@@ -248,10 +245,7 @@ export interface RoleGrammarRow {
  * parent holds on a child's behalf. Wit is the relationship with technology,
  * which is what a gedu teaches. Valor is the relationship with society, and an
  * admin is the platform's own steward — the role that holds the room for
- * everyone else — so the fourth family is spent rather than left over. The
- * admin row used to take no family and the quiet ink, on the reading that an
- * admin is not a relationship a child has; that was the library's own guess at
- * a decision nobody had made, and the owner ruled the other way.
+ * everyone else — so the fourth family is spent rather than left over.
  *
  * **The residual collision is one word, and it is accepted.** These hues are
  * already spent on product kinds, and the four families are the voice room's

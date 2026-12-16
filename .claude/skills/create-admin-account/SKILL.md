@@ -27,7 +27,7 @@ the `remote-supabase` skill):
 
 - **Do step 2 promptly.** Until the profile exists the auth user is a leftover, and the
   next registration or address change naming that address deletes it to take the address.
-- **Omit `password` entirely — owner's ruling, 2026-08-21.** The person sets their own
+- **Omit `password` entirely.** The person sets their own
   through `/api/auth/forgot-password`, which needs only a `profiles` row matching the
   email — no role check, no prior password — and mails in `profiles.locale`.
 - **Get it right on the first call.** There is no clean way to unset a password

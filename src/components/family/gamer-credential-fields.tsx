@@ -138,7 +138,7 @@ export function findGamerCredentialProblem(input: {
  * `idPrefix` keeps two instances (the dialog's and the settings card's, which
  * never coexist today) from minting the same `id`.
  *
- * **No hint under any of these fields** (owner ruling). A hint here spends three
+ * **No hint under any of these fields**. A hint here spends three
  * lines telling a parent in advance what the validator will tell them precisely,
  * on submit, only if it turns out to matter — and every one of those lines is
  * paid for twice on a phone, where the sentences wrap and push the footer down.
@@ -180,10 +180,10 @@ export function GamerCredentialFields({
   /**
    * The refusal, if it belongs to this field.
    *
-   * **It is rendered inside the `Field`, through the render-prop form.** The
-   * sentence used to be a sibling below the field, with no id and nothing
-   * pointing at it — so a control marked `aria-invalid` announced that it was
-   * wrong and never said what was wrong with it. The only ids that can name a
+   * **It is rendered inside the `Field`, through the render-prop form.** A
+   * sentence as a sibling below the field would have no id and nothing
+   * pointing at it — so a control marked `aria-invalid` would announce that it
+   * was wrong and never say what was wrong with it. The only ids that can name a
    * node inside a field come from the field itself, which is what the render
    * prop hands over; the error id is minted off `labelId` so it is unique per
    * instance even where two cards share an `idPrefix`.

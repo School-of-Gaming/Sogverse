@@ -735,8 +735,7 @@ const YEARLONG_STAFF_NOTES: readonly string[] = [
  *   one week whose report was written but whose roster was never touched, and
  *   one whose roster was started and abandoned (the partial save).
  * - *Needs attention, report missing* — weeks marked off to the last child and
- *   never written up. These used to be the silent middle of a three-rung ladder;
- *   they are warning-toned now, because the report is what a family opens the page for
+ *   never written up. They are warning-toned, because the report is what a family opens the page for
  *   and a week without one is a week they were told nothing about.
  * - *Needs attention, never sent* — three weeks marked off and written up whose
  *   reports have not been emailed to the families. They are the only cards here
@@ -2004,7 +2003,7 @@ function calendarDate(now: Date, dayOffset: number): string {
  *
  * **Every child has a parent email**, because every child really does: a gamer
  * account is created by a parent who signed up with one. There is no
- * missing-email state in the UI any more, so a fixture withholding one would be
+ * missing-email state in the UI, so a fixture withholding one would be
  * rehearsing a case the product does not have.
  *
  * **Marja is the adult**, and she is the case the empty half of the row exists

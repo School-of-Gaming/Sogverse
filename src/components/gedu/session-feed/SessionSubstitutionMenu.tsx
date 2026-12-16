@@ -25,8 +25,8 @@ import {
  *
  * **The row and the dialog it opens say different things on purpose.** The row
  * names what the gedu is asking for — a substitute — and never says "cancel",
- * because a row reading as cancelling was read as cancelling the session itself
- * *(owner, 2026-09)*. It is short because it sits in a menu. The dialog names
+ * because a row reading as cancelling was read as cancelling the session itself.
+ * It is short because it sits in a menu. The dialog names
  * the absence instead: it is titled "I can't make this session" and its first
  * sentence says the session still runs and the office looks for a substitute.
  *
@@ -36,7 +36,7 @@ import {
  * likely thing anybody would do with it. So the offer is folded into a `⋯`
  * button in the header's trailing cluster, where a reader looking for
  * "what else can I do with this session" already is, and the card is shorter
- * than it was rather than taller *(owner, 2026-09)*.
+ * than it was rather than taller.
  *
  * **The glyph is small and the hit box is not.** The button is 44×44 CSS px —
  * the thumb target the rest of the app is moving towards — and absorbs the

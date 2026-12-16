@@ -34,14 +34,14 @@ interface SessionStaffingRegionProps {
  *
  * **No action starts here, whoever is looking.** A gedu's "I need a substitute"
  * and an admin's own actions are both rows in the card header's `⋯`, which is
- * what makes the two roles' cards the same card *(owner, 2026-09)*: an admin
+ * what makes the two roles' cards the same card: an admin
  * looking at a session sees what the gedu sees, and the only difference is what
  * the menu holds.
  *
  * Filing is rare and belongs out of the way, which is why it sits in that
  * menu. A request that exists is the opposite kind of fact — it is the most important thing on the card, and the reader must not
  * have to open anything to find it — so it is drawn here as a panel rather than
- * as a line of small print *(owner, 2026-09)*.
+ * as a line of small print.
  *
  * **It sits outside both collapsing regions, under the header.** Staffing is a
  * fact about the session rather than a part of anybody's draft: it must not
@@ -72,7 +72,7 @@ export function SessionStaffingRegion({
    * Their presence is what promotes the whole staffing note into an info
    * message: a session where a colleague is away and somebody has to cover is
    * news to everybody on the group, and it was being drawn as small muted
-   * print under the date *(owner, 2026-09)*. A card whose only request is the
+   * print under the date. A card whose only request is the
    * viewer's own has no such news — their own panel below says it in the
    * second person — so the note stays quiet there.
    *
@@ -175,7 +175,7 @@ function ExpectedLine({ staffing }: { staffing: SessionStaffing }) {
 /**
  * **A colleague is away, and that is news.** Who is expected and what is
  * outstanding, drawn as one informational message rather than as small print
- * under the date *(owner, 2026-09)*.
+ * under the date.
  *
  * The **info** treatment, which is the app's for a fact a reader needs to take
  * in and cannot act on — the same tokens the viewer's own settled request

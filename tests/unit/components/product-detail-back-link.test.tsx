@@ -49,11 +49,10 @@ const sv = {
  * The route hands the page a slug and nothing else; the name comes off the
  * product row's own embedded location, resolved up to its municipality and
  * localised for the viewer. So the two claims worth pinning are the ones a
- * reader of the page cannot tell apart from the old server-resolved version:
- * the label says the municipality's name **in the viewer's locale**, and the
+ * reader of the page would see go wrong: the label says the municipality's name **in the viewer's locale**, and the
  * href stays the slug that was in the URL rather than the canonical one.
  *
- * The third is the edge the derivation introduced: a club that resolves to no
+ * The third is the derivation's edge: a club that resolves to no
  * municipality at all (legacy rows anchored at a region or a country) has no
  * name to show, and must fall back to the type's ordinary sibling link rather
  * than rendering "{empty} Clubs".
@@ -160,8 +159,7 @@ describe("the municipality back link on a club detail page", () => {
 
   it("renders the name in the viewer's locale, and leaves the URL's slug alone", () => {
     // Espoo carries `name_i18n.sv = "Esbo"`. A Swedish viewer reading the
-    // Swedish heading is the case the old server read resolved with `getLocale`
-    // — the derivation has to keep doing it.
+    // Swedish heading is the case the derivation has to get right.
     const { container } = renderBody("muni-empty", {
       municipalitySlug: "esbo",
       locale: "sv",
@@ -224,7 +222,7 @@ describe("the municipality back link on a club detail page", () => {
 describe("the shop back link's destination", () => {
   it("returns to an unfiltered shop rather than the type's listing", () => {
     // The reported bug: browsing an unfiltered /shop, opening a club and
-    // pressing back used to land on ?category=clubs — a filter nobody chose.
+    // pressing back must not land on ?category=clubs — a filter nobody chose.
     arriveWith("from=browse");
     const { container } = renderBody("consumer-club", {});
     expect(backLink(container).href).toBe("/shop");

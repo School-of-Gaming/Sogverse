@@ -49,9 +49,8 @@ export async function GET(request: Request) {
           alignItems: "center",
           justifyContent: "center",
           // The dark ground the whole product sits on, and nothing else. A
-          // two-tone wash used to warm one corner and cool the other, built
-          // from the pair pre-blended against this ground because a renderer
-          // with no alpha needs the flat colour — which is precisely what made
+          // two-tone wash here would have to be pre-blended against this ground,
+          // because a renderer with no alpha needs the flat colour — which makes
           // it a brand colour at an alpha step wearing a solid's clothes. The
           // card's colour is the violet rule under the headline and the amber
           // half of the headline itself, both at their authored values.

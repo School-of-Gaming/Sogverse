@@ -50,7 +50,7 @@ import { gamerCreationList } from "@/services/member-flair/member-flair.contract
  * session reports are deliberately link-free, because a write-up sent to one
  * family is this platform pointing them somewhere it does not control, and the
  * report's own renderer degrades a markdown link to its plain label. Creations
- * are the deliberate, owner-approved exception, for the reason an exception has
+ * are the deliberate exception, for the reason an exception has
  * to turn on: the link **is** the content. A published Roblox game or a Scratch
  * project is a URL and nothing else, so a "creation" that could not be opened
  * would be a title describing something the family cannot reach.
@@ -66,7 +66,7 @@ import { gamerCreationList } from "@/services/member-flair/member-flair.contract
  *   participant — so another child's creations have nowhere to live here BY
  *   TYPE, and no downstream filter can be forgotten.
  * - **An unparseable value degrades to text, never to an anchor.** The URL is
- *   stored as raw text with no validation (owner decision: staff are trusted),
+ *   stored as raw text with no validation (staff are trusted),
  *   so the render side parses it and builds an anchor only when it parses as
  *   http(s); anything else — a `javascript:` value above all — renders as its
  *   title in plain text. That is why the title is required rather than

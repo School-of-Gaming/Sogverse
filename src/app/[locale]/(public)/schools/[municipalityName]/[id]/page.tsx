@@ -16,15 +16,15 @@ interface PageProps {
 // detail page, which builds the back link's href from it and takes the label's
 // municipality name off the product row it is already fetching — the embed
 // carries the municipality's `name`/`name_i18n` at depth 0 (online club) or 1
-// (in-person), so the name costs nothing extra. This route used to read every
-// Finnish municipality here to turn the slug into that one string, which was
-// most of its cold TTFB.
+// (in-person), so the name costs nothing extra. Reading every Finnish
+// municipality here to turn the slug into that one string would be most of the
+// route's cold TTFB.
 //
 // Two consequences of that, both deliberate:
 //
-//   - **The slug is not validated, and an unknown one no longer 404s.** It never
-//     gated the product — it only decided where "back" goes — so a hand-typed
-//     slug now renders the club with a back link to a listing that 404s itself.
+//   - **The slug is not validated, and an unknown one does not 404.** It never
+//     gates the product — it only decides where "back" goes — so a hand-typed
+//     slug renders the club with a back link to a listing that 404s itself.
 //     Accepted: the route is noindex and normal navigation always pairs the
 //     right slug with the right club.
 //   - **The href still comes from the URL slug, never from the product's own

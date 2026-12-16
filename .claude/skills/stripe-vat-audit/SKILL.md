@@ -17,7 +17,7 @@ Every sale now goes through a Stripe product we own, and each of those carries a
 - **A 0% row is not a defect.** The live account holds exactly one tax registration: Finland, standard, no One-Stop-Shop. UK customers are therefore charged nothing, and EU customers outside Finland are charged Finnish VAT rather than a destination rate. A UK sale at 0% is correct, and treating it as an error is the commonest way to misread this export.
 - **Before a product goes on sale, read its tax category off the Stripe product.** It is a visible field there, so a camp not carrying the reduced-rate category is catchable at the catalogue rather than a month later in the export — which is the only failure this check still has to look for. Expect the reduced-rate category's Stripe label to read oddly against a children's camp: the CFO's ruling names the category, not its label, and the mapping module under `src/lib/stripe/` is where that ruling is recorded.
 
-**There is deliberately no in-app discrepancy checker**, and building one is not a follow-up. "The rate disagrees with what we intended" stopped being possible once the tax category sits on the product; the only remaining failure is "a new product never got a category", which the pre-sale check above catches, and a checker would additionally cry wolf on every legitimate 0% UK sale.
+**There is deliberately no in-app discrepancy checker**, and building one is not a follow-up. "The rate disagrees with what we intended" cannot happen while the tax category sits on the product; the only remaining failure is "a new product never got a category", which the pre-sale check above catches, and a checker would additionally cry wolf on every legitimate 0% UK sale.
 
 ## The Stripe product backfill script
 

@@ -315,22 +315,20 @@ function throughNextJoinable(
 /**
  * Which kind of entry one occurrence is, and what the family may read on it.
  *
- * **The boundary is the session's end, and both builders now draw it there.**
+ * **The boundary is the session's end, and both builders draw it there.**
  * The only question either surface asks of the clock is whether the evening is
  * over, and a club running right now is emphatically not over: it is the
  * session the family is *in*, and the one the gedu is standing in.
  *
- * The gedu builder used to split on the *start*, and it is worth knowing why,
- * because the reason was real. Its split was doing double duty as "may I record
- * this yet" — making the running session `past` was how it got the record
- * editor, which is what roll call during the club needs. That conflated two
- * questions, and a long session made the cost obvious: on a daily 8:00–23:00
- * camp the gedu spent fifteen hours being told the session they were teaching
- * was history and that tomorrow was next, while the family looking at the same
- * hour was correctly told it was today's. The staff side now asks editability
- * directly, against the session's *start*, and its live entry carries the
- * record editor exactly as a past entry does — so the kind rule is free to mean
- * one thing on both feeds.
+ * Splitting the gedu's feed on the *start* is tempting, because roll call
+ * during the club needs the record editor, and making the running session
+ * `past` would be one way to give it one. That conflates two questions, and a
+ * long session shows the cost: on a daily 8:00–23:00 camp the gedu would spend
+ * fifteen hours being told the session they were teaching was history and that
+ * tomorrow was next, while the family looking at the same hour is told it is
+ * today's. So the staff side asks editability directly, against the session's
+ * *start*, and its live entry carries the record editor exactly as a past
+ * entry does — so the kind rule is free to mean one thing on both feeds.
  *
  * So a session in progress stays `future`, and that is a contract with the
  * page rather than a preference. The feed's live tag is computed as

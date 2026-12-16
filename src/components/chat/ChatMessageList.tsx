@@ -499,8 +499,7 @@ function registerRow(
  *
  * A burst of pictures is one wrapping row and several messages, and a reply
  * quoting the *fourth* picture has to be able to jump to it — so the run's node
- * answers to every id inside it rather than only to the first, which is what a
- * jump to any but the leading picture used to fall through.
+ * answers to every id inside it rather than only to the first.
  */
 function registerRows(
   refs: React.RefObject<Map<string, HTMLDivElement>>,

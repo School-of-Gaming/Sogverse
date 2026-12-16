@@ -29,7 +29,7 @@ const messages = {
  * on a filter — the rows, the grid's predicate, the bar's count and summary,
  * and the Clear button — and the defect this pins is one of them acting on a
  * filter the others ignore. A school page loaded with a shop link's
- * `?audience=parents` used to empty its grid and light Clear with no chip on
+ * `?audience=parents` must not empty its grid and light Clear with no chip on
  * screen to explain either.
  *
  * So the tests ask each reader the same question on both pages. The rows and

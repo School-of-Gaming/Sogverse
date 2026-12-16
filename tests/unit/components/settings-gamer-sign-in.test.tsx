@@ -29,11 +29,10 @@ const messages = { settings: enSettings, common: enCommon };
  * **The settings page asks whether an address reaches a person, not whether its
  * holder is a child.**
  *
- * Three rows used to be gated on `role !== "gamer"` — the Email field, the
- * verification line and button, and the password-reset button — and the role was
- * only ever standing in for the real question. It stopped being a safe stand-in
- * the day a parent could give their child a mailbox of their own: an email-mode
- * child holds a real address, verifies it themselves, and sets their own
+ * Three rows — the Email field, the verification line and button, and the
+ * password-reset button — turn on that question, and `role !== "gamer"` is not
+ * a safe stand-in for it, because a parent can give their child a mailbox of
+ * their own: an email-mode child holds a real address, verifies it themselves, and sets their own
  * password through the ordinary reset flow, so withholding all three from them
  * would hide the only three controls their account has.
  *

@@ -36,7 +36,7 @@ import {
  * renders for a gedu holding a trainee seat on the product rather than an
  * assignment.
  *
- * **The owner's rule is the whole design: a trainee sees the same page an
+ * **One rule is the whole design: a trainee sees the same page an
  * assigned gedu sees, with the private content replaced and the saves locked.**
  * So this is a shell and nothing more — the body is the one `GroupWorkspace`
  * every staff surface renders — and it differs from the gedu shell in exactly

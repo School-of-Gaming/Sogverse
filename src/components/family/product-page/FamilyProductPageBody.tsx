@@ -584,9 +584,9 @@ export function FamilyProductPageBody({
           minutes" is answered before anything else on the page is read.
 
           **The label is the bare plural, on both copies of the page and on the
-          gedu's own.** It used to be possessive — "Your child's Gedus" for a
-          parent — on a masthead three lines above that already says "for Aino",
-          so the possessive was restating what the reader had just read. Naming
+          gedu's own.** A possessive — "Your child's Gedus" for a parent —
+          would restate the masthead three lines above, which already says
+          "for Aino". Naming
           the child in it would have been worse still: a possessive built around
           a name has to inflect the name in half the locales we ship, which is a
           translation trap for no gain at all. */}

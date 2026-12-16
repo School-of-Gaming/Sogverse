@@ -38,7 +38,7 @@ import type { FamilyCreation } from "./types";
  * saying "Creations" over a single entry would be the one place those two words
  * came apart.
  *
- * **What the heading could not do is say why the card is here** *(owner)*. A
+ * **What the heading could not do is say why the card is here**. A
  * bare noun over a link is a filing label, and the parent meeting this card for
  * the first time is asking what the thing even is and who put it there — so the
  * line under the heading answers that rather than admiring the contents. It

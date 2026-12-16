@@ -338,8 +338,8 @@ function SignOutToSwitch({
           <DialogTitle align="start">{t("switchGate.signOutTitle")}</DialogTitle>
         </div>
         {/* Both sentences are the dialog's description, so both live inside
-            `DialogDescription` — the second used to be a sibling paragraph
-            beside it, which put half the explanation outside the description a
+            `DialogDescription` — a sibling paragraph beside it would put
+            half the explanation outside the description a
             screen reader is handed. A `<p>` cannot hold a `<p>`, so the second
             sentence is a block `span` rather than a paragraph of its own; the
             two still read as two lines. */}

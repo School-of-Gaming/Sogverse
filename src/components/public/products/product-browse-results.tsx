@@ -45,7 +45,7 @@ export interface ProductBrowseSection {
 // once anything is lit, the lit filters wrapping to as many lines as they need,
 // so it is as tall as the selection. Below `lg` the chip rows themselves live
 // in a bottom sheet the bar opens, so the cards start near the top of the
-// screen instead of under the stack of rows that used to stand above them. The
+// screen instead of under a stack of rows. The
 // filter component is only ever mounted in one of its two places — opening the
 // sheet unmounts the rail's copy and mounts one inside the sheet, rather than a
 // second copy standing in either (see `<ProductBrowseFilterPanel>`).

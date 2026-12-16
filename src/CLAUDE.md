@@ -67,7 +67,7 @@ The UI sections below (layout and scrolling, loading and disabled state, button 
 cards, the caps rule for non-heading markers, the UI component reference and preview
 scenes) are that transitional state.
 
-Colour and the faces have already left: the tokens, the grounds, the one-theme rule, the
+Colour and the faces are SOG-UI's: the tokens, the grounds, the one-theme rule, the
 ban on a hardcoded colour, the exhaustive list of faces and the rule that this app defines
 none of its own are stated in `packages/sog-ui/CLAUDE.md` and held by lint and by
 `tests/unit/styling/`, `tests/unit/theme/` and `tests/unit/sog-ui/`.
@@ -168,7 +168,7 @@ The pattern that works: hold a local `committing` boolean, flip it true *synchro
 
 Setting the flag *inside* `onSuccess` (or via a hook that does so) is too late and does not close the gap. The flag has to be live before any render after the click.
 
-The pattern stays inline per screen — **do not extract it into a shared `useCommittingMutation`-style hook.** It was tried and dissolved into per-call-site configuration: screens differ in how they leave (full unload vs. view swap vs. `useTransition`), in which outcomes clear the flag, and in what other pending states compose in.
+The pattern stays inline per screen — **do not extract it into a shared `useCommittingMutation`-style hook.** Screens differ in how they leave (full unload vs. view swap vs. `useTransition`), in which outcomes clear the flag, and in what other pending states compose in, so such a hook dissolves into per-call-site configuration.
 
 **Rule: whether a confirm dialog waits for its write is the caller's decision, stated on the dialog — never inferred from the handler.** A pure confirm whose outcome the person needs before they move on — a refusal they have to read, a result whatever they do next depends on — passes `holdWhileCommitting` to the shared `ConfirmDialog` and hands it a promise-returning confirm handler; the dialog then owns the latch, the disabled buttons and the failure line, and the handler resolves only once the surface behind the dialog is ready to be looked at again. Where that surface already carries the pending or optimistic state, the dialog closes on the press and the write runs behind it. A dialog carrying **form content** is not this shape: its fields are disabled by the same flag, so it keeps the flag inline and closes itself.
 
@@ -186,7 +186,7 @@ The pattern stays inline per screen — **do not extract it into a shared `useCo
 
 **The geometry is not limited to a literal yes and no: any two-action row with one clear primary and one secondary alternative takes the same positions** — an explore-the-shop beside a create-an-account. The primary is the one the surface is steering toward, it goes right and on top, and the alternative sits beside it exactly where a Cancel would.
 
-**One DOM order satisfies both, so there is one authoring shape: children in `[negative, affirmative]` order inside `flex flex-col-reverse gap-* sm:flex-row` — plus `sm:justify-end` where the row is a footer.** Last-in-DOM is rightmost in a row and, reversed, topmost in a stack, so the affirmative is always the last child and nobody has to re-derive the reading order per surface. Plain `flex-col` is the bug this replaces: same DOM, and the affirmative lands at the bottom. `DialogFooter` and `ConfirmDialog` bake the shape in — a dialog gets it by using them; a hand-rolled row states the classes itself. **A run of three or more follows the same spine: negative first, affirmative last, everything else between** — a leave-confirmation reading Cancel, End for everyone, Leave has its two ends in the right places and its middle action wherever it reads best. Describe that middle one by what it does, never as "the secondary": under `col-reverse` it is neither second from the left nor second from the top, so a position word will be wrong in one layout or the other.
+**One DOM order satisfies both, so there is one authoring shape: children in `[negative, affirmative]` order inside `flex flex-col-reverse gap-* sm:flex-row` — plus `sm:justify-end` where the row is a footer.** Last-in-DOM is rightmost in a row and, reversed, topmost in a stack, so the affirmative is always the last child and nobody has to re-derive the reading order per surface. Plain `flex-col` is the bug to avoid: same DOM, and the affirmative lands at the bottom. `DialogFooter` and `ConfirmDialog` bake the shape in — a dialog gets it by using them; a hand-rolled row states the classes itself. **A run of three or more follows the same spine: negative first, affirmative last, everything else between** — a leave-confirmation reading Cancel, End for everyone, Leave has its two ends in the right places and its middle action wherever it reads best. Describe that middle one by what it does, never as "the secondary": under `col-reverse` it is neither second from the left nor second from the top, so a position word will be wrong in one layout or the other.
 
 **The accepted cost is that on mobile, visual order and DOM order disagree:** tab focus runs negative→affirmative while the eye reads affirmative→negative. That is inherent to `col-reverse` and it is taken deliberately — the alternative is a per-breakpoint DOM, which no static markup can give us — so it is not a bug to rediscover and re-fix. Both orders still start or end on the affirmative, and a keyboard user reaches every button either way.
 
@@ -243,7 +243,7 @@ The pattern stays inline per screen — **do not extract it into a shared `useCo
 
 ## Partner logos
 
-**Rule: every placement of a partner's logo needs that partner's sign-off, and an approval covers the placement it was given for — not the mark.** Roblox has approved the three-way lockup in the programme page hero; that placement is the whole of what is approved. One page served at several addresses is one placement, its social card included (owner ruling, 2026-10-30): `/roblox`, `/roblox-online` and `/roblox-all` need no fresh sign-off. Any *new* surface carrying the Roblox mark — another page, an email, an OG image, a social card, a deck — is a fresh request that has to be flagged and reviewed before it ships, however small the addition looks. Meeting the mark's own usage constraints (clearspace, minimum size, no recolouring, the required trademark notice — all in `src/assets/partners/CLAUDE.md`) is not approval and does not substitute for it.
+**Rule: every placement of a partner's logo needs that partner's sign-off, and an approval covers the placement it was given for — not the mark.** Roblox has approved the three-way lockup in the programme page hero; that placement is the whole of what is approved. One page served at several addresses is one placement, its social card included: `/roblox`, `/roblox-online` and `/roblox-all` need no fresh sign-off. Any *new* surface carrying the Roblox mark — another page, an email, an OG image, a social card, a deck — is a fresh request that has to be flagged and reviewed before it ships, however small the addition looks. Meeting the mark's own usage constraints (clearspace, minimum size, no recolouring, the required trademark notice — all in `src/assets/partners/CLAUDE.md`) is not approval and does not substitute for it.
 
 **Rule: the skill's partner wording — Roblox is a collaboration, Lynx Educate a partnership — binds internal words too**: component names, file names, comments. There the forbidden word sits one copy and paste from a string.
 
@@ -308,7 +308,7 @@ Some user-authored fields are stored as **markdown** rather than plain text, bec
 
 ## UI Component Reference
 
-A living style guide is available at `/admin/ui-components` (admin login required). It shows every component variant and composite patterns. **Reference this page before creating new UI patterns.** The source at `src/app/(dashboard)/admin/ui-components/page.tsx` serves as copy-paste examples.
+A living style guide is available at `/admin/ui-components` (admin login required). It shows every component variant and composite patterns. **Reference this page before creating new UI patterns.** The source at `src/app/[locale]/(dashboard)/admin/ui-components/page.tsx` serves as copy-paste examples.
 
 **What the page is for (two functions):**
 1. **Fast UI iteration.** It renders components with hand-built mock data, so you can see and tweak a component without manually recreating its state through the normal app flow (no logging in as the right role, seeding a DB row, joining a live call, etc.). Demos feed fixtures directly — including a full mock context where a component reads one (e.g. the voice room renders inside a fixture `VoiceRoomContext.Provider`).
@@ -349,6 +349,6 @@ See `docs/architecture/products.md` for the purchase / enrollment flow and the b
 
 ## Voice Chat (Daily.co)
 
-The full voice architecture auto-loads from colocated `CLAUDE.md` files when you work under `src/components/voice/` (scheduled group rooms) and `src/components/voice/instant/` (instant rooms). The 9-approach Web Audio investigation behind the volume workaround remains in `docs/records/chrome-webrtc-volume-bug.md` as history.
+The full voice architecture auto-loads from colocated `CLAUDE.md` files when you work under `src/components/voice/` (scheduled group rooms) and `src/components/voice/instant/` (instant rooms). The 9-approach Web Audio investigation behind the volume workaround is told in `docs/records/chrome-webrtc-volume-bug.md`.
 
 **Rule: Realtime hooks must only invalidate queries — never make Supabase data queries in callbacks.** Same deadlock risk as `onAuthStateChange`.

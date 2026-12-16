@@ -5,12 +5,12 @@ import { locationSearchResult } from "@/services/locations/locations.contracts";
 import { createAdminTestClient, createAnonTestClient } from "./helpers";
 
 /**
- * `search_locations` — the server-side replacement for the client-side catalog
- * search, against the real seed.
+ * `search_locations` — the location catalog search, run server-side, against
+ * the real seed.
  *
  * The behaviours asserted here are the ones the picker's users depend on and
- * that no unit test can prove any more, because the folding, the ranking and
- * the cap all happen in SQL now:
+ * that no unit test can prove, because the folding, the ranking and the cap
+ * all happen in SQL:
  *
  *  - diacritic-insensitivity **in both directions**, since a French user types
  *    "Nîmes" and a hurried one types "nimes",
@@ -19,8 +19,7 @@ import { createAdminTestClient, createAnonTestClient } from "./helpers";
  *    into the same match set before ranking,
  *  - `name_i18n` alternates, so a Swedish speaker finds the Finnish row,
  *  - **prefix beats infix regardless of where either sits in the table** — the
- *    property the old client-side two-bucket scan existed to guarantee, and the
- *    one a naive "filter then sort by name" loses,
+ *    property a naive "filter then sort by name" loses,
  *  - a true total behind a capped page, which is what "showing N of M" reads,
  *  - and the bounds that make a public, keystroke-driven endpoint safe.
  *

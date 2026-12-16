@@ -175,8 +175,7 @@ export function ParticipantPickerSheet({
   const searchRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  // The open transition does what unmounting used to: a reopened sheet is a
-  // fresh one. It fires on the false → true edge rather than on close, because
+  // The open transition resets the sheet: a reopened sheet is a fresh one. It fires on the false → true edge rather than on close, because
   // resetting on close would rewrite the list underneath the sheet while its
   // exit animation is still playing. And it adjusts state *during* the render
   // that sees the new prop, React's own shape for derived-from-props state — an

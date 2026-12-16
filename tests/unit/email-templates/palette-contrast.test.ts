@@ -84,15 +84,12 @@ describe("every colour pair a mail may emit is legible", () => {
  * is a real mistake someone made or nearly made, kept measurable so the reason
  * survives the reasoning.
  *
- * One pair has left the list because it stopped being a mistake. The info colour
- * set as the callout's own label used to measure 4.46:1 on its own wash — a hair
- * under the floor, which was the whole reason the mail's callout titles itself
- * in `foreground` where the app's Alert titles itself in the accent. Under
- * @sog/ui, info is Wit's blue and the same pairing clears the body floor with
- * room to spare — no number is written here, because a ratio typed by hand is
- * a measurement nothing re-takes — so the arithmetic no longer forbids it. The mail's callout still does not do it, but
- * that is a construct decision now rather than a contrast one, and a rejected
- * pair that has stopped being rejectable cannot go on being asserted here.
+ * The info colour set as the callout's own label on its own wash is not on the
+ * list: info is Wit's blue, and that pairing clears the body floor with room to
+ * spare — no number is written here, because a ratio typed by hand is a
+ * measurement nothing re-takes. The mail's callout titles itself in
+ * `foreground` all the same, where the app's Alert titles itself in the accent,
+ * but that is a construct decision rather than a contrast one.
  */
 describe("the pairs we rejected are still worth rejecting", () => {
   const FORBIDDEN: { name: string; fg: string; bg: string; why: string }[] = [
@@ -118,15 +115,13 @@ describe("the pairs we rejected are still worth rejecting", () => {
       name: "white on the info fill",
       fg: BRAND.worldForeground,
       bg: STATUS.info,
-      // 2.31:1. White was `info`'s foreground until the library measured the
-      // whole status set and gave every one of them dark ink instead — each
-      // status fill is light enough to take a dark label and none is dark enough
-      // to take a white one. So this is the pairing the palette used to name,
-      // kept as the mistake a copied button would reintroduce.
-      // `STATUS.infoForeground` is deliberately not spelled here: it is ink now,
-      // so writing the entry in terms of it would assert the opposite of what it
-      // says.
-      why: "the foreground the status set used to carry, and the one it can never carry",
+      // 2.31:1. Every status fill is light enough to take a dark label and none
+      // is dark enough to take a white one, so the library gives the whole
+      // status set dark ink. This is the pairing a copied white-label button
+      // would introduce. `STATUS.infoForeground` is deliberately not spelled
+      // here: it is ink, so writing the entry in terms of it would assert the
+      // opposite of what it says.
+      why: "the foreground a copied button would bring, and the one the status set can never carry",
     },
   ];
 

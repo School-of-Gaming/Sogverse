@@ -23,14 +23,14 @@ const messages = { gedu: enGedu };
  * like the rest of the editor.
  * ============================================================================
  *
- * Photos used to attach the moment they were picked. They do not any more
- * *(owner)*: the whole card edit lives in the browser and only Save touches the
- * backend, so this block picks, prepares and holds — and everything below is
- * about what it does *without* a network.
+ * Photos do not attach the moment they are picked: the whole card edit lives
+ * in the browser and only Save touches the backend, so this block picks,
+ * prepares and holds — and everything below is about what it does *without* a
+ * network.
  *
  *   - **A pick is prepared and staged, and nothing leaves the browser.** The
- *     block has no upload of its own to call any more; what it produces is a
- *     staged picture for the save to carry.
+ *     block has no upload of its own to call; what it produces is a staged
+ *     picture for the save to carry.
  *   - **A refusal the browser can make is still made at pick time.** A file the
  *     decoder will not open says so while the gedu is choosing it, not at Save.
  *   - **The cap counts what the report would hold** — stored, minus what is
@@ -43,8 +43,7 @@ const messages = { gedu: enGedu };
  *     *our* words — never the thrown error's, whose English is written for a log.
  *   - **The add control stays disabled for the whole batch**, not per file.
  *   - **The block greys with the rest of the editor while the card commits**,
- *     which is the reversal of its original design: it used to stay live, as a
- *     way of saying photos were not part of the draft.
+ *     because photos are part of the draft.
  *
  * The normalization pass is mocked throughout: it reaches for
  * `createImageBitmap` and a real canvas, neither of which jsdom has, and none of
@@ -350,9 +349,8 @@ describe("the session photo block", () => {
       disabled: true,
     });
 
-    // The reversal of the block's original design: it used to stay live through
-    // a save, which said photos were not part of what was being saved. They are
-    // now, so it locks with everything else.
+    // Photos are part of what is being saved, so the block locks with
+    // everything else.
     expect(
       getByRole("button", { name: copy.addPhoto }).hasAttribute("disabled"),
     ).toBe(true);

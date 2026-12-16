@@ -63,7 +63,7 @@ import {
  * 1. a **remote club, live right now**, with its Join lit;
  * 2. a **remote club later this week**, with the same Join in its locked form;
  * 3. a **club whose run has ended**, muted, with no next-session line, an
- *    "Ended …" date where its Join used to be, and a backlog badge still at full
+ *    "Ended …" date where a live card's Join sits, and a backlog badge still at full
  *    strength — the one card that has to prove a finished run reads as history
  *    without reading as broken. It is deliberately a *club*, so it sorts beneath
  *    the two live ones under the same heading and the demotion is visible on the
@@ -329,10 +329,10 @@ export function buildGeduDashboardFixture(
    * Last term's club, finished six weeks ago and still owing three write-ups.
    *
    * **Remote on purpose.** An ended in-person product would have swapped one
-   * footer line for another and proved little; a remote one is the card that
-   * used to have *nothing* in its footer at all — a schedule run out, no room to
-   * join, no building to name — and it is exactly the card the "No session
-   * scheduled" line was libelling as a scheduling fault. It is also the pairing
+   * footer line for another and proved little; a remote one is the card with
+   * nothing else to put in its footer — a schedule run out, no room to join, no
+   * building to name — and so the card most at risk of reading as a scheduling
+   * fault. It is also the pairing
    * that matters for the badge: three sessions still owed on a run nobody is
    * going back to, on the one card whose text is otherwise muted, so the badge
    * is visibly the thing that did *not* fade.
@@ -477,7 +477,7 @@ export function buildGeduDashboardFixture(
    * Two trainee seats beside two ordinary assignments, on the `trainee`
    * scenario and its temporary badge twin — kept off the default page, whose
    * card census the scene's tests pin. They are the assignment
-   * card exactly — the owner's rule is that a trainee's groups sit in the same
+   * card exactly — a trainee's groups sit in the same
    * list as everybody's — and the club one opens the trainee workspace scene.
    * Certification is independent of a trainee seat, so these sit beside the
    * gedu's ordinary assignments on a certified account.

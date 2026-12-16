@@ -1942,8 +1942,7 @@ export const templateRegistry: Record<string, TemplateDefinition> = {
     subject: (p, t) => seatOfferStaffSubject(t, p),
     // No `replyTo` override, and that is the accurate answer rather than an
     // omission: the live send replies to the support inbox, which is what the
-    // default here already produces. It used to point at the family, back when
-    // the mail went to that inbox instead of to the admins themselves.
+    // default here already produces.
   }),
   sessionReport: defineTemplate({
     label: "Session Report",

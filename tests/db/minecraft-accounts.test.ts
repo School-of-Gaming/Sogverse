@@ -210,10 +210,10 @@ describe("minecraft_accounts RLS", () => {
 
   // -- Two accounts may share one Minecraft account --
   //
-  // minecraft_uuid carried a UNIQUE constraint until it was dropped. It forbade
-  // the case it was most often met with — siblings sharing one Minecraft account
-  // from two Sogverse accounts — while never answering the question that made
-  // uniqueness sound useful in the first place (which of them is playing).
+  // minecraft_uuid is not UNIQUE. Uniqueness would forbid the commonest case —
+  // siblings sharing one Minecraft account from two Sogverse accounts — while
+  // never answering the question that makes it sound useful (which of them is
+  // playing).
 
   it("allows two users to hold the same minecraft_uuid", async () => {
     const sharedUuid = "069a79f4-44e9-4726-a5be-fca90e38aaf5";
@@ -253,10 +253,9 @@ describe("minecraft_accounts RLS", () => {
 
   // -- Writes: own row yes, anyone else's no, DELETE nobody --
   //
-  // Phase 3 of the DB authorization refactor moved the account-linking route off
-  // the service-role client, which meant granting INSERT/UPDATE and adding the
-  // two self-write policies. What was previously "authenticated cannot write
-  // this table at all" is now "authenticated can write exactly their own row".
+  // The account-linking route writes on the caller's own client, through an
+  // INSERT/UPDATE grant and two self-write policies: authenticated can write
+  // exactly their own row.
 
   it("gamer can update own minecraft account", async () => {
     const { error } = await gamerClient

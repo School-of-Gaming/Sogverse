@@ -28,7 +28,7 @@ export const groupChangeSet = z.object({
       name: z.string().nullable(),
       /**
        * The educators to create the group with, each with their role. An object
-       * rather than a bare id because there is no longer such a thing as an
+       * rather than a bare id because there is no such thing as an
        * assignment without a pay class.
        */
       gedus: z.array(
