@@ -358,7 +358,7 @@ and the commit message is where what changed and why is told:
   five-digit migration citations and fails on any it finds.
 - **Who decided, and when.** A decision holds until someone changes it, so neither tells
   the reader anything they can use.
-- **The version before.** A "not X", "rather than X" or "no longer" whose X exists only in
+- **The version before (history bleed).** A "not X", "rather than X" or "no longer" whose X exists only in
   the earlier version or the conversation is deleted, and X with it: naming it puts back
   into every later session the idea the change removed. A contrast stays when X is
   something the reader would otherwise assume, or will meet elsewhere in the code.
