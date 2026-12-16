@@ -22,19 +22,3 @@ pointer to what that release makes possible.
     not yet on `origin/main`.
 
 ## Items
-
-- **What:** Once the first trial booking reaches production Klaviyo, tell marketing they
-  can build trial flows: `trial` appears in `sog_product_types`, `SV Enrolled` and
-  `SV Waitlisted` carry the date's `session_starts_at`, and a moved booking sends
-  `SV Cancelled` with reason `moved` before its new `SV Enrolled`.
-- **Why:** Production Klaviyo sees no trial events or properties until the trial product
-  is released and a family books one.
-- **Kind:** `check`
-- **Waits on:** `650b67da7`
-
-- **What:** Set the Stripe dashboard's default billing mode to flexible with classic hidden
-  (Settings, Billing, Subscriptions and emails), in live mode and in the sandbox.
-- **Why:** The code in production before this release reads only the period-end flag, which
-  a cancellation in Stripe's portal leaves false on a flexible subscription.
-- **Kind:** `operation`
-- **Waits on:** `e5ff5b5e0`
