@@ -35,15 +35,10 @@ investigation.
 
 ## House style
 
-- **Definitive, not historical.** Describe the current system; no "we used to".
-  (`records/` is the deliberate exception — history is its content.)
 - **Concise.** Every line is a maintenance liability.
 - **Self-contained rules, each with a one-line why.** Never cite a code symbol as an
   illustration — describe the shape instead (the root `CLAUDE.md` Documentation rule).
   Directory and module references for navigation are fine.
-- **Edit or remove before adding.** Fold a refinement into the rule that owns its
-  territory, and delete a superseded rule in the same change — two rules sharing one
-  territory can each be followed while their joint intent is violated.
 - **Status headers on anything time-bound.** An investigation, record, or other
   point-in-time doc opens with a bolded status line and a date, so a reader knows what
   to re-verify before trusting it.
