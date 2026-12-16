@@ -1,9 +1,9 @@
 # Billing portal
 
 Everything a parent does with money after checkout — payment methods, invoices,
-cancelling a subscription — happens on Stripe's hosted Customer Portal. We only
-create the session and hand back its URL. `src/services/billing` owns the one
-question that makes that non-trivial: **which Stripe customer is this session
+pausing or cancelling a subscription — happens on Stripe's hosted Customer Portal.
+We only create the session and hand back its URL. `src/services/billing` owns the
+one question that makes that non-trivial: **which Stripe customer is this session
 for?**
 
 ## A parent can own several Stripe customers
