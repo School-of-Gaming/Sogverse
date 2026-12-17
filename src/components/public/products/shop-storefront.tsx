@@ -3,14 +3,7 @@
 import { useTranslations } from "next-intl";
 import {
   ArrowRight,
-  Cake,
   Check,
-  Gamepad2,
-  Gift,
-  PartyPopper,
-  Shirt,
-  Tent,
-  Ticket,
   type LucideIcon,
 } from "lucide-react";
 import Image, { type StaticImageData } from "next/image";
@@ -24,8 +17,13 @@ import merchArt from "@/assets/marketing/shop/merch.jpg";
 import partiesPanelArt from "@/assets/marketing/shop/parties-panel.jpg";
 import partiesArt from "@/assets/marketing/shop/parties.jpg";
 import trialsArt from "@/assets/marketing/shop/trials.jpg";
+import { SHOP_OFFERING_GRAMMAR, type ShopOfferingId } from "@sog/ui";
+import {
+  FAMILY_CLASSES,
+  PRODUCT_TYPE_PRESENTATION,
+} from "@/components/admin/dashboard/product-type-presentation";
 import { cn } from "@/lib/cn";
-import type { ShopCategory } from "./shop-categories";
+import { CATEGORY_TYPE, type ShopCategory } from "./shop-categories";
 import { FINDER_BAR_ID } from "./product-browse-finder-bar";
 import { useShopCategories } from "./use-shop-categories";
 
@@ -38,8 +36,9 @@ import { useShopCategories } from "./use-shop-categories";
 // Colour: the shop is a page where a parent is asked to pay, so it spends act
 // as its one accent, and only where it marks state or an action — the trust
 // list's ticks, a lit door's edge, the "Coming soon" marks, the free
-// sessions door's way in. The doors' glyphs are neutral, and the product-type colours
-// are the admin's and stay there (owner rulings, 2026-12-14).
+// sessions door's way in. Each door's glyph is in its own colour from
+// SOG-UI's tone grammar, a product type's or a coming-soon offering's, which
+// the budget allows a mark beside its own name (owner ruling, 2026-12-17).
 //
 // Artwork: every door and both coming-soon panels hold a picture the product
 // team made for that placement, in a frame of a fixed shape, so the picture
@@ -96,14 +95,6 @@ const COMING_SOON_ANCHORS = {
   gifts: "shop-gift-cards",
 } as const;
 
-/** Each category door's own glyph, saying what the category is: the admin's
- *  product-type glyphs, without their colours. */
-const CATEGORY_ICON: Record<ShopCategory, LucideIcon> = {
-  clubs: Gamepad2,
-  camps: Tent,
-  events: PartyPopper,
-  trials: Ticket,
-};
 
 export function ShopLead() {
   return (
@@ -142,6 +133,8 @@ function ShopHero() {
 interface Door {
   key: ArtPlacement;
   icon: LucideIcon;
+  /** The glyph's ink: its product type's or offering's colour. */
+  ink: string;
   title: string;
   description: string;
   /** Whether the door is the view on screen. Absent on a door that only
@@ -155,6 +148,12 @@ interface Door {
   /** The way in, worded, on the featured door: free sessions, the way in we
    *  most want a new family to take, drawn first and two tiles wide. */
   featureAction?: string;
+}
+
+/** A coming-soon offering's glyph and its colour, from SOG-UI's tone grammar. */
+function offeringMark(offering: ShopOfferingId) {
+  const { family, glyph } = SHOP_OFFERING_GRAMMAR[offering];
+  return { icon: glyph, ink: FAMILY_CLASSES[family].text };
 }
 
 function ShopDoors() {
@@ -192,7 +191,8 @@ function ShopDoors() {
     const active = categories.includes(category);
     return {
       key: category,
-      icon: CATEGORY_ICON[category],
+      icon: PRODUCT_TYPE_PRESENTATION[CATEGORY_TYPE[category]].icon,
+      ink: PRODUCT_TYPE_PRESENTATION[CATEGORY_TYPE[category]].text,
       title,
       description,
       active,
@@ -215,7 +215,7 @@ function ShopDoors() {
     categoryDoor("events", t("filters.typeEvents"), t("doors.events")),
     {
       key: "parties",
-      icon: Cake,
+      ...offeringMark("birthday_party"),
       title: t("comingSoon.parties.name"),
       description: t("comingSoon.parties.line"),
       comingSoon: true,
@@ -223,7 +223,7 @@ function ShopDoors() {
     },
     {
       key: "gifts",
-      icon: Gift,
+      ...offeringMark("gift_card"),
       title: t("comingSoon.gifts.name"),
       description: t("comingSoon.gifts.line"),
       comingSoon: true,
@@ -231,7 +231,7 @@ function ShopDoors() {
     },
     {
       key: "merch",
-      icon: Shirt,
+      ...offeringMark("merch"),
       title: t("comingSoon.merch.name"),
       description: t("comingSoon.merch.line"),
       comingSoon: true,
@@ -258,11 +258,13 @@ function ShopDoors() {
   );
 }
 
-/** A door's glyph tile. Its glyph is the quiet ink, so per SOG-UI's glyph-tile
- *  rule it has no hue to draw and keeps the plain lifted fill. Sized by the
- *  door it sits in. */
-function DoorGlyph({ icon: Icon, className, glyphClassName }: {
+/** A door's glyph tile: the plain lifted fill with no edge, even where the
+ *  glyph is inked in a hue, because the door's title beside it names what the
+ *  glyph marks (SOG-UI's declared departure for a tile beside its own name).
+ *  Sized by the door it sits in. */
+function DoorGlyph({ icon: Icon, ink, className, glyphClassName }: {
   icon: LucideIcon;
+  ink: string;
   className: string;
   glyphClassName: string;
 }) {
@@ -270,7 +272,8 @@ function DoorGlyph({ icon: Icon, className, glyphClassName }: {
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-lg bg-lifted text-muted-foreground",
+        "flex shrink-0 items-center justify-center rounded-lg bg-lifted",
+        ink,
         className,
       )}
     >
@@ -329,7 +332,7 @@ function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: stri
           2026-12-14). The featured door words its way in at the end of the
           title's line. */}
       <span className="grid flex-1 grid-cols-[auto_minmax(0,1fr)_auto] content-start items-center gap-x-2.5 gap-y-1.5 p-3">
-        <DoorGlyph icon={door.icon} className="h-8 w-8" glyphClassName="h-4.5 w-4.5" />
+        <DoorGlyph icon={door.icon} ink={door.ink} className="h-8 w-8" glyphClassName="h-4.5 w-4.5" />
         <span
           className={cn(
             "min-w-0 text-sm font-semibold text-foreground",

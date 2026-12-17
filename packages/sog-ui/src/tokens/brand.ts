@@ -37,7 +37,9 @@
  *
  * **A surface where a parent is asked to trust us or to pay spends act alone,
  * a surface telling the story to a mixed audience spends act plus one, a
- * gamer surface may spend the palette, and no page spends all six.** The budget
+ * gamer surface may spend the palette, and no page spends all six.** A
+ * product kind's or a shop offering's mark beside its own name is not a spend
+ * of it. The budget
  * is stated in full — with the reasoning behind each tier — in the package's
  * `CLAUDE.md`, which is where a concept rule lives; this file holds the values,
  * not the rule for how many of them one page may reach for.
@@ -122,6 +124,14 @@
  *   glyph is the quiet ink has no hue to draw and keeps the plain fill. What
  *   is left is artwork carrying its own palette, which is not the brand
  *   speaking at all.
+ * - **Declared departure: a glyph tile beside its own name.** Where a tile
+ *   sits on one line with the name of what its glyph marks, as a product
+ *   kind's tile does beside the kind's title on the shop's doors, the hue is
+ *   not the copy of the meaning a reader depends on: the name says what the
+ *   thing is, so nobody needs to tell one hue from another at sixteen pixels,
+ *   which is the edge's whole job. The tile keeps the plain lifted fill, with
+ *   its glyph inked in the hue (owner ruling, 2026-12-17). A tile with no name
+ *   beside it, in a table, a key or a feed row, keeps its edge.
  * - **The ban is on the brand, and a neutral is not the brand speaking.** The
  *   greys carry no meaning to protect: they are the ground, the ink and the
  *   edge, and a grey at a fraction of itself misrepresents nothing. So a
