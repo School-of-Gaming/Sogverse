@@ -83,12 +83,19 @@ function importsLoader(text: string, file: string): boolean {
 
 const THIS_FILE = relative(repoRoot, fileURLToPath(import.meta.url)).split(sep).join("/");
 
+/** The scripts' git-ignored output folder: what a run wrote for a person to
+ *  read, never source, and it can hold thousands of files (a screen
+ *  recording's frames), so walking it is time the sweep has no use for. */
+const SCRIPTS_OUTPUT = join(repoRoot, "scripts", "output");
+
 function walk(dir: string): string[] {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- walks fixed in-repo directories (src/, tests/, scripts/), no external input
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     // eslint-disable-next-line security/detect-non-literal-fs-filename -- an entry the fixed in-repo walk just listed
-    if (statSync(path).isDirectory()) return name === "node_modules" ? [] : walk(path);
+    if (statSync(path).isDirectory()) {
+      return name === "node_modules" || path === SCRIPTS_OUTPUT ? [] : walk(path);
+    }
     return /\.(ts|tsx|mts|mjs|js)$/.test(name) ? [path] : [];
   });
 }
