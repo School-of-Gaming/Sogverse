@@ -34,7 +34,8 @@ filed as typed.
 Every string is English, as everywhere in the Slack app. The issue's body is the details,
 who first ran into it, and the credit under a rule — the linked
 admin's name and "via Slack" — leaving out whatever is empty. The channel's message carries
-all of that with the issue's link; the reporter's ephemeral carries the link and the
+the same, titled with the issue's link and naming the reporter without "via Slack", which
+the channel makes plain; the reporter's ephemeral carries the link and the
 screenshot advice. **A filing that fails tells the reporter alone**, giving back what they
 wrote, and posts nothing in the channel; a post that fails after the issue was filed is
 only logged, since the issue stands.

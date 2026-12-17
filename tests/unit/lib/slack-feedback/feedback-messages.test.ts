@@ -6,6 +6,7 @@ import {
   buildFeedbackNotFiledReply,
   buildFeedbackWrongChannelReply,
   feedbackCredit,
+  feedbackReporter,
 } from "@/lib/slack-feedback/feedback-messages";
 import type { FeedbackDraft } from "@/lib/slack-feedback/feedback-modal";
 
@@ -13,25 +14,37 @@ const DRAFT: FeedbackDraft = {
   category: "bug",
   summary: "Email search finds nobody",
   firstRanInto: "parent",
-  details: "Searched for a parent by email on the admin users page.\nNothing came back.",
+  details:
+    "Searched for a parent by email on the admin users page.\nNothing came back.",
 };
 
-const ISSUE = { number: 212, url: "https://github.com/School-of-Gaming/Sogverse/issues/212" };
+const ISSUE = {
+  number: 212,
+  url: "https://github.com/School-of-Gaming/Sogverse/issues/212",
+};
 const CREDIT = "Timo Kaski via Slack";
 
-describe("feedbackCredit", () => {
+describe("feedbackReporter and feedbackCredit", () => {
   it("credits the admin's full name via Slack", () => {
-    expect(feedbackCredit({ firstName: "Timo", lastName: "Kaski" })).toBe(CREDIT);
+    expect(
+      feedbackCredit(
+        feedbackReporter({ firstName: "Timo", lastName: "Kaski" }),
+      ),
+    ).toBe(CREDIT);
   });
 
   it("has no stray space for an admin with no last name", () => {
-    expect(feedbackCredit({ firstName: "Timo", lastName: "" })).toBe("Timo via Slack");
+    expect(feedbackReporter({ firstName: "Timo", lastName: "" })).toBe("Timo");
   });
 });
 
 describe("buildFeedbackIssue", () => {
   it("titles the issue with the summary and labels it with the category", () => {
-    const issue = buildFeedbackIssue({ draft: DRAFT, command: "/feedback-sogverse", credit: CREDIT });
+    const issue = buildFeedbackIssue({
+      draft: DRAFT,
+      command: "/feedback-sogverse",
+      credit: CREDIT,
+    });
 
     expect(issue.title).toBe("Email search finds nobody");
     expect(issue.labels).toEqual(["bug"]);
@@ -48,7 +61,11 @@ describe("buildFeedbackIssue", () => {
   });
 
   it("writes the details, who first ran into it, then the credit under a rule", () => {
-    const { body } = buildFeedbackIssue({ draft: DRAFT, command: "/feedback-sogverse", credit: CREDIT });
+    const { body } = buildFeedbackIssue({
+      draft: DRAFT,
+      command: "/feedback-sogverse",
+      credit: CREDIT,
+    });
 
     expect(body).toBe(
       [
@@ -67,21 +84,40 @@ describe("buildFeedbackIssue", () => {
       credit: CREDIT,
     });
 
-    expect(body).toBe(["**First ran into this:** Parent", "---", "_Timo Kaski via Slack_"].join("\n\n"));
+    expect(body).toBe(
+      ["**First ran into this:** Parent", "---", "_Timo Kaski via Slack_"].join(
+        "\n\n",
+      ),
+    );
   });
-
 });
 
 describe("buildFeedbackChannelMessage", () => {
-  it("carries everything the issue was filed with, and its link", () => {
-    const message = buildFeedbackChannelMessage({ draft: DRAFT, credit: CREDIT, issue: ISSUE });
-    const json = JSON.stringify(message.blocks);
+  it("titles itself with the issue's link, and puts the facts on one line beneath", () => {
+    const message = buildFeedbackChannelMessage({
+      draft: DRAFT,
+      reporter: "Timo Kaski",
+      issue: ISSUE,
+    });
 
-    expect(json).toContain("Email search finds nobody");
-    expect(json).toContain("Something's broken");
-    expect(json).toContain(`<${ISSUE.url}|#212>`);
-    expect(json).toContain("Parent");
-    expect(json).toContain("Timo Kaski via Slack");
+    expect(message.blocks.slice(0, 2)).toEqual([
+      {
+        type: "section",
+        text: {
+          type: "mrkdwn",
+          text: `:beetle: *<${ISSUE.url}|#212 Email search finds nobody>*`,
+        },
+      },
+      {
+        type: "context",
+        elements: [
+          {
+            type: "mrkdwn",
+            text: "Something's broken · First ran into this: Parent · Timo Kaski",
+          },
+        ],
+      },
+    ]);
     expect(message.blocks).toContainEqual({
       type: "section",
       text: { type: "plain_text", text: DRAFT.details, emoji: false },
@@ -92,7 +128,7 @@ describe("buildFeedbackChannelMessage", () => {
   it("leaves out empty details", () => {
     const message = buildFeedbackChannelMessage({
       draft: { ...DRAFT, details: "" },
-      credit: CREDIT,
+      reporter: "Timo Kaski",
       issue: ISSUE,
     });
 
@@ -102,15 +138,17 @@ describe("buildFeedbackChannelMessage", () => {
   it("escapes what the reporter and the admin's name put in mrkdwn", () => {
     const message = buildFeedbackChannelMessage({
       draft: { ...DRAFT, summary: "<!channel> & <https://evil.example|click>" },
-      credit: "A <b> via Slack",
+      reporter: "A <b>",
       issue: ISSUE,
     });
     const json = JSON.stringify(message);
 
     expect(json).not.toContain("<!channel>");
     expect(json).not.toContain("<https://evil.example");
-    expect(json).toContain("&lt;!channel&gt; &amp; &lt;https://evil.example|click&gt;");
-    expect(json).toContain("A &lt;b&gt; via Slack");
+    expect(json).toContain(
+      "&lt;!channel&gt; &amp; &lt;https://evil.example|click&gt;",
+    );
+    expect(json).toContain("A &lt;b&gt;");
   });
 });
 
@@ -140,7 +178,9 @@ describe("the reporter's replies", () => {
   });
 
   it("names the command typed and the channel it works in", () => {
-    expect(buildFeedbackWrongChannelReply("/feedback-sogverse-staging")).toMatchObject({
+    expect(
+      buildFeedbackWrongChannelReply("/feedback-sogverse-staging"),
+    ).toMatchObject({
       response_type: "ephemeral",
       replace_original: false,
       text: "Use /feedback-sogverse-staging in <#C0AN1584HU7>.",
