@@ -5686,6 +5686,10 @@ export type Database = {
         }[]
       }
       get_admin_dashboard: { Args: never; Returns: Json }
+      get_admin_for_slack_user: {
+        Args: { p_slack_user_id: string }
+        Returns: Json
+      }
       get_admin_gedu_invoicing: {
         Args: { p_month_start: string }
         Returns: Json

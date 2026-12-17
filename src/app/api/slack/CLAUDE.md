@@ -35,7 +35,9 @@ refusals, in English, naming nobody — the press carries only an offer id.
 
 `/feedback` opens a form whose submission files a GitHub issue credited to the linked
 admin, by name, "via Slack" (`src/lib/slack-feedback/` has the form, the issue and the
-GitHub App). Three things differ from the rest of the route:
+GitHub App). It is the admin an Accept press acts as: which one a Slack user acts as is
+decided once, in the database, and feedback asks a service-role function for that admin's
+name rather than reading the links itself. Three things differ from the rest of the route:
 
 - **It works in one channel only**, the same for both apps; run anywhere else, it says where
   and opens nothing. The channel sees everything that was filed.

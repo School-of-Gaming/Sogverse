@@ -46,22 +46,24 @@ vi.mock("next/server", async (importOriginal) => {
 });
 
 const mockInsert = vi.fn();
-/** What the linked-admin read of slack_links answers: the row, or null for none. */
+const mockFrom = vi.fn((_table: string) => ({ insert: mockInsert }));
+/** What get_admin_for_slack_user answers, given its arguments: the admin, or P0034 for none. */
 const mockLinkedAdmin = vi.fn();
-const linkedAdminQuery = {
-  select: () => linkedAdminQuery,
-  eq: () => linkedAdminQuery,
-  order: () => linkedAdminQuery,
-  limit: () => linkedAdminQuery,
-  maybeSingle: () => mockLinkedAdmin(),
-};
-const mockFrom = vi.fn((table: string) =>
-  table === "slack_links" ? linkedAdminQuery : { insert: mockInsert },
-);
+/** Every other function the Slack app calls: the Accept approval. */
 const mockRpc = vi.fn();
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ from: mockFrom, rpc: mockRpc }),
+  createAdminClient: () => ({
+    from: mockFrom,
+    rpc: (name: string, args: unknown) =>
+      name === "get_admin_for_slack_user" ? mockLinkedAdmin(args) : mockRpc(name, args),
+  }),
 }));
+
+/** The database's refusal for a Slack user with no admin account linked. */
+const NOT_LINKED = {
+  data: null,
+  error: { code: "P0034", message: "SLACK_ADMIN_NOT_LINKED" },
+};
 
 const mockDrain = vi.fn();
 vi.mock("@/lib/substitution-notifications/sync.server", () => ({
@@ -182,7 +184,11 @@ beforeEach(() => {
   mockFetch.mockImplementation(async (url: unknown) => answerFetch(String(url)));
   mockInsert.mockResolvedValue({ error: null });
   mockLinkedAdmin.mockResolvedValue({
-    data: { profile: { first_name: "Timo", last_name: "Kaski" } },
+    data: {
+      profile_id: "3d5b1f0e-8a4c-4f6e-9b2d-7c1a0e9f8b6d",
+      first_name: "Timo",
+      last_name: "Kaski",
+    },
     error: null,
   });
   mockRpc.mockResolvedValue({ data: { id: REQUEST_ID, status: "substituted" }, error: null });
@@ -550,7 +556,7 @@ describe("POST /api/slack/interactions — the feedback command", () => {
       trigger_id: "13345224609.738474920.8088930838d88f008e0",
       view: { type: "modal", callback_id: "feedback", private_metadata: "/feedback" },
     });
-    expect(mockFrom).toHaveBeenCalledWith("slack_links");
+    expect(mockLinkedAdmin).toHaveBeenCalledWith({ p_slack_user_id: "U0123ABC" });
   });
 
   it("remembers that staging's command opened it", async () => {
@@ -568,11 +574,11 @@ describe("POST /api/slack/interactions — the feedback command", () => {
       response_type: "ephemeral",
       text: "Use /feedback in <#C0AN1584HU7>.",
     });
-    expect(mockFrom).not.toHaveBeenCalled();
+    expect(mockLinkedAdmin).not.toHaveBeenCalled();
   });
 
   it("answers an unlinked caller with a fresh link and no form", async () => {
-    mockLinkedAdmin.mockResolvedValue({ data: null, error: null });
+    mockLinkedAdmin.mockResolvedValue(NOT_LINKED);
 
     const { sent } = await run(slackRequest(slashCommandBody("/feedback-staging")));
 
@@ -587,6 +593,20 @@ describe("POST /api/slack/interactions — the feedback command", () => {
     expect(mockInsert).toHaveBeenCalledWith(
       expect.objectContaining({ slack_user_id: "U0123ABC", slack_team_id: "T0123" }),
     );
+  });
+
+  it("says the form did not open when the linked-admin read fails, rather than offering a link", async () => {
+    mockLinkedAdmin.mockResolvedValue({
+      data: null,
+      error: { code: "57014", message: "canceling statement due to statement timeout" },
+    });
+
+    const { sent } = await run(slackRequest(slashCommandBody("/feedback")));
+
+    expect(sentTo(sent, "views.open")).toHaveLength(0);
+    expect(mockInsert).not.toHaveBeenCalled();
+    const reply = sent.find((request) => request.url === RESPONSE_URL);
+    expect(reply?.body.text).toContain("couldn't open the feedback form");
   });
 
   it("says the form did not open when Slack refuses it, never why", async () => {
@@ -692,7 +712,7 @@ describe("POST /api/slack/interactions — the feedback form", () => {
   });
 
   it("checks the linked admin again on submission, and files nothing for an unlinked one", async () => {
-    mockLinkedAdmin.mockResolvedValue({ data: null, error: null });
+    mockLinkedAdmin.mockResolvedValue(NOT_LINKED);
 
     const { sent } = await run(slackRequest(submissionBody()));
 

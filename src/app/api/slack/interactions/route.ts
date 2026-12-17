@@ -12,6 +12,7 @@ import {
   isFeedbackCommand,
 } from "@/lib/slack-feedback/feedback-modal";
 import { mintSlackLinkUrl, type SlackCaller } from "@/lib/slack-link-token.server";
+import { SLACK_ADMIN_NOT_LINKED_SQLSTATE } from "@/lib/slack-linked-admin.contracts";
 import { verifySlackSignature } from "@/lib/slack-signature.server";
 import {
   SLACK_ACCEPT_ACTION_ID,
@@ -268,7 +269,7 @@ async function answerAccept(press: AcceptPress, origin: string): Promise<void> {
       { p_slack_user_id: press.caller.userId, p_offer_id: press.offerId },
     );
     if (error) {
-      if (error.code === SLACK_ADMIN_NOT_LINKED) {
+      if (error.code === SLACK_ADMIN_NOT_LINKED_SQLSTATE) {
         await respond(press.responseUrl, await linkFirstReply(origin, press.caller));
         return;
       }
@@ -292,9 +293,6 @@ async function answerAccept(press: AcceptPress, origin: string): Promise<void> {
     console.error("Slack accept: notification sync failed:", error);
   }
 }
-
-/** `require_slack_linked_admin`'s refusal: no admin account is linked to this Slack user. */
-const SLACK_ADMIN_NOT_LINKED = "P0034";
 
 async function linkFirstReply(origin: string, caller: SlackCaller): Promise<SlackEphemeralReply> {
   try {

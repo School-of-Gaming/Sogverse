@@ -18,7 +18,7 @@ CREATE TABLE public.slack_links (
 -- Name: TABLE slack_links; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.slack_links IS 'An admin''s linked Slack account, at most one per profile, which is what lets an admin act from Slack — approving an offer with the Accept button. A Slack user may be linked to several profiles. Written only by consume_slack_link_token, where linking again replaces the profile''s previous link; there is no unlink. authenticated holds SELECT alone: the owner reads their own row, an admin reads every row.';
+COMMENT ON TABLE public.slack_links IS 'An admin''s linked Slack account, at most one per profile, which is what lets an admin act from Slack — approving an offer with the Accept button, and filing feedback with the feedback command, which credits the issue to the admin by name. A Slack user may be linked to several profiles; which one they act as is require_slack_linked_admin''s to decide. Written only by consume_slack_link_token, where linking again replaces the profile''s previous link; there is no unlink. authenticated holds SELECT alone: the owner reads their own row, an admin reads every row.';
 
 
 --
