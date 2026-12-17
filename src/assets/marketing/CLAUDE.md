@@ -8,11 +8,10 @@ wide), and the repo holds only what a page serves.
 
 ## Cleared for publication
 
-The owner cleared this set on 2026-10-01: every member of staff shown has consented, and
-no child's face is identifiable in any of them — the club photo was judged fine
-uncropped. A new photo of people needs the same clearance before it is committed, and a
-crop is a new picture, so a photo is shown whole, in its own proportions. The
-characters and name tags in the hero loop are test accounts, not gamers.
+**A picture of people is committed only once the owner has cleared it**, so every one in
+this folder has been. Clearance means every adult shown has consented and no child's face
+is identifiable. A crop is a new picture, so a photo is shown whole, in its own
+proportions. The characters and name tags in the hero loop are test accounts, not gamers.
 
 | File | Master |
 |---|---|
@@ -23,10 +22,10 @@ characters and name tags in the hero loop are test accounts, not gamers.
 | `public/media/hero-calm-{wide,close,vertical}-v1.mp4` | `Sogverse - Calm - Horizontal - Wide.mov`, `… - Horizontal - Close.mov`, `… - Vertical.mov` |
 
 The shop's artwork in `shop/` is the product team's, delivered as PNGs drawn at each
-frame's size, one picture per placement. The owner cleared it on 2026-12-17: the people in
-the birthday and free sessions pictures are adults, the free sessions one a member of
-staff, and the child's face in the gift cards picture is blurred. Each is encoded at its delivered size, never resized or cropped, because the
-frame it fills has its shape.
+frame's size, one picture per placement. The people in the birthday and free sessions
+pictures are adults, the free sessions one a member of staff, and the child's face in the
+gift cards picture is blurred. Each is encoded at its delivered size, never resized or
+cropped, because the frame it fills has its shape.
 
 The three loop cuts are delivered framed for their shapes and are never cropped from one
 another; the hero picks one by the viewport's shape. The loop takes no game-screenshot
