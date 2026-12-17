@@ -32,7 +32,7 @@ filed as typed.
 ## After a submission
 
 Every string is English, as everywhere in the Slack app. The issue's body is the details,
-who first ran into it unless it was the reporter, and the credit under a rule — the linked
+who first ran into it, and the credit under a rule — the linked
 admin's name and "via Slack" — leaving out whatever is empty. The channel's message carries
 all of that with the issue's link; the reporter's ephemeral carries the link and the
 screenshot advice. **A filing that fails tells the reporter alone**, giving back what they

@@ -40,16 +40,11 @@ export function buildFeedbackIssue({
   command: FeedbackCommand;
   credit: string;
 }): GitHubIssueDraft {
-  const above: string[] = [];
-  if (draft.details !== "") above.push(draft.details);
-  if (draft.firstRanInto !== "me") {
-    above.push(`**First ran into this:** ${FIRST_RAN_INTO[draft.firstRanInto]}`);
-  }
-  // The rule sets the credit apart from what is above it; alone, it needs none.
-  const footer = above.length === 0 ? [`_${credit}_`] : ["---", `_${credit}_`];
+  const parts = draft.details === "" ? [] : [draft.details];
+  parts.push(`**First ran into this:** ${FIRST_RAN_INTO[draft.firstRanInto]}`, "---", `_${credit}_`);
   return {
     title: draft.summary,
-    body: [...above, ...footer].join("\n\n"),
+    body: parts.join("\n\n"),
     labels:
       command === "/feedback-sogverse-staging" ? [draft.category, STAGING_TEST_LABEL] : [draft.category],
   };
@@ -90,11 +85,9 @@ export function buildFeedbackChannelMessage({
   const fields = [
     field("Category", category.label),
     field("Issue", issueLink(issue)),
+    field("First ran into this", FIRST_RAN_INTO[draft.firstRanInto]),
+    field("From", escapeSlack(credit)),
   ];
-  if (draft.firstRanInto !== "me") {
-    fields.push(field("First ran into this", FIRST_RAN_INTO[draft.firstRanInto]));
-  }
-  fields.push(field("From", escapeSlack(credit)));
 
   const blocks: SlackBlock[] = [
     mrkdwnSection(`${category.emoji} *${escapeSlack(draft.summary)}*`),

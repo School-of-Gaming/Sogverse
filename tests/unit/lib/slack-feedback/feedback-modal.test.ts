@@ -103,23 +103,23 @@ describe("buildFeedbackModal", () => {
 
     expect(category.dispatch_action).toBe(true);
     expect(category.element.options?.map((o) => [o.value, o.text.text])).toEqual([
-      ["bug", "Something's broken"],
-      ["issue", "Something's not right"],
-      ["feature", "Feature request"],
-      ["idea", "Big idea"],
+      ["bug", ":beetle: Something's broken"],
+      ["issue", ":thinking_face: Something's not right"],
+      ["feature", ":bulb: Feature request"],
+      ["idea", ":rocket: Big idea"],
     ]);
   });
 
-  it("starts who-ran-into-it on Me", () => {
+  it("starts who-ran-into-it on Admin", () => {
     const who = blocksOf(buildFeedbackModal({ command: "/feedback-sogverse", category: null }))[2];
 
-    expect(who.element.initial_option?.value).toBe("me");
+    expect(who.element.initial_option?.value).toBe("admin");
     expect(who.element.options?.map((o) => o.text.text)).toEqual([
-      "Me",
-      "A gedu",
-      "A parent",
-      "A gamer",
-      "A municipality or school",
+      "Admin",
+      "Gedu",
+      "Parent",
+      "Gamer",
+      "Partner (School / Municipality / Client)",
     ]);
   });
 

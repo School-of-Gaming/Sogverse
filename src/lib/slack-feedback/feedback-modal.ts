@@ -64,16 +64,19 @@ export const FEEDBACK_CATEGORIES: Record<
   },
 };
 
-const FIRST_RAN_INTO_VALUES = ["me", "gedu", "parent", "gamer", "school"] as const;
+const FIRST_RAN_INTO_VALUES = ["admin", "gedu", "parent", "gamer", "partner"] as const;
 export type FirstRanInto = (typeof FIRST_RAN_INTO_VALUES)[number];
 
-/** Who first ran into it; `me` is the reporter themselves and is never written out. */
+/**
+ * Who first ran into it. The form starts on Admin, since an admin is who runs the
+ * command.
+ */
 export const FIRST_RAN_INTO: Record<FirstRanInto, string> = {
-  me: "Me",
-  gedu: "A gedu",
-  parent: "A parent",
-  gamer: "A gamer",
-  school: "A municipality or school",
+  admin: "Admin",
+  gedu: "Gedu",
+  parent: "Parent",
+  gamer: "Gamer",
+  partner: "Partner (School / Municipality / Client)",
 };
 
 /** The modal's `callback_id`: how its submission is told apart. */
@@ -140,8 +143,8 @@ export function buildFeedbackModal({
           type: "static_select",
           action_id: FEEDBACK_FIELD.category,
           placeholder: plain("Pick one"),
-          options: Object.entries(FEEDBACK_CATEGORIES).map(([value, { label }]) =>
-            option(value, label),
+          options: Object.entries(FEEDBACK_CATEGORIES).map(([value, { label, emoji }]) =>
+            option(value, `${emoji} ${label}`),
           ),
         },
       },
@@ -162,7 +165,7 @@ export function buildFeedbackModal({
         element: {
           type: "static_select",
           action_id: FEEDBACK_FIELD.firstRanInto,
-          initial_option: option("me", FIRST_RAN_INTO.me),
+          initial_option: option("admin", FIRST_RAN_INTO.admin),
           options: Object.entries(FIRST_RAN_INTO).map(([value, label]) => option(value, label)),
         },
       },

@@ -53,21 +53,11 @@ describe("buildFeedbackIssue", () => {
     expect(body).toBe(
       [
         DRAFT.details,
-        "**First ran into this:** A parent",
+        "**First ran into this:** Parent",
         "---",
         "_Timo Kaski via Slack_",
       ].join("\n\n"),
     );
-  });
-
-  it("leaves out who first ran into it when it was the reporter", () => {
-    const { body } = buildFeedbackIssue({
-      draft: { ...DRAFT, firstRanInto: "me" },
-      command: "/feedback-sogverse",
-      credit: CREDIT,
-    });
-
-    expect(body).toBe([DRAFT.details, "---", "_Timo Kaski via Slack_"].join("\n\n"));
   });
 
   it("leaves out empty details", () => {
@@ -77,18 +67,9 @@ describe("buildFeedbackIssue", () => {
       credit: CREDIT,
     });
 
-    expect(body).toBe(["**First ran into this:** A parent", "---", "_Timo Kaski via Slack_"].join("\n\n"));
+    expect(body).toBe(["**First ran into this:** Parent", "---", "_Timo Kaski via Slack_"].join("\n\n"));
   });
 
-  it("is only the credit when there is nothing else to say", () => {
-    const { body } = buildFeedbackIssue({
-      draft: { ...DRAFT, details: "", firstRanInto: "me" },
-      command: "/feedback-sogverse",
-      credit: CREDIT,
-    });
-
-    expect(body).toBe("_Timo Kaski via Slack_");
-  });
 });
 
 describe("buildFeedbackChannelMessage", () => {
@@ -99,7 +80,7 @@ describe("buildFeedbackChannelMessage", () => {
     expect(json).toContain("Email search finds nobody");
     expect(json).toContain("Something's broken");
     expect(json).toContain(`<${ISSUE.url}|#212>`);
-    expect(json).toContain("A parent");
+    expect(json).toContain("Parent");
     expect(json).toContain("Timo Kaski via Slack");
     expect(message.blocks).toContainEqual({
       type: "section",
@@ -108,15 +89,13 @@ describe("buildFeedbackChannelMessage", () => {
     expect(message.text).toContain("#212");
   });
 
-  it("leaves out who first ran into it when it was the reporter, and empty details", () => {
+  it("leaves out empty details", () => {
     const message = buildFeedbackChannelMessage({
-      draft: { ...DRAFT, firstRanInto: "me", details: "" },
+      draft: { ...DRAFT, details: "" },
       credit: CREDIT,
       issue: ISSUE,
     });
-    const json = JSON.stringify(message.blocks);
 
-    expect(json).not.toContain("First ran into this");
     expect(message.blocks).toHaveLength(2);
   });
 

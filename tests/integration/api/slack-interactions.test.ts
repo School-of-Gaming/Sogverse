@@ -673,7 +673,7 @@ describe("POST /api/slack/interactions — the feedback form", () => {
       title: "Email search finds nobody",
       body: [
         "Searched for a parent by email.",
-        "**First ran into this:** A parent",
+        "**First ran into this:** Parent",
         "---",
         "_Timo Kaski via Slack_",
       ].join("\n\n"),
@@ -697,7 +697,7 @@ describe("POST /api/slack/interactions — the feedback form", () => {
     for (const part of [
       "Email search finds nobody",
       "Something's broken",
-      "A parent",
+      "Parent",
       "Searched for a parent by email.",
       "Timo Kaski via Slack",
       `<${ISSUE_URL}|#212>`,
