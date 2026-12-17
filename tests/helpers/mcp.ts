@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { expectLogged } from "./console";
 
 /**
  * Talking to the MCP endpoint from a test: a request as a client sends one,
@@ -50,7 +51,11 @@ const toolResult = z.object({
 
 export type McpToolResult = z.infer<typeof toolResult>;
 
-/** Call one tool through `post` and read its result. */
+/**
+ * Call one tool through `post` and read its result. The server logs every
+ * request it receives, and this takes that line, so a test calling a tool
+ * asserts only what the tool itself logs.
+ */
 export async function callTool(
   post: (request: Request) => Promise<Response>,
   name: string,
@@ -61,6 +66,7 @@ export async function callTool(
       mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
     ),
   );
+  expectLogged("info", "[mcp] tools/call");
   return toolResult.parse(body.result);
 }
 

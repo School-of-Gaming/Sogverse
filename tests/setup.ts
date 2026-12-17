@@ -1,4 +1,27 @@
-import { vi } from "vitest";
+import { afterAll, afterEach, vi } from "vitest";
+import { installConsoleGuard, takeUnasserted } from "./helpers/console";
+
+// Console output is asserted or it fails the test (tests/CLAUDE.md). This
+// afterEach is registered before any file's own, so it runs after them and
+// also sees what a file's teardown logged; the afterAll catches what is logged
+// once the last test is over.
+installConsoleGuard();
+afterEach(() => {
+  const unasserted = takeUnasserted();
+  if (unasserted) throw new Error(unassertedMessage(unasserted, "this test"));
+});
+afterAll(() => {
+  const unasserted = takeUnasserted();
+  if (unasserted) throw new Error(unassertedMessage(unasserted, "this file, after its last test"));
+});
+
+function unassertedMessage(lines: string, when: string): string {
+  return (
+    `The console was written to during ${when}, and no expectLogged() asserted it:\n${lines}\n` +
+    "A test that drives a path which logs on purpose asserts the line with expectLogged() " +
+    "from tests/helpers/console.ts; any other output is a defect to fix at its cause."
+  );
+}
 
 // jsdom implements no layout, so it ships no `ResizeObserver` at all — a
 // component that measures itself throws on mount rather than measuring
