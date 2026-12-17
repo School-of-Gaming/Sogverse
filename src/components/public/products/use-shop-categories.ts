@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useBrowseSearch } from "./browse-search";
 import {
   CATEGORY_PARAM,
   parseCategories,
@@ -16,8 +16,7 @@ import {
 // exports the hook, so nothing pure ever ends up behind its "use client"
 // boundary by accident.
 export function useShopCategories() {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, write } = useBrowseSearch();
 
   // The selected categories, empty when the parent hasn't narrowed — which is
   // the default "everything" view, not an empty result set. Callers that need
@@ -33,19 +32,16 @@ export function useShopCategories() {
   // selected category off drops the param entirely, returning to all types and
   // keeping `/shop` as the canonical URL.
   //
-  // This is not the only writer of the param: the filter card's "Clear all"
+  // This is not the only writer of the param: the filters' "Clear"
   // resets Type along with the chips, and deletes `category` from inside
   // `useBrowseFilters`'s own write so the whole reset is one `replaceState`
   // (two sequential writes would each rebuild the query string from the same
   // pre-clear snapshot). Anything that changes the param's name or encoding has
   // to look there too.
   //
-  // Written via the History API rather than `router.replace`, for the same
-  // reason as `use-browse-filters.ts`: the category only drives client-side
-  // narrowing of an already-fetched set, and an RSC navigation would re-run the
-  // shop page's Supabase prefetch — and light the chip only after that round
-  // trip — for a toggle that needs no server data. `useSearchParams()` reflects
-  // `replaceState`, so the chip and the sections update synchronously.
+  // Written through the page's `BrowseSearchProvider`, as the chip filters
+  // are: the category only narrows an already-fetched set, and the door, the
+  // chip and the sections all read the write back in the render the tap makes.
   const toggleCategory = useCallback(
     (value: ShopCategory) => {
       // Rebuilt from SHOP_CATEGORIES rather than appended to, so the param
@@ -56,15 +52,23 @@ export function useShopCategories() {
       const params = new URLSearchParams(searchParams.toString());
       if (next.length === 0) params.delete(CATEGORY_PARAM);
       else params.set(CATEGORY_PARAM, next.join(","));
-      const qs = params.toString();
-      window.history.replaceState(
-        null,
-        "",
-        qs ? `${pathname}?${qs}` : pathname,
-      );
+      write(params.toString());
     },
-    [categories, pathname, searchParams],
+    [categories, searchParams, write],
   );
 
-  return { categories, toggleCategory };
+  // The shop's doors pick one category outright rather than adding to the
+  // selection: a door is "show me just this", and tapping Camps while Clubs is
+  // lit means camps instead, not both. Same write as the toggle above, for the
+  // same reasons.
+  const showOnly = useCallback(
+    (value: ShopCategory) => {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set(CATEGORY_PARAM, value);
+      write(params.toString());
+    },
+    [searchParams, write],
+  );
+
+  return { categories, toggleCategory, showOnly };
 }

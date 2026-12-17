@@ -16,7 +16,7 @@ import {
  *
  * The listing is read un-narrowed — every product of the surface's `types`,
  * in one read — because that is the set the React Query entry each rail seeds
- * is keyed on: the shop's three types for a surface showing a slice of the
+ * is keyed on: the shop's types for a surface showing a slice of the
  * shop, which then shares the storefront's own entry, while a surface reading
  * another set seeds an entry of its own, keyed on that set. The selections are
  * applied only to decide *which* ids need seat counts, and again client-side

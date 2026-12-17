@@ -321,7 +321,17 @@ function tzAbbrevFor(
   return nameZone === "always" || schedule.tzAdjusted ? schedule.tzAbbrev : "";
 }
 
-function withTz(line: string, abbrev: string): string {
+/**
+ * The zone a page names beside a schedule's times, or "" where it names none:
+ * the page's terms (`whenAdjusted`), for a surface that composes its own line
+ * from the summary's groups rather than taking one of the lines below, and has
+ * to name the zone exactly as they do.
+ */
+export function pageZoneAbbrev(schedule: ProductScheduleSummary): string {
+  return tzAbbrevFor(schedule, "whenAdjusted");
+}
+
+export function withTz(line: string, abbrev: string): string {
   return abbrev ? `${line} (${abbrev})` : line;
 }
 

@@ -226,14 +226,16 @@ function publicProductHref(productId: string) {
  * reads there as a selection of one. The `category` query param name and values
  * mirror `shop-categories.ts` (the parser) — keep the two in sync.
  *
- * `municipality_club` and `trial` are the types the shop has no category for,
- * so they fall back to the bare `/shop`. A muni club opened from its `/schools/<slug>` listing
+ * `municipality_club` is the one type the shop has no category for, so it
+ * falls back to the bare `/shop`. A muni club opened from its `/schools/<slug>` listing
  * overrides the back link to return there (see the municipality branch in
  * `product-detail-page-body.tsx`); this fallback only applies to a muni club
  * reached by a bare `/shop/<id>` link with no municipality context.
  */
 function shopBrowseHref(productType: ProductType) {
   switch (productType) {
+    case "trial":
+      return { pathname: "/shop", query: { category: "trials" } } as const;
     case "consumer_club":
       return { pathname: "/shop", query: { category: "clubs" } } as const;
     case "camp":
@@ -241,7 +243,6 @@ function shopBrowseHref(productType: ProductType) {
     case "event":
       return { pathname: "/shop", query: { category: "events" } } as const;
     case "municipality_club":
-    case "trial":
       return { pathname: "/shop" } as const;
   }
 }

@@ -622,22 +622,34 @@ export type JoinWaitlistInput = {
   schoolOfGamingMarketingOptIn: boolean | null;
   /** The conversion's shared id — see `CreateBookingInput`. */
   eventId: string;
+  /**
+   * The date whose line to join, on a product selling seats by session, where
+   * each date keeps its own waitlist; `null` on every other product. Required
+   * for the reason `CreateBookingInput`'s is.
+   */
+  sessionDate: string | null;
 };
 
 /**
- * A booking's JSON body with an unasked School of Gaming box left off the wire
- * rather than sent as null: absent is the one spelling the routes read as "not
- * asked".
+ * A booking's JSON body with its two optional answers left off the wire rather
+ * than sent as null: an unasked School of Gaming box, and no session date.
+ * Absent is the one spelling the routes read as "not asked" and "not a booking
+ * by session".
  */
-function bookingBody<T extends { schoolOfGamingMarketingOptIn: boolean | null }>(
-  input: T,
-): string {
-  const { schoolOfGamingMarketingOptIn, ...rest } = input;
-  return JSON.stringify(
-    schoolOfGamingMarketingOptIn === null
-      ? rest
-      : { ...rest, schoolOfGamingMarketingOptIn },
-  );
+function bookingBody<
+  T extends {
+    schoolOfGamingMarketingOptIn: boolean | null;
+    sessionDate: string | null;
+  },
+>(input: T): string {
+  const { schoolOfGamingMarketingOptIn, sessionDate, ...rest } = input;
+  return JSON.stringify({
+    ...rest,
+    ...(schoolOfGamingMarketingOptIn === null
+      ? {}
+      : { schoolOfGamingMarketingOptIn }),
+    ...(sessionDate === null ? {} : { sessionDate }),
+  });
 }
 
 export type LeaveWaitlistInput = {
@@ -1229,13 +1241,10 @@ export class EnrollmentsService {
   async createBooking(
     input: CreateBookingInput,
   ): Promise<CreateBookingResponse> {
-    // No session is left off the wire rather than sent as null: absent is
-    // what the route reads as "not a trial booking".
-    const { sessionDate, ...rest } = input;
     const response = await fetch("/api/checkout/products/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: bookingBody(sessionDate === null ? rest : { ...rest, sessionDate }),
+      body: bookingBody(input),
     });
     if (!response.ok) {
       // An `ApiError` rather than a bare `Error`: the panel branches on the

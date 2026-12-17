@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
+  CATEGORY_TYPE,
   SHOP_CATEGORIES,
+  SHOP_PRODUCT_TYPES,
+  isWeeklyCategory,
   parseCategories,
   visibleCategories,
 } from "@/components/public/products/shop-categories";
@@ -20,6 +23,7 @@ describe("parseCategories", () => {
     expect(parseCategories("clubs")).toEqual(["clubs"]);
     expect(parseCategories("camps")).toEqual(["camps"]);
     expect(parseCategories("events")).toEqual(["events"]);
+    expect(parseCategories("trials")).toEqual(["trials"]);
   });
 
   it("reads a comma list as the whole selection", () => {
@@ -54,12 +58,31 @@ describe("visibleCategories", () => {
     expect(visibleCategories(["camps"])).toEqual(["camps"]);
   });
 
-  it("keeps sections in the fixed Clubs to Events order", () => {
+  it("keeps sections in the fixed Trials to Events order", () => {
     // The section order on the page is the parser's order, not the tap order,
-    // so a parent who picks Events then Clubs still reads Clubs first.
+    // so a parent who picks Events then Clubs still reads Clubs first — and
+    // trials, a new family's free first step, lead whatever else is lit.
     expect(visibleCategories(parseCategories("events,clubs"))).toEqual([
       "clubs",
       "events",
     ]);
+    expect(visibleCategories(parseCategories("camps,trials"))).toEqual([
+      "trials",
+      "camps",
+    ]);
+  });
+});
+
+describe("the trials category", () => {
+  it("fetches trials with the rest of the shop", () => {
+    expect(SHOP_PRODUCT_TYPES).toContain("trial");
+    expect(CATEGORY_TYPE.trials).toBe("trial");
+  });
+
+  it("lists trials by their weekly time, as it lists clubs", () => {
+    expect(isWeeklyCategory("trials")).toBe(true);
+    expect(isWeeklyCategory("clubs")).toBe(true);
+    expect(isWeeklyCategory("camps")).toBe(false);
+    expect(isWeeklyCategory("events")).toBe(false);
   });
 });

@@ -25,9 +25,11 @@ import {
 import {
   PRODUCT_KIND_GRAMMAR,
   ROLE_GRAMMAR,
+  SHOP_OFFERING_GRAMMAR,
   YTY_ELEMENT_GRAMMAR,
   type ProductKindId,
   type RoleId,
+  type ShopOfferingId,
 } from "../../src/tokens/grammar";
 import { IDENTICON } from "../../src/tokens/identicon";
 import { PICKS } from "../../src/tokens/picks";
@@ -112,6 +114,20 @@ const KIND_NAME: Record<ProductKindId, string> = {
   camp: "Camp",
   event: "Event",
   trial: "Trial",
+};
+
+/** The shop's coming-soon offerings, in the order their doors stand. */
+const OFFERINGS = [
+  "birthday_party",
+  "gift_card",
+  "merch",
+] as const satisfies readonly ShopOfferingId[];
+
+/** The offerings as a parent reads them; literal English is legal on this floor. */
+const OFFERING_NAME: Record<ShopOfferingId, string> = {
+  birthday_party: "Birthday parties",
+  gift_card: "Gift cards",
+  merch: "Merch",
 };
 
 /** The roles in the order the grammar table declares them. */
@@ -406,9 +422,44 @@ export default function FoundationsPage() {
                 >
                   <Icon className="h-7 w-7 text-background" aria-hidden />
                 </div>
-                <p className="mt-2 text-body-l font-medium">{KIND_NAME[kind]}</p>
+                <div className="mt-2 flex items-center gap-2">
+                  {/* A glyph tile beside its own name: the plain lifted fill
+                      with no edge, the glyph inked in the hue. */}
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-lifted">
+                    <Icon
+                      className={`h-5 w-5 ${INK[`yty-${row.family}`] ?? ""}`}
+                      aria-hidden
+                    />
+                  </span>
+                  <p className="text-body-l font-medium">{KIND_NAME[kind]}</p>
+                </div>
                 <p className="font-mono text-body-s text-muted-foreground">
                   {family.name}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section title="What each shop offering wears">
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {OFFERINGS.map((offering) => {
+            const row = SHOP_OFFERING_GRAMMAR[offering];
+            const Icon = row.glyph;
+            return (
+              <div key={offering}>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-lifted">
+                    <Icon
+                      className={`h-5 w-5 ${INK[`yty-${row.family}`] ?? ""}`}
+                      aria-hidden
+                    />
+                  </span>
+                  <p className="text-body-l font-medium">{OFFERING_NAME[offering]}</p>
+                </div>
+                <p className="font-mono text-body-s text-muted-foreground">
+                  {YTY_FAMILIES[row.family].name}
                 </p>
               </div>
             );

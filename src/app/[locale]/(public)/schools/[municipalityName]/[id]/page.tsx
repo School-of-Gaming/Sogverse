@@ -1,9 +1,11 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { buildProductMetadata } from "@/lib/products/product-metadata";
 import { ProductDetailPage } from "@/components/public/products/product-detail-page";
+import { carriedSessionDate } from "@/components/public/products/session-date-choices";
 
 interface PageProps {
   params: Promise<{ municipalityName: string; id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 // A municipality club's detail page, reached from its `/schools/<slug>` listing.
@@ -48,15 +50,24 @@ interface PageProps {
  * This is now the route's only server-side read.
  */
 export async function generateMetadata(
-  { params }: PageProps,
+  { params }: Pick<PageProps, "params">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
   const { id } = await params;
   return buildProductMetadata(id, parent, false);
 }
 
-export default async function MunicipalityClubDetailPage({ params }: PageProps) {
+export default async function MunicipalityClubDetailPage({
+  params,
+  searchParams,
+}: PageProps) {
   const { municipalityName, id } = await params;
 
-  return <ProductDetailPage productId={id} municipalitySlug={municipalityName} />;
+  return (
+    <ProductDetailPage
+      productId={id}
+      municipalitySlug={municipalityName}
+      carriedDate={carriedSessionDate(await searchParams)}
+    />
+  );
 }

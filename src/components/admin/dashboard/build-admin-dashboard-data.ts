@@ -33,7 +33,7 @@ import {
   monthsAfter,
   weekdayOf,
 } from "@/lib/calendar-date";
-import { PRODUCT_TYPE_ORDER } from "./product-type-presentation";
+import { PRODUCT_TYPE_ORDER } from "@/lib/products/product-type-presentation";
 
 /**
  * Turn one `get_admin_dashboard` snapshot into everything the page body renders.

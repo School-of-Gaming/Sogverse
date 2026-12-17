@@ -34,7 +34,14 @@
 # every rename — and two products on one topic share one catalogue entry, which
 # is the dedup the real catalogue does anyway. A product whose topic has no file
 # fails this script by name, because the alternative is a stack that quietly
-# comes up with a hole in it.
+# comes up with a hole in it. A file whose topic no product has is still
+# uploaded, and is one more picture for the catalogue dialog to offer.
+#
+# A TOPIC'S PICTURE CAN BE SPLIT BY AGE, as the real catalogue's are. A file
+# named `<topic>@<min>-<max>` (`minecraft_java@7-9.png`) is the picture of each
+# product on that topic whose whole age range falls inside min to max; where
+# two such files fit a product, the narrower range wins. Every other product
+# on the topic keeps the topic's own file, which a topic therefore still needs.
 #
 # LIBRARY COVERS RIDE THE SAME TWO HALVES. A file named `library-<category>`
 # is a Library cover rather than a product picture: its catalogue entry has
@@ -104,6 +111,13 @@ for file in "$images_dir"/*; do
       ;;
     spotlight-*)
       printf '%s\t%s\t%s\t%s\n' "${topic#spotlight-}" "$sha" "$ext" "$file" >> "$work/spotlights"
+      ;;
+    *@*)
+      if ! [[ $topic =~ ^[a-z_]+@[0-9]+-[0-9]+$ ]]; then
+        echo "$base: an age-split picture is named <topic>@<min>-<max>, as minecraft_java@7-9.png." >&2
+        exit 1
+      fi
+      printf '%s\t%s\t%s\t%s\n' "$topic" "$sha" "$ext" "$file" >> "$work/manifest"
       ;;
     *)
       printf '%s\t%s\t%s\t%s\n' "$topic" "$sha" "$ext" "$file" >> "$work/manifest"
@@ -189,8 +203,12 @@ done < "$work/spotlights"
 # table would read better and is not available: the statements run under
 # `authenticated`, which owns no temp schema and could not read one postgres had
 # made for it.
+# A product picture's row also carries its age range, split off its name, or
+# NULLs for the topic's own picture.
 awk -F'\t' '{
-  printf "%s      (%c%s%c, %c%s%c, %c%s%c)", (NR == 1 ? "" : ",\n"), 39, $1, 39, 39, $2, 39, 39, $3, 39
+  n = split($1, key, "@")
+  if (n == 2) { split(key[2], ages, "-"); lo = ages[1]; hi = ages[2] } else { lo = "NULL::integer"; hi = "NULL::integer" }
+  printf "%s      (%c%s%c, %c%s%c, %c%s%c, %s, %s)", (NR == 1 ? "" : ",\n"), 39, key[1], 39, 39, $2, 39, 39, $3, 39, lo, hi
 } END { print "" }' "$work/manifest" > "$work/values.sql"
 awk -F'\t' '{
   printf "%s      (%c%s%c, %c%s%c, %c%s%c)", (NR == 1 ? "" : ",\n"), 39, $1, 39, 39, $2, 39, 39, $3, 39
@@ -215,12 +233,13 @@ awk -F'\t' '{
   # `product` — and each file is exactly 1200 x 800, the size the upload route
   # would demand of it.
   echo "INSERT INTO public.catalogue_images (label, sha256, path, purpose)"
-  echo "SELECT CASE s.topic WHEN 'ai' THEN 'AI'"
-  echo "                    ELSE initcap(replace(s.topic, '_', ' ')) END,"
+  echo "SELECT CASE s.topic WHEN 'ai' THEN 'AI' WHEN 'pokemon_go' THEN 'Pokémon GO'"
+  echo "                    ELSE initcap(replace(s.topic, '_', ' ')) END"
+  echo "       || CASE WHEN s.min_age IS NULL THEN '' ELSE ' ' || s.min_age || '–' || s.max_age END,"
   echo "       s.sha, s.sha || '.' || s.ext, 'product'"
   echo "  FROM (VALUES"
   cat "$work/values.sql"
-  echo "       ) AS s(topic, sha, ext)"
+  echo "       ) AS s(topic, sha, ext, min_age, max_age)"
   echo " ON CONFLICT (purpose, sha256) DO NOTHING;"
   echo
   # The link, and the ONLY thing that gives a product a picture. image_path is
@@ -229,9 +248,24 @@ awk -F'\t' '{
   echo "   SET image_id = i.id"
   echo "  FROM (VALUES"
   cat "$work/values.sql"
-  echo "       ) AS s(topic, sha, ext)"
+  echo "       ) AS s(topic, sha, ext, min_age, max_age)"
   echo "  JOIN public.catalogue_images i ON i.purpose = 'product' AND i.sha256 = s.sha"
-  echo " WHERE p.topic::text = s.topic;"
+  echo " WHERE p.topic::text = s.topic AND s.min_age IS NULL;"
+  echo
+  # Then each age-split picture over the topic's own, on the products whose
+  # whole range it covers, the narrowest covering range winning.
+  echo "UPDATE public.products p"
+  echo "   SET image_id = v.image_id"
+  echo "  FROM (SELECT DISTINCT ON (q.id) q.id AS product_id, i.id AS image_id"
+  echo "          FROM public.products q"
+  echo "          JOIN (VALUES"
+  cat "$work/values.sql"
+  echo "               ) AS s(topic, sha, ext, min_age, max_age)"
+  echo "            ON q.topic::text = s.topic AND s.min_age IS NOT NULL"
+  echo "           AND q.min_age >= s.min_age AND q.max_age <= s.max_age"
+  echo "          JOIN public.catalogue_images i ON i.purpose = 'product' AND i.sha256 = s.sha"
+  echo "         ORDER BY q.id, s.max_age - s.min_age) AS v"
+  echo " WHERE p.id = v.product_id;"
   echo
   # The covers' entries, of purpose `library_cover` and labelled for the
   # category they were drawn for. The cast is what refuses a file named for no

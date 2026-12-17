@@ -182,6 +182,8 @@ function panel({
       homeLocationName={null}
       onLocationConfirmed={() => {}}
       onCheckoutStart={() => {}}
+      sessionDates={null}
+      carriedDate={null}
     />
   );
 }

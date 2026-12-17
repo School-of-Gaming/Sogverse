@@ -23,7 +23,7 @@ import {
   type ProductIssue,
   type ProductIssueKind,
 } from "./admin-dashboard-data";
-import { PRODUCT_TYPE_PRESENTATION } from "./product-type-presentation";
+import { PRODUCT_TYPE_PRESENTATION } from "@/lib/products/product-type-presentation";
 
 /**
  * The queue, one card per product.

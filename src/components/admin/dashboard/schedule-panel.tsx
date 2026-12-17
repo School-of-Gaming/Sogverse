@@ -20,7 +20,7 @@ import { ComingUpFeed } from "./coming-up-feed";
 import {
   PRODUCT_TYPE_ORDER,
   PRODUCT_TYPE_PRESENTATION,
-} from "./product-type-presentation";
+} from "@/lib/products/product-type-presentation";
 import { WeekRows } from "./week-rows";
 
 /**

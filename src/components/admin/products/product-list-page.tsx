@@ -17,7 +17,7 @@ import { useRoutedUrlParamState } from "@/components/admin/admin-list-url-state"
 import {
   PRODUCT_TYPE_ORDER,
   PRODUCT_TYPE_PRESENTATION,
-} from "@/components/admin/dashboard/product-type-presentation";
+} from "@/lib/products/product-type-presentation";
 import { useProductListFacets } from "@/services/products/products.queries";
 import {
   parseAdminProductSlug,

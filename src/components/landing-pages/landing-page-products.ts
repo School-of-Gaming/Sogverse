@@ -23,7 +23,7 @@ export function landingProductSelections(
  * `LANDING_PRODUCT_TYPES`, with the request's own client
  * (`product-rail-prefetch.ts` says why a failure seeds nothing). It seeds the
  * cache entry keyed on those types, never the shop's own, which holds the
- * shop's three types alone. A page with no products section reads nothing,
+ * shop's types alone. A page with no products section reads nothing,
  * and answers null like a failed read: no section is there to be seeded.
  */
 export async function prefetchLandingProducts(

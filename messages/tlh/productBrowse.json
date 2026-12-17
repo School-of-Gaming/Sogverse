@@ -1,16 +1,17 @@
 {
-  "pageTitle": "ngevwI’",
   "sections": {
-    "clubs": "ghom’a’mey",
-    "camps": "raghmey",
+    "trials": "waHghachmey",
+    "clubs": "Hoch Hogh ghom’a’mey",
+    "camps": "DuSaQ raghmey",
     "events": "wanI’mey"
   },
   "filters": {
     "type": "mIw",
     "audience": "ghotpu’",
     "designedFor": "’IvvaD",
-    "typeClubs": "ghom’a’mey",
-    "typeCamps": "raghmey",
+    "typeTrials": "waHghachmey",
+    "typeClubs": "Hoch Hogh ghom’a’mey",
+    "typeCamps": "DuSaQ raghmey",
     "typeEvents": "wanI’mey",
     "topic": "qech",
     "format": "rurmeH",
@@ -23,10 +24,10 @@
     "age": "qan",
     "days": "jajmey",
     "clearAll": "yISay’moH",
-    "filterBy": "yIH’lu’",
     "title": "yIHmey",
     "activeCount": "{count, plural, one {# yIH vum} other {# yIHmey vum}}",
-    "removeFilter": "{label} yIteq"
+    "removeFilter": "{label} yIteq",
+    "more": "latlh yIHmey"
   },
   "card": {
     "ages": "ben {min}–{max}",
@@ -40,14 +41,65 @@
     "manage": "yIche’",
     "fullDisabled": "buy’",
     "alreadyEnded": "rIntaH",
-    "online": "QumDaq"
+    "online": "QumDaq",
+    "weekly": "{day, select, mon {Hoch DaSjaj} tue {Hoch povjaj} wed {Hoch ghItlhjaj} thu {Hoch loghjaj} fri {Hoch buqjaj} sat {Hoch ghInjaj} sun {Hoch lojmItjaj} other {}}"
   },
   "empty": {
     "noProducts": "DaH pagh tu’lu’ — chu’ chenmoH.",
-    "noMatches": "pagh Sam. tetlh yISay’moH."
+    "noMatches": "pagh Sam. tetlh yISay’moH.",
+    "missing": "{what} {details} tu’lu’be’ ’ach",
+    "missingPlain": "{what} tu’lu’be’ ’ach",
+    "gameKind": "{games} {kind}",
+    "kinds": {
+      "trials": "waHghachmey",
+      "clubs": "ghommey",
+      "camps": "raQmey",
+      "events": "wanI’mey"
+    },
+    "forAges": "{min}–{max} ben puqpu’vaD",
+    "inLanguages": "{languages} Hol",
+    "online": "De’wI’ Daq",
+    "inPerson": "naDev",
+    "onDays": "{days} jaj"
   },
   "rail": {
     "previous": "ret",
     "next": "veb"
+  },
+  "hero": {
+    "title": "Quj, yaS pa’Daq ghaHtaHvIS",
+    "subtitle": "Hoch Hogh ghom’a’mey, DuSaQ raghmey, wanI’mey je: Minecraft, Roblox, latlh je. De’wI’Daq naDevDaq je.",
+    "trust": {
+      "everyLesson": "Hoch qep Gedu’ DevtaH",
+      "trained": "Hoch Gedu’ yu’lu’, ghojmoHlu’ je",
+      "noPrivateMessages": "QIn pegh tu’be’lu’"
+    }
+  },
+  "doors": {
+    "label": "ngevwI’ ’ay’mey",
+    "clubs": "rap ghom, rap poH, Hoch Hogh",
+    "camps": "’op jajmey, DuSaQ yupma’Daq",
+    "trials": "wa’ qep, DaH yIwaH",
+    "trialsAction": "yIlegh",
+    "events": "wa’logh wanI’mey, Qup puqpu’ vavpu’ je",
+    "comingSoon": "tugh pawlu’"
+  },
+  "comingSoon": {
+    "merch": {
+      "name": "Sut",
+      "line": "School of Gaming Doch"
+    },
+    "parties": {
+      "name": "qoS lopmey",
+      "line": "qoS lop Minecraft pagh Roblox Daq",
+      "title": "qoS lop chenmoH ghaH’e’",
+      "body": "qoS lop Minecraft pagh Roblox Daq, Gedu’ DevtaH."
+    },
+    "gifts": {
+      "name": "nob chaw’mey",
+      "line": "ghom, ragh pagh qoS lop: nob",
+      "title": "Quj nob, Hutlhbe’",
+      "body": "ghom’a’, ragh pagh qoS lop nob chaw’."
+    }
   }
 }

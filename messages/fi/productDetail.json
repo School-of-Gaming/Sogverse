@@ -5,7 +5,7 @@
     "municipality_club": "Takaisin kuntakerhoihin",
     "camp": "Takaisin leireihin",
     "event": "Takaisin tapahtumiin",
-    "trial": "Takaisin kauppaan"
+    "trial": "Takaisin maksuttomiin kokeilukertoihin"
   },
   "typeLabel": {
     "consumer_club": "Kerho",
@@ -80,7 +80,9 @@
       "sessionCancelled": "Kerta on peruttu. Valitse toinen.",
       "alreadyAttended": "Kokeilukerran voi käyttää vain kerran, ja se on jo käytetty.",
       "alreadyBooked": "Yksi kerta on jo varattu.",
-      "previousSessionUnmarked": "Edellistä kokeilukertaa ei ole vielä kuitattu."
+      "previousSessionUnmarked": "Edellistä kokeilukertaa ei ole vielä kuitattu.",
+      "sessionHasRoom": "Tälle päivälle mahtuu taas, joten voit varata sen.",
+      "waitingForAnotherSession": "Jo jonossa toiselle päivälle."
     },
     "verb": {
       "consumer_club": "Ilmoittaudu",
@@ -106,6 +108,9 @@
     "ctaOutOfBand": "{count, plural, one {Pelaajasi ei ole {min}–{max}-vuotias} other {Kukaan ei ole {min}–{max}-vuotias}}",
     "ctaAgreeConsent": "Anna vaadittu suostumus",
     "ctaWaitlist": "Liity jonotuslistalle",
+    "ctaWaitlistDate": "Liity tämän päivän jonotuslistalle",
+    "ctaPickDate": "Valitse päivä jatkaaksesi",
+    "ctaNoDates": "Ei varattavia päiviä juuri nyt",
     "ctaSignIn": "Kirjaudu sisään",
     "ctaCreateAccount": "Luo tili",
     "gamerAlreadySignedUp": {
@@ -162,6 +167,10 @@
     },
     "seatIsFor": "Kenelle paikka on",
     "selected": "Valittu",
+    "sessionDates": {
+      "heading": "Valitse päivä",
+      "none": "Varattavia päiviä ei ole juuri nyt. Katso pian uudelleen."
+    },
     "agePill": "Ikä\u00a0{age}",
     "parentPill": "Vanhempi",
     "regionLock": {

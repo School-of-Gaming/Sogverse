@@ -11,7 +11,7 @@ import type {
   ComingUpItem,
 } from "./admin-dashboard-data";
 import { DayLabel, MonthHeading, startsMonth } from "@/components/admin/day-label";
-import { PRODUCT_TYPE_PRESENTATION } from "./product-type-presentation";
+import { PRODUCT_TYPE_PRESENTATION } from "@/lib/products/product-type-presentation";
 import { DateCancellationNote } from "./week-rows";
 
 /**

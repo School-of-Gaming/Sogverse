@@ -37,7 +37,11 @@
  *
  * **A surface where a parent is asked to trust us or to pay spends act alone,
  * a surface telling the story to a mixed audience spends act plus one, a
- * gamer surface may spend the palette, and no page spends all six.** The budget
+ * gamer surface may spend the palette, and no page spends all six.** The
+ * budget counts accents, colour spent to draw the eye. A colour that names
+ * something beside its own name, a status or a product kind's or shop
+ * offering's mark, is a
+ * label rather than an accent, and is not counted. The budget
  * is stated in full — with the reasoning behind each tier — in the package's
  * `CLAUDE.md`, which is where a concept rule lives; this file holds the values,
  * not the rule for how many of them one page may reach for.
@@ -119,9 +123,15 @@
  *   is the lifted neutral with an edge in its glyph's hue**: the square keeps
  *   the neutral, the mark keeps the colour, and the line around it states the
  *   hue a second time at full value rather than at a fraction. A tile whose
- *   glyph is the quiet ink has no hue to draw and keeps the plain fill. What
- *   is left is artwork carrying its own palette, which is not the brand
- *   speaking at all.
+ *   glyph is the quiet ink has no hue to draw and keeps the plain fill. The
+ *   edge is for a tile whose hue has to be read on its own, in a table or a
+ *   feed row, and for a key, which pairs a tile with its name to teach the
+ *   hue for those places. Any other tile on one line with the name of what
+ *   its glyph marks, as on the shop's doors, needs none: the name says what
+ *   the thing is, so nobody has to tell one hue from another at sixteen
+ *   pixels, and the tile keeps the plain fill with its glyph in the hue. What
+ *   is left is artwork
+ *   carrying its own palette, which is not the brand speaking at all.
  * - **The ban is on the brand, and a neutral is not the brand speaking.** The
  *   greys carry no meaning to protect: they are the ground, the ink and the
  *   edge, and a grey at a fraction of itself misrepresents nothing. So a
