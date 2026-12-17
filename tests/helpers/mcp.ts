@@ -52,21 +52,27 @@ const toolResult = z.object({
 export type McpToolResult = z.infer<typeof toolResult>;
 
 /**
- * Call one tool through `post` and read its result. The server logs every
- * request it receives, and this takes that line, so a test calling a tool
- * asserts only what the tool itself logs.
+ * Send one JSON-RPC request through `post`, as an authorised client, and read
+ * the answer. The server logs every request it receives, by method, and this
+ * takes that line, so a test asserts only what its own request logs beyond it.
  */
+export async function rpc(
+  post: (request: Request) => Promise<Response>,
+  method: string,
+  params: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
+  const body = await readRpc(await post(mcpRequest({ jsonrpc: "2.0", id: 1, method, params })));
+  expectLogged("info", `[mcp] ${method}`);
+  return body;
+}
+
+/** Call one tool through `post` and read its result. */
 export async function callTool(
   post: (request: Request) => Promise<Response>,
   name: string,
   args: Record<string, unknown> = {},
 ): Promise<McpToolResult> {
-  const body = await readRpc(
-    await post(
-      mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-    ),
-  );
-  expectLogged("info", "[mcp] tools/call");
+  const body = await rpc(post, "tools/call", { name, arguments: args });
   return toolResult.parse(body.result);
 }
 

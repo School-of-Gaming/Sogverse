@@ -308,9 +308,9 @@ only for a test whose subject is the URL building itself.
 
 ## Console output is asserted or it fails
 
-**A unit or integration test prints nothing.** Every console call a test makes is
-recorded instead of printed, and a line still unasserted when the test ends fails it,
-with the line in the failure. Output nobody reads buries the one line that matters, and
+**A unit or integration test writes nothing to the console that it does not assert.**
+Every console call a test makes is recorded instead of printed, and a line still
+unasserted when the test ends fails it, with the line in the failure. Output nobody reads buries the one line that matters, and
 a convention of keeping it quiet decays where a failing test does not.
 
 - **A test that drives a path which logs on purpose asserts the line** with
