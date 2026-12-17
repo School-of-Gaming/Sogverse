@@ -70,10 +70,9 @@ export interface ProductBrowseInterlude {
 // the finder bar across the top of the cards rather than a rail beside them.
 // Three columns from `lg`: ~320px a card at 1024, ~362px from ~1184 up, where
 // the cap is reached. The cap is what keeps a card under ~370px, past which a
-// three-column grid starts reading as a list; a fourth column was tried on the
-// old rail layout and reverted (four readable columns put the block near
-// 1390px, too wide on an ordinary desktop), so don't widen the cap to reach for
-// one. Two columns from `sm` run ~296–460px.
+// three-column grid starts reading as a list. Four readable columns would put
+// the block near 1390px, too wide on an ordinary desktop, so don't widen the
+// cap to reach for a fourth. Two columns from `sm` run ~296–460px.
 interface ProductBrowseResultsProps {
   /** Sections to render, in display order. A section whose products all fail
    *  the chip filters disappears rather than rendering an empty shell. */

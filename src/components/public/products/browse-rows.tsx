@@ -85,7 +85,7 @@ function useEventDate(product: ProductBrowseRow) {
 
 /**
  * An event as a dated row. Events are one-off, so the date is the first thing
- * read, and the row is one grid laid out two ways (owner rulings, 2026-12-14):
+ * read, and the row is one grid laid out two ways:
  *
  * - **From `sm`**, a calendar leaf and the event's picture side by side on the
  *   left, then the time and the way in, the name, and the facts with the price

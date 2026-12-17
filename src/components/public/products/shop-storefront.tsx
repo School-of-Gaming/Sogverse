@@ -46,7 +46,7 @@ import { useShopCategories } from "./use-shop-categories";
 // team made for that placement, in a frame of a fixed shape, so the picture
 // landing moves nothing.
 // **A placement keeps one shape at every width, and the picture is never
-// cropped** (owner ruling, 2026-12-14): the product team delivers one picture
+// cropped**: the product team delivers one picture
 // per placement, so a layout may move or resize a frame across breakpoints
 // but never change its ratio. The shape lives only in `ART_FRAME`.
 
@@ -66,8 +66,7 @@ const ART_FRAME = {
    *  (the grid's gap and the two cards' borders), as tall as one. 2400 by 877
    *  is that shape at the full desktop width (552 by 202px), so from `lg` it
    *  lines up with the tiles beside it to within a pixel at any width; the
-   *  14px is fixed while the tiles are not, so no ratio is exact everywhere
-   *  (owner ruling, 2026-12-14). */
+   *  14px is fixed while the tiles are not, so no ratio is exact everywhere. */
   feature: {
     aspect: "aspect-[2400/877]",
     sizes: "(min-width: 1024px) 552px, 100vw",
@@ -245,8 +244,7 @@ function ShopDoors() {
     // (`aria-pressed`) rather than links.
     <div role="group" aria-label={t("doors.label")}>
       {/* Two across on a phone and four from `lg`; the featured door spans
-          two, so its picture keeps one shape at every width (owner ruling,
-          2026-12-14). The grid's
+          two, so its picture keeps one shape at every width. The grid's
           top padding leaves room for a "Coming soon" mark riding over a
           tile's top edge. */}
       <ul className="grid grid-cols-2 gap-3 pt-2 lg:grid-cols-4">
@@ -306,7 +304,7 @@ function Art({
   return (
     // The frame clips, so the picture leaning in stays inside it. Every door
     // and panel leans its picture in when pointed at, the ones that open
-    // nothing included (owner ruling, 2026-12-17; `COVER_HOVER_ZOOM`).
+    // nothing included (`COVER_HOVER_ZOOM`).
     <span className={cn("block w-full shrink-0 overflow-hidden bg-lifted", aspect, className)}>
       <Image
         src={ART_PICTURE[placement]}
@@ -335,8 +333,7 @@ function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: stri
       />
       {/* The glyph and the title share a line, and the door's line runs
           under both, across the tile's full width, at every width: what a
-          door says on a wide screen it says on a phone too (owner feedback,
-          2026-12-14). The featured door words its way in at the end of the
+          door says on a wide screen it says on a phone too. The featured door words its way in at the end of the
           title's line. */}
       <span className="grid flex-1 grid-cols-[auto_minmax(0,1fr)_auto] content-start items-center gap-x-2.5 gap-y-1.5 p-3">
         <DoorGlyph icon={door.icon} ink={door.ink} className="h-8 w-8" glyphClassName="h-4.5 w-4.5" />
@@ -444,8 +441,7 @@ function ComingSoonPanel({
       aria-labelledby={`${id}-title`}
       // Scrolled to by its door, so it stops clear of the sticky site header.
       // The art runs across the top at every width, the one place a 2:1
-      // picture fills its frame on a phone and on a desktop alike (owner
-      // ruling, 2026-12-14). It takes the panel's inner radius at the top
+      // picture fills its frame on a phone and on a desktop alike. It takes the panel's inner radius at the top
       // rather than the panel clipping it, because the badge rides over the
       // panel's top edge, as on the doors.
       className="group relative scroll-mt-[calc(var(--header-height)+1rem)] rounded-xl border border-border bg-card"

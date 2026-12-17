@@ -118,12 +118,12 @@ export type SeatBarValue = {
  * The footer's left-hand slot — one value, not two props that have to agree.
  *
  * A municipality club is funded off-platform and says how full it is; every
- * other product says what it costs. Those are alternatives, and they used to be
- * modelled as a required `price` plus an optional `seatBar` whose *presence*
- * was documented as "the muni signal" — a comment doing a type's job, and one
- * that left a price line sitting unread behind every muni card. As a union the
- * slot holds exactly one of the two, and `ProductPriceLine` no longer carries
- * an external shape at all: a product whose cost we do not state cannot be
+ * other product says what it costs. Those are alternatives, so they are one
+ * union rather than a required `price` plus an optional seat bar whose
+ * *presence* would be the muni signal — a comment doing a type's job, and a
+ * price line sitting unread behind every muni card. As a union the slot holds
+ * exactly one of the two, and `ProductPriceLine` carries no external shape at
+ * all: a product whose cost we do not state cannot be
  * handed to the price block, because there is no line to hand it.
  *
  * The seat bar is the *only* seat information any browse card carries, and it
@@ -344,9 +344,12 @@ export function BrowseFooterLeft({
 
 /**
  * What a priced product costs, in the words a browse card's footer uses.
- * There were five branches until the externally-funded one was removed: no
- * card could reach it, because a municipality club takes the seat-bar half of
- * the slot instead, and it now cannot be expressed.
+ *
+ * Private to this module: the four branches are the footer's business and
+ * nothing outside it has a reason to reach for one, so a second copy could
+ * only ever drift from this one. None is externally funded: a municipality
+ * club takes the seat-bar half of the slot instead, so that case cannot be
+ * expressed here.
  */
 function BrowsePrice({ price }: { price: ProductPriceLine }) {
   const t = useTranslations("productBrowse.card");

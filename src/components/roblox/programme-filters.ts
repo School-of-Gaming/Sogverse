@@ -30,8 +30,8 @@ import type { ProductTopic, ProductType } from "@/types";
 /**
  * The product types the programme's carousel draws from: the shop's, less the
  * trial. The programme runs its own try-it-free sessions as free events, so a
- * trial product there would be a second kind of free session beside them
- * (owner ruling, 2026-12-11). Moving the programme onto trials is a change to
+ * trial product there would be a second kind of free session beside them.
+ * Moving the programme onto trials is a change to
  * its pages, made with that move.
  */
 export const PROGRAMME_PRODUCT_TYPES: ProductType[] = SHOP_PRODUCT_TYPES.filter(

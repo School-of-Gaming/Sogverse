@@ -32,8 +32,7 @@ import { useOfferedBrowseFilters } from "./use-browse-filters";
 //
 // **The bar's rows are the three a parent comes with, at every width**: how
 // old the gamer is, what language they speak, and which days of their week
-// are free (owner rulings, 2026-12-14: none of the three may sit behind a
-// button). Everything else is in a sheet: from `lg` a "More filters" button
+// are free, so none of the three sits behind a button. Everything else is in a sheet: from `lg` a "More filters" button
 // opens it from the side, and on a phone a "Filters" button opens it from the
 // bottom. The sheet's count is of the lit filters inside it, so it never
 // repeats a chip lit in plain view on the bar beside it.

@@ -4,7 +4,7 @@ import { PROGRAMME_PRODUCT_TYPES } from "@/components/roblox/programme-filters";
 
 /**
  * The Roblox programme runs its own try-it-free sessions as free events, so its
- * carousel draws from every shop type but the trial (owner ruling, 2026-12-11).
+ * carousel draws from every shop type but the trial.
  */
 describe("the Roblox programme's product types", () => {
   it("leaves the trial out", () => {

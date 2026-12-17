@@ -144,8 +144,7 @@ export const PRODUCT_KIND_GRAMMAR = {
    * Glow, as the consumer club it is a first taste of: the same community, met
    * once. Its mark is the ticket — one session, booked.
    *
-   * It shares the club's family on families' surfaces too (owner ruling,
-   * 2026-12-17): on the shop's doors the free sessions door sits beside the
+   * It shares the club's family on families' surfaces too: on the shop's doors the free sessions door sits beside the
    * weekly clubs door in glow, and the two are told apart by their glyphs
    * and their names, as an admin tells the rows apart.
    */
@@ -157,7 +156,7 @@ export type ShopOfferingId = "birthday_party" | "gift_card" | "merch";
 
 /**
  * Shop offering → Yty family and glyph: what the shop's coming-soon doors
- * wear, beside the product kinds' doors (owner ruling, 2026-12-17).
+ * wear, beside the product kinds' doors.
  *
  * The same rules hold as for the kinds above: coloured only where no Yty
  * element is shown, and only beside the offering's own name. **When an
