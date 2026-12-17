@@ -22,6 +22,7 @@ import {
   FAMILY_CLASSES,
   PRODUCT_TYPE_PRESENTATION,
 } from "@/components/admin/dashboard/product-type-presentation";
+import { COVER_HOVER_ZOOM } from "@/components/ui/cover-hover-zoom";
 import { cn } from "@/lib/cn";
 import { CATEGORY_TYPE, type ShopCategory } from "./shop-categories";
 import { FINDER_BAR_ID } from "./product-browse-finder-bar";
@@ -37,8 +38,9 @@ import { useShopCategories } from "./use-shop-categories";
 // as its one accent, and only where it marks state or an action — the trust
 // list's ticks, a lit door's edge, the "Coming soon" marks, the free
 // sessions door's way in. Each door's glyph is in its own colour from
-// SOG-UI's tone grammar, a product type's or a coming-soon offering's, which
-// the budget allows a mark beside its own name (owner ruling, 2026-12-17).
+// SOG-UI's tone grammar, a product type's or a coming-soon offering's: beside
+// the door's title it names the door rather than drawing the eye, so the
+// budget does not count it as a second accent.
 //
 // Artwork: every door and both coming-soon panels hold a picture the product
 // team made for that placement, in a frame of a fixed shape, so the picture
@@ -260,7 +262,7 @@ function ShopDoors() {
 
 /** A door's glyph tile: the plain lifted fill with no edge, even where the
  *  glyph is inked in a hue, because the door's title beside it names what the
- *  glyph marks (SOG-UI's declared departure for a tile beside its own name).
+ *  glyph marks, so per SOG-UI's glyph tile rule it needs no edge.
  *  Sized by the door it sits in. */
 function DoorGlyph({ icon: Icon, ink, className, glyphClassName }: {
   icon: LucideIcon;
@@ -302,13 +304,18 @@ function Art({
 }) {
   const { aspect, sizes } = ART_FRAME[frame];
   return (
-    <Image
-      src={ART_PICTURE[placement]}
-      alt=""
-      sizes={sizes}
-      loading={eager ? "eager" : "lazy"}
-      className={cn("w-full shrink-0 bg-lifted", aspect, className)}
-    />
+    // The frame clips, so the picture leaning in stays inside it. Every door
+    // and panel leans its picture in when pointed at, the ones that open
+    // nothing included (owner ruling, 2026-12-17; `COVER_HOVER_ZOOM`).
+    <span className={cn("block w-full shrink-0 overflow-hidden bg-lifted", aspect, className)}>
+      <Image
+        src={ART_PICTURE[placement]}
+        alt=""
+        sizes={sizes}
+        loading={eager ? "eager" : "lazy"}
+        className={cn("h-full w-full", COVER_HOVER_ZOOM)}
+      />
+    </span>
   );
 }
 
@@ -355,7 +362,7 @@ function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: stri
     </>
   );
   if (door.onClick === undefined) {
-    return <div className={cn(shape, "border-border")}>{body}</div>;
+    return <div className={cn(shape, "group border-border")}>{body}</div>;
   }
   return (
     <button
@@ -364,7 +371,7 @@ function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: stri
       aria-pressed={door.active}
       className={cn(
         shape,
-        "transition-colors hover:bg-hover",
+        "group transition-colors hover:bg-hover",
         door.active ? "border-act" : "border-border",
       )}
     >
@@ -441,7 +448,7 @@ function ComingSoonPanel({
       // ruling, 2026-12-14). It takes the panel's inner radius at the top
       // rather than the panel clipping it, because the badge rides over the
       // panel's top edge, as on the doors.
-      className="relative scroll-mt-[calc(var(--header-height)+1rem)] rounded-xl border border-border bg-card"
+      className="group relative scroll-mt-[calc(var(--header-height)+1rem)] rounded-xl border border-border bg-card"
     >
       <Art
         placement={art}
