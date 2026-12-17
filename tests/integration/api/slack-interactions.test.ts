@@ -498,7 +498,7 @@ function formValues({
   };
 }
 
-function feedbackView(command = "/feedback", values = formValues()) {
+function feedbackView(command = "/feedback-sogverse", values = formValues()) {
   return {
     id: VIEW_ID,
     callback_id: "feedback",
@@ -511,7 +511,7 @@ function interactionBody(payload: Record<string, unknown>): string {
   return new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
 }
 
-function submissionBody(command = "/feedback", values = formValues()): string {
+function submissionBody(command = "/feedback-sogverse", values = formValues()): string {
   return interactionBody({
     type: "view_submission",
     user: { id: "U0123ABC", username: "kyle.sog", team_id: "T0123" },
@@ -526,7 +526,7 @@ function categoryPickBody(category = "feature"): string {
     user: { id: "U0123ABC", username: "kyle.sog", team_id: "T0123" },
     team: { id: "T0123" },
     container: { type: "view", view_id: VIEW_ID },
-    view: feedbackView("/feedback-staging", formValues({ category })),
+    view: feedbackView("/feedback-sogverse-staging", formValues({ category })),
     actions: [
       {
         type: "static_select",
@@ -545,7 +545,7 @@ function sentTo(sent: ReturnType<typeof sentRequests>, ending: string) {
 
 describe("POST /api/slack/interactions — the feedback command", () => {
   it("opens the form for a linked admin in the feedback channel", async () => {
-    const { response, sent } = await run(slackRequest(slashCommandBody("/feedback")));
+    const { response, sent } = await run(slackRequest(slashCommandBody("/feedback-sogverse")));
 
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("");
@@ -554,25 +554,25 @@ describe("POST /api/slack/interactions — the feedback command", () => {
     expect(sent[0].authorization).toBe("Bearer xoxb-test");
     expect(sent[0].body).toMatchObject({
       trigger_id: "13345224609.738474920.8088930838d88f008e0",
-      view: { type: "modal", callback_id: "feedback", private_metadata: "/feedback" },
+      view: { type: "modal", callback_id: "feedback", private_metadata: "/feedback-sogverse" },
     });
     expect(mockLinkedAdmin).toHaveBeenCalledWith({ p_slack_user_id: "U0123ABC" });
   });
 
   it("remembers that staging's command opened it", async () => {
-    const { sent } = await run(slackRequest(slashCommandBody("/feedback-staging")));
+    const { sent } = await run(slackRequest(slashCommandBody("/feedback-sogverse-staging")));
 
-    expect(sent[0].body.view.private_metadata).toBe("/feedback-staging");
+    expect(sent[0].body.view.private_metadata).toBe("/feedback-sogverse-staging");
   });
 
   it("tells the caller where it works when run in any other channel, and opens nothing", async () => {
-    const { sent } = await run(slackRequest(slashCommandBody("/feedback", "C0OTHER")));
+    const { sent } = await run(slackRequest(slashCommandBody("/feedback-sogverse", "C0OTHER")));
 
     expect(sent).toHaveLength(1);
     expect(sent[0].url).toBe(RESPONSE_URL);
     expect(sent[0].body).toMatchObject({
       response_type: "ephemeral",
-      text: "Use /feedback in <#C0AN1584HU7>.",
+      text: "Use /feedback-sogverse in <#C0AN1584HU7>.",
     });
     expect(mockLinkedAdmin).not.toHaveBeenCalled();
   });
@@ -580,13 +580,13 @@ describe("POST /api/slack/interactions — the feedback command", () => {
   it("answers an unlinked caller with a fresh link and no form", async () => {
     mockLinkedAdmin.mockResolvedValue(NOT_LINKED);
 
-    const { sent } = await run(slackRequest(slashCommandBody("/feedback-staging")));
+    const { sent } = await run(slackRequest(slashCommandBody("/feedback-sogverse-staging")));
 
     expect(sentTo(sent, "views.open")).toHaveLength(0);
     expect(sent).toHaveLength(1);
     expect(sent[0].url).toBe(RESPONSE_URL);
     expect(sent[0].body.text).toContain("isn't linked to a School of Gaming admin account yet");
-    expect(sent[0].body.text).toContain("run /feedback-staging again");
+    expect(sent[0].body.text).toContain("run /feedback-sogverse-staging again");
     expect(/^(.+)\/link-slack\?token=[A-Za-z0-9_-]{43}$/.exec(buttonUrl(sent[0].body))?.[1]).toBe(
       SITE_ORIGIN,
     );
@@ -601,7 +601,7 @@ describe("POST /api/slack/interactions — the feedback command", () => {
       error: { code: "57014", message: "canceling statement due to statement timeout" },
     });
 
-    const { sent } = await run(slackRequest(slashCommandBody("/feedback")));
+    const { sent } = await run(slackRequest(slashCommandBody("/feedback-sogverse")));
 
     expect(sentTo(sent, "views.open")).toHaveLength(0);
     expect(mockInsert).not.toHaveBeenCalled();
@@ -616,7 +616,7 @@ describe("POST /api/slack/interactions — the feedback command", () => {
         : answerFetch(String(url)),
     );
 
-    const { sent } = await run(slackRequest(slashCommandBody("/feedback")));
+    const { sent } = await run(slackRequest(slashCommandBody("/feedback-sogverse")));
 
     const reply = sent.find((request) => request.url === RESPONSE_URL);
     expect(reply?.body.text).toContain("couldn't open the feedback form");
@@ -634,7 +634,7 @@ describe("POST /api/slack/interactions — the feedback form", () => {
     expect(sent[0].url).toBe("https://slack.com/api/views.update");
     expect(sent[0].body).toMatchObject({
       view_id: VIEW_ID,
-      view: { callback_id: "feedback", private_metadata: "/feedback-staging" },
+      view: { callback_id: "feedback", private_metadata: "/feedback-sogverse-staging" },
     });
     expect(sent[0].body).not.toHaveProperty("hash");
     expect(JSON.stringify(sent[0].body.view)).toContain("What's the idea?");
@@ -682,7 +682,7 @@ describe("POST /api/slack/interactions — the feedback form", () => {
   });
 
   it("labels an issue from staging's command as a test", async () => {
-    const { sent } = await run(slackRequest(submissionBody("/feedback-staging")));
+    const { sent } = await run(slackRequest(submissionBody("/feedback-sogverse-staging")));
 
     const [issueRequest] = sentTo(sent, "/repos/School-of-Gaming/Sogverse/issues");
     expect(issueRequest.body.labels).toEqual(["bug", "staging test"]);
@@ -754,7 +754,7 @@ describe("POST /api/slack/interactions — the feedback form", () => {
 
   it("keeps a form with a blank summary open, with the field marked", async () => {
     const response = await POST(
-      slackRequest(submissionBody("/feedback", formValues({ summary: "   " }))),
+      slackRequest(submissionBody("/feedback-sogverse", formValues({ summary: "   " }))),
     );
 
     expect(response.status).toBe(200);

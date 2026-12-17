@@ -31,7 +31,7 @@ describe("feedbackCredit", () => {
 
 describe("buildFeedbackIssue", () => {
   it("titles the issue with the summary and labels it with the category", () => {
-    const issue = buildFeedbackIssue({ draft: DRAFT, command: "/feedback", credit: CREDIT });
+    const issue = buildFeedbackIssue({ draft: DRAFT, command: "/feedback-sogverse", credit: CREDIT });
 
     expect(issue.title).toBe("Email search finds nobody");
     expect(issue.labels).toEqual(["bug"]);
@@ -40,7 +40,7 @@ describe("buildFeedbackIssue", () => {
   it("adds the staging test label from staging's command", () => {
     const issue = buildFeedbackIssue({
       draft: DRAFT,
-      command: "/feedback-staging",
+      command: "/feedback-sogverse-staging",
       credit: CREDIT,
     });
 
@@ -48,7 +48,7 @@ describe("buildFeedbackIssue", () => {
   });
 
   it("writes the details, who first ran into it, then the credit under a rule", () => {
-    const { body } = buildFeedbackIssue({ draft: DRAFT, command: "/feedback", credit: CREDIT });
+    const { body } = buildFeedbackIssue({ draft: DRAFT, command: "/feedback-sogverse", credit: CREDIT });
 
     expect(body).toBe(
       [
@@ -63,7 +63,7 @@ describe("buildFeedbackIssue", () => {
   it("leaves out who first ran into it when it was the reporter", () => {
     const { body } = buildFeedbackIssue({
       draft: { ...DRAFT, firstRanInto: "me" },
-      command: "/feedback",
+      command: "/feedback-sogverse",
       credit: CREDIT,
     });
 
@@ -73,7 +73,7 @@ describe("buildFeedbackIssue", () => {
   it("leaves out empty details", () => {
     const { body } = buildFeedbackIssue({
       draft: { ...DRAFT, details: "" },
-      command: "/feedback",
+      command: "/feedback-sogverse",
       credit: CREDIT,
     });
 
@@ -83,7 +83,7 @@ describe("buildFeedbackIssue", () => {
   it("is only the credit when there is nothing else to say", () => {
     const { body } = buildFeedbackIssue({
       draft: { ...DRAFT, details: "", firstRanInto: "me" },
-      command: "/feedback",
+      command: "/feedback-sogverse",
       credit: CREDIT,
     });
 
@@ -161,10 +161,10 @@ describe("the reporter's replies", () => {
   });
 
   it("names the command typed and the channel it works in", () => {
-    expect(buildFeedbackWrongChannelReply("/feedback-staging")).toMatchObject({
+    expect(buildFeedbackWrongChannelReply("/feedback-sogverse-staging")).toMatchObject({
       response_type: "ephemeral",
       replace_original: false,
-      text: "Use /feedback-staging in <#C0AN1584HU7>.",
+      text: "Use /feedback-sogverse-staging in <#C0AN1584HU7>.",
     });
   });
 });

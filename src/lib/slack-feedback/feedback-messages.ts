@@ -51,7 +51,7 @@ export function buildFeedbackIssue({
     title: draft.summary,
     body: [...above, ...footer].join("\n\n"),
     labels:
-      command === "/feedback-staging" ? [draft.category, STAGING_TEST_LABEL] : [draft.category],
+      command === "/feedback-sogverse-staging" ? [draft.category, STAGING_TEST_LABEL] : [draft.category],
   };
 }
 

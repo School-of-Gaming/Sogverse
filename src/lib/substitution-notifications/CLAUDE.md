@@ -203,7 +203,7 @@ the same shape. For each, at api.slack.com/apps:
    after the app is **reinstalled** to the workspace, which mints the token again.
 2. **Interactivity** on, and **two slash commands**, all with the request URL
    `https://<host>/api/slack/interactions` — `staging.sog.gg` or `sog.gg`. The commands
-   are `/link-staging` and `/feedback-staging` on staging, `/link` and `/feedback` on
+   are `/link-staging` and `/feedback-sogverse-staging` on staging, `/link` and `/feedback-sogverse` on
    prod, so both fit in one workspace; the route reads the name.
 3. **Install** to the workspace (it may need a workspace admin's approval). The Bot User
    OAuth Token (`xoxb-…`) is `SLACK_BOT_TOKEN`; Basic Information → Signing Secret is

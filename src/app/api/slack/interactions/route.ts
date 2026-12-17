@@ -43,8 +43,8 @@ import { getOrigin } from "@/lib/url";
  * - **Commands are told apart by name.** The staging and prod apps name theirs
  *   differently so both can live in one workspace. `/link` and `/link-staging`
  *   mint a one-time token bound to the caller's Slack account and answer with
- *   a button to the page where a signed-in admin spends it. `/feedback` and
- *   `/feedback-staging` open the feedback form (`src/lib/slack-feedback/`),
+ *   a button to the page where a signed-in admin spends it. `/feedback-sogverse` and
+ *   `/feedback-sogverse-staging` open the feedback form (`src/lib/slack-feedback/`),
  *   whose category pick and submission come back here as interactions. Any
  *   other command is acknowledged and ignored.
  * - **Accept on an offer** approves it as the admin the presser's Slack

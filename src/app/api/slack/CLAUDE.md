@@ -19,7 +19,7 @@ interaction — and acknowledges anything it cannot place without acting on it.
   acted sees it. A success needs no reply: the channel's message changing is the answer.
 - **A command is told apart by its name.** Staging's app names its commands with a
   `-staging` suffix and prod's without, so both fit in one workspace: `/link` and
-  `/link-staging` are the link command, `/feedback` and `/feedback-staging` the feedback
+  `/link-staging` are the link command, `/feedback-sogverse` and `/feedback-sogverse-staging` the feedback
   command. Any other name is acknowledged and ignored.
 
 ## Accept acts as the linked admin
@@ -33,7 +33,7 @@ refusals, in English, naming nobody — the press carries only an offer id.
 
 ## Feedback acts as the linked admin too
 
-`/feedback` opens a form whose submission files a GitHub issue credited to the linked
+`/feedback-sogverse` opens a form whose submission files a GitHub issue credited to the linked
 admin, by name, "via Slack" (`src/lib/slack-feedback/` has the form, the issue and the
 GitHub App). It is the admin an Accept press acts as: which one a Slack user acts as is
 decided once, in the database, and feedback asks a service-role function for that admin's

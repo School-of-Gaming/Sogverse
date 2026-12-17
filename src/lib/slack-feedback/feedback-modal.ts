@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { SlackBlock } from "@/lib/substitution-notifications/slack-message";
 
 /**
- * **The feedback form** an admin opens with `/feedback` — the modal itself, and
+ * **The feedback form** an admin opens with `/feedback-sogverse` — the modal itself, and
  * reading back what Slack sends about it: a category picked (which redraws the
  * form) and the form submitted.
  *
@@ -14,12 +14,12 @@ import type { SlackBlock } from "@/lib/substitution-notifications/slack-message"
 export const FEEDBACK_CHANNEL_ID = "C0AN1584HU7";
 
 /**
- * The commands that open the form: production's app registers `/feedback`,
- * staging's `/feedback-staging`, so both fit in one workspace. The view
+ * The commands that open the form: production's app registers `/feedback-sogverse`,
+ * staging's `/feedback-sogverse-staging`, so both fit in one workspace. The view
  * remembers which one opened it, and an issue filed from staging's is labelled
  * as a test.
  */
-const FEEDBACK_COMMANDS = ["/feedback", "/feedback-staging"] as const;
+const FEEDBACK_COMMANDS = ["/feedback-sogverse", "/feedback-sogverse-staging"] as const;
 export type FeedbackCommand = (typeof FEEDBACK_COMMANDS)[number];
 
 export function isFeedbackCommand(name: string): name is FeedbackCommand {

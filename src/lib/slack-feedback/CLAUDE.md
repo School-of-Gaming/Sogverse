@@ -1,6 +1,6 @@
 # Slack feedback
 
-`/feedback` in the team's Sogverse Slack channel opens a form; its submission becomes a
+`/feedback-sogverse` in the team's Sogverse Slack channel opens a form; its submission becomes a
 GitHub issue in `School-of-Gaming/Sogverse`, filed by a GitHub App, and the channel sees the
 whole of it with the link. Who may run it and how the Slack app answers is
 `src/app/api/slack/`; this directory is the form, what a submission becomes, and the
@@ -17,7 +17,7 @@ filed as typed.
 ## The form
 
 - **One channel, hardcoded, for both apps.** Staging's and prod's commands share the
-  channel; an issue filed through staging's (`/feedback-staging`) carries the `staging
+  channel; an issue filed through staging's (`/feedback-sogverse-staging`) carries the `staging
   test` label besides its category, and its issues are deleted by hand once checked.
 - **The view remembers the command that opened it** in its `private_metadata`, which
   Slack signs with the rest of the payload, so the submission knows which label to add.

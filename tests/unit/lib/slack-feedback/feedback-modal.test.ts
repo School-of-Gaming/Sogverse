@@ -74,7 +74,7 @@ function view(overrides: Record<string, unknown> = {}) {
   return {
     id: "V0123",
     callback_id: "feedback",
-    private_metadata: "/feedback",
+    private_metadata: "/feedback-sogverse",
     state: { values: stateValues() },
     ...overrides,
   };
@@ -82,12 +82,12 @@ function view(overrides: Record<string, unknown> = {}) {
 
 describe("buildFeedbackModal", () => {
   it("is the one-screen Feedback form, remembering the command that opened it", () => {
-    const modal = buildFeedbackModal({ command: "/feedback-staging", category: null });
+    const modal = buildFeedbackModal({ command: "/feedback-sogverse-staging", category: null });
 
     expect(modal).toMatchObject({
       type: "modal",
       callback_id: "feedback",
-      private_metadata: "/feedback-staging",
+      private_metadata: "/feedback-sogverse-staging",
       title: { text: "Feedback" },
     });
     expect(blocksOf(modal).map((block) => block.label.text)).toEqual([
@@ -99,7 +99,7 @@ describe("buildFeedbackModal", () => {
   });
 
   it("lists the four categories by their GitHub labels, and redraws when one is picked", () => {
-    const [category] = blocksOf(buildFeedbackModal({ command: "/feedback", category: null }));
+    const [category] = blocksOf(buildFeedbackModal({ command: "/feedback-sogverse", category: null }));
 
     expect(category.dispatch_action).toBe(true);
     expect(category.element.options?.map((o) => [o.value, o.text.text])).toEqual([
@@ -111,7 +111,7 @@ describe("buildFeedbackModal", () => {
   });
 
   it("starts who-ran-into-it on Me", () => {
-    const who = blocksOf(buildFeedbackModal({ command: "/feedback", category: null }))[2];
+    const who = blocksOf(buildFeedbackModal({ command: "/feedback-sogverse", category: null }))[2];
 
     expect(who.element.initial_option?.value).toBe("me");
     expect(who.element.options?.map((o) => o.text.text)).toEqual([
@@ -124,7 +124,7 @@ describe("buildFeedbackModal", () => {
   });
 
   it("caps the summary at GitHub's title limit and keeps the details optional", () => {
-    const blocks = blocksOf(buildFeedbackModal({ command: "/feedback", category: null }));
+    const blocks = blocksOf(buildFeedbackModal({ command: "/feedback-sogverse", category: null }));
 
     expect(blocks[1].element.max_length).toBe(256);
     expect(blocks[3].optional).toBe(true);
@@ -136,7 +136,7 @@ describe("buildFeedbackModal", () => {
     ["feature", "What's the idea?", "What should Sogverse do"],
     ["idea", "What's the idea?", "why does it matter for SOG"],
   ] as const)("asks for %s's details in its own words", (category, label, placeholder) => {
-    const details = detailsOf(buildFeedbackModal({ command: "/feedback", category }));
+    const details = detailsOf(buildFeedbackModal({ command: "/feedback-sogverse", category }));
 
     expect(details.label.text).toBe(label);
     expect(details.element.placeholder?.text).toContain(placeholder);
@@ -144,21 +144,21 @@ describe("buildFeedbackModal", () => {
 
   it("keeps every placeholder under Slack's 150 characters", () => {
     for (const category of [null, "bug", "issue", "feature", "idea"] as const) {
-      const details = detailsOf(buildFeedbackModal({ command: "/feedback", category }));
+      const details = detailsOf(buildFeedbackModal({ command: "/feedback-sogverse", category }));
       expect(details.element.placeholder?.text.length).toBeLessThanOrEqual(150);
     }
   });
 
   it("always warns that the issue is public", () => {
     for (const category of [null, "bug"] as const) {
-      const details = detailsOf(buildFeedbackModal({ command: "/feedback", category }));
+      const details = detailsOf(buildFeedbackModal({ command: "/feedback-sogverse", category }));
       expect(details.hint?.text).toContain("This becomes a public GitHub issue.");
     }
   });
 
   it("keeps every block and element id across a redraw, so what was typed survives", () => {
     const ids = (category: "bug" | null) =>
-      blocksOf(buildFeedbackModal({ command: "/feedback", category })).map((block) => [
+      blocksOf(buildFeedbackModal({ command: "/feedback-sogverse", category })).map((block) => [
         block.block_id,
         block.element.action_id,
       ]);
@@ -180,7 +180,7 @@ describe("feedbackInteraction", () => {
     ).toEqual({
       kind: "pick",
       viewId: "V0123",
-      command: "/feedback",
+      command: "/feedback-sogverse",
       category: "feature",
     });
   });
@@ -191,13 +191,13 @@ describe("feedbackInteraction", () => {
         type: "view_submission",
         user: { id: "U0123ABC" },
         view: view({
-          private_metadata: "/feedback-staging",
+          private_metadata: "/feedback-sogverse-staging",
           state: { values: stateValues({ summary: "  Email search finds nobody ", details: "\n x \n" }) },
         }),
       }),
     ).toEqual({
       kind: "submit",
-      command: "/feedback-staging",
+      command: "/feedback-sogverse-staging",
       userId: "U0123ABC",
       draft: {
         category: "bug",
