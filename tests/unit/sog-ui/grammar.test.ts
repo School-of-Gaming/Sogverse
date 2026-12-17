@@ -4,6 +4,7 @@ import { YTY_FAMILIES } from "../../../packages/sog-ui/src/tokens/brand";
 import {
   PRODUCT_KIND_GRAMMAR,
   ROLE_GRAMMAR,
+  SHOP_OFFERING_GRAMMAR,
   YTY_ELEMENT_GRAMMAR,
 } from "../../../packages/sog-ui/src/tokens/grammar";
 
@@ -37,6 +38,35 @@ describe("PRODUCT_KIND_GRAMMAR", () => {
   it("gives every kind a glyph of its own", () => {
     const glyphs = rows.map(([, row]) => row.glyph);
     expect(new Set(glyphs).size).toBe(rows.length);
+  });
+});
+
+/**
+ * The shop offering table, on the kind table's principle and beside it.
+ *
+ * An offering's door stands among the kinds' doors in the shop, and its row
+ * moves to the kind table with the same glyph when it becomes a product, so
+ * no offering may share a glyph with another offering or with any kind: two
+ * doors would be drawn alike, and the move would break the kind table's own
+ * check.
+ */
+describe("SHOP_OFFERING_GRAMMAR", () => {
+  const rows = Object.entries(SHOP_OFFERING_GRAMMAR);
+
+  it("maps every offering to a family the palette ships", () => {
+    for (const [offering, row] of rows) {
+      expect(YTY_FAMILIES, `${offering} names a family that exists`).toHaveProperty(
+        row.family,
+      );
+    }
+  });
+
+  it("gives every offering a glyph no other offering or kind wears", () => {
+    const glyphs = [
+      ...Object.values(PRODUCT_KIND_GRAMMAR),
+      ...rows.map(([, row]) => row),
+    ].map((row) => row.glyph);
+    expect(new Set(glyphs).size).toBe(glyphs.length);
   });
 });
 

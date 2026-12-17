@@ -144,9 +144,10 @@ export const PRODUCT_KIND_GRAMMAR = {
    * Glow, as the consumer club it is a first taste of: the same community, met
    * once. Its mark is the ticket — one session, booked.
    *
-   * It shares the club's family on families' surfaces too: on the shop's doors the free sessions door sits beside the
-   * weekly clubs door in glow, and the two are told apart by their glyphs
-   * and their names, as an admin tells the rows apart.
+   * It shares the club's family on families' surfaces too: on the shop's
+   * doors the free sessions door sits beside the weekly clubs door in glow,
+   * and the two are told apart by their glyphs and their names, as an admin
+   * tells the rows apart.
    */
   trial: { family: "glow", glyph: Ticket },
 } as const satisfies Record<ProductKindId, GrammarRow>;
@@ -172,9 +173,9 @@ export const SHOP_OFFERING_GRAMMAR = {
   gift_card: { family: "glow", glyph: Gift },
   /**
    * No family's meaning is about merchandise. Merch takes wit because it is
-   * the one family no other door in the shop wears, which keeps the doors told
-   * apart; that is stated rather than dressed up as a fit, as the event row's
-   * is.
+   * the one family no other door in the shop wears, so the four families each
+   * appear on the doors at least once; that is stated rather than dressed up
+   * as a fit, as the event row's is.
    */
   merch: { family: "wit", glyph: Shirt },
 } as const satisfies Record<ShopOfferingId, GrammarRow>;
