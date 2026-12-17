@@ -699,8 +699,8 @@ describe("POST /api/slack/interactions — the feedback form", () => {
       "Something's broken",
       "Parent",
       "Searched for a parent by email.",
-      "Timo Kaski",
-      `<${ISSUE_URL}|#212 Email search finds nobody>`,
+      "Timo Kaski via Slack",
+      `<${ISSUE_URL}|#212>`,
     ]) {
       expect(posted).toContain(part);
     }

@@ -6,10 +6,7 @@ import {
   respond,
   updateSlackView,
 } from "@/lib/slack-api.server";
-import {
-  mintSlackLinkUrl,
-  type SlackCaller,
-} from "@/lib/slack-link-token.server";
+import { mintSlackLinkUrl, type SlackCaller } from "@/lib/slack-link-token.server";
 import { findSlackLinkedAdmin } from "@/lib/slack-linked-admin.server";
 import {
   buildSlackFeedbackLinkFirstReply,
@@ -24,7 +21,6 @@ import {
   buildFeedbackNotFiledReply,
   buildFeedbackWrongChannelReply,
   feedbackCredit,
-  feedbackReporter,
 } from "./feedback-messages";
 import {
   FEEDBACK_CHANNEL_ID,
@@ -42,8 +38,7 @@ import { fileGitHubIssue, type FiledGitHubIssue } from "./github-issues.server";
  * channel, and logged.
  */
 
-const FORM_FAILED =
-  "Sorry, I couldn't open the feedback form. Try again in a moment.";
+const FORM_FAILED = "Sorry, I couldn't open the feedback form. Try again in a moment.";
 const LINK_FAILED =
   "Your Slack account isn't linked to a School of Gaming admin account yet, and I couldn't create a link right now. Try again in a moment.";
 const NOT_FILED = "Your feedback wasn't filed. Try again in a moment.";
@@ -65,10 +60,7 @@ export interface FeedbackCommandRun {
  * The `trigger_id` lives three seconds, so the one read before it is spent is
  * the linked-admin check.
  */
-export async function answerFeedbackCommand(
-  run: FeedbackCommandRun,
-  origin: string,
-): Promise<void> {
+export async function answerFeedbackCommand(run: FeedbackCommandRun, origin: string): Promise<void> {
   if (run.channelId !== FEEDBACK_CHANNEL_ID) {
     await respond(run.responseUrl, buildFeedbackWrongChannelReply(run.command));
     return;
@@ -78,25 +70,16 @@ export async function answerFeedbackCommand(
       await respond(run.responseUrl, await linkFirstReply(origin, run));
       return;
     }
-    await openSlackView(
-      run.triggerId,
-      buildFeedbackModal({ command: run.command, category: null }),
-    );
+    await openSlackView(run.triggerId, buildFeedbackModal({ command: run.command, category: null }));
   } catch (error) {
     console.error("Slack feedback: the form did not open:", error);
     await respond(run.responseUrl, buildSlackRefusalReply(FORM_FAILED));
   }
 }
 
-async function linkFirstReply(
-  origin: string,
-  run: FeedbackCommandRun,
-): Promise<SlackEphemeralReply> {
+async function linkFirstReply(origin: string, run: FeedbackCommandRun): Promise<SlackEphemeralReply> {
   try {
-    return buildSlackFeedbackLinkFirstReply(
-      await mintSlackLinkUrl(origin, run.caller),
-      run.command,
-    );
+    return buildSlackFeedbackLinkFirstReply(await mintSlackLinkUrl(origin, run.caller), run.command);
   } catch (error) {
     console.error("Slack link token error:", error);
     return buildSlackRefusalReply(LINK_FAILED);
@@ -109,9 +92,7 @@ async function linkFirstReply(
  * refusal leaves the form as it was — still usable, its details field worded
  * for the earlier pick — so it is only logged.
  */
-export async function redrawFeedbackModal(
-  pick: FeedbackCategoryPick,
-): Promise<void> {
+export async function redrawFeedbackModal(pick: FeedbackCategoryPick): Promise<void> {
   try {
     await updateSlackView(
       pick.viewId,
@@ -129,58 +110,35 @@ export async function redrawFeedbackModal(
  * reporter a private note with the link; a failure to file tells the reporter
  * alone, with what they wrote.
  */
-export async function fileFeedback(
-  submission: FeedbackSubmission,
-): Promise<void> {
+export async function fileFeedback(submission: FeedbackSubmission): Promise<void> {
   const { draft } = submission;
   let issue: FiledGitHubIssue;
-  let reporter: string;
+  let credit: string;
   try {
     const admin = await findSlackLinkedAdmin(submission.userId);
     if (admin === null) {
-      await tellReporter(
-        submission.userId,
-        buildFeedbackNotFiledReply(NOT_FILED_UNLINKED, draft),
-      );
+      await tellReporter(submission.userId, buildFeedbackNotFiledReply(NOT_FILED_UNLINKED, draft));
       return;
     }
-    reporter = feedbackReporter(admin);
-    issue = await fileGitHubIssue(
-      buildFeedbackIssue({
-        draft,
-        command: submission.command,
-        credit: feedbackCredit(reporter),
-      }),
-    );
+    credit = feedbackCredit(admin);
+    issue = await fileGitHubIssue(buildFeedbackIssue({ draft, command: submission.command, credit }));
   } catch (error) {
     console.error("Slack feedback: not filed:", error);
-    await tellReporter(
-      submission.userId,
-      buildFeedbackNotFiledReply(NOT_FILED, draft),
-    );
+    await tellReporter(submission.userId, buildFeedbackNotFiledReply(NOT_FILED, draft));
     return;
   }
 
   // The issue stands whatever happens here, so each post is tried on its own.
   try {
-    await postSlackBlocks(
-      FEEDBACK_CHANNEL_ID,
-      buildFeedbackChannelMessage({ draft, reporter, issue }),
-    );
+    await postSlackBlocks(FEEDBACK_CHANNEL_ID, buildFeedbackChannelMessage({ draft, credit, issue }));
   } catch (error) {
-    console.error(
-      `Slack feedback: #${issue.number} filed, but the channel post failed:`,
-      error,
-    );
+    console.error(`Slack feedback: #${issue.number} filed, but the channel post failed:`, error);
   }
   await tellReporter(submission.userId, buildFeedbackFiledReply(issue));
 }
 
 /** A private note to the reporter in the feedback channel; a failure has nowhere left to go but the log. */
-async function tellReporter(
-  userId: string,
-  message: SlackMessage,
-): Promise<void> {
+async function tellReporter(userId: string, message: SlackMessage): Promise<void> {
   try {
     await postSlackEphemeral(FEEDBACK_CHANNEL_ID, userId, message);
   } catch (error) {
