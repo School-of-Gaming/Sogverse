@@ -30,6 +30,7 @@ vi.mock("@/lib/gamer-welcome.server", () => ({
 }));
 
 import { POST } from "@/app/api/gamers/[id]/verification/send/route";
+import { expectLogged } from "../../helpers/console";
 
 const PARENT_ID = "11111111-1111-4111-8111-111111111111";
 const GAMER_ID = "22222222-2222-4222-8222-222222222222";
@@ -207,12 +208,11 @@ describe("POST /api/gamers/[id]/verification/send", () => {
     // already exists: a parent who pressed "send it again" and got a 200 while
     // nothing left the building has been told the opposite of what happened.
     mockSendGamerWelcomeEmail.mockRejectedValue(new Error("brevo is down"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const [req, ctx] = createRequest();
     const response = await POST(req, ctx);
 
     expect(response.status).toBe(500);
-    spy.mockRestore();
+    expectLogged("error", "verification/send] unhandled failure: Error: brevo is down");
   });
 });

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { POST } from "@/app/api/gamers/create/route";
 import { NextResponse } from "next/server";
 import { advertisedProductDetails } from "@/lib/marketing-events";
+import { expectLogged } from "../../helpers/console";
 
 // --- Mocks ---
 
@@ -239,6 +240,7 @@ describe("POST /api/gamers/create — v1 minimal body (auto-generated email, pas
     // account depends on: without it the gamer is created unconfirmed and the
     // parent's switch into them fails.
     expect(mockCreateUser.mock.calls[0][0]).toMatchObject({ email_confirm: true });
+    expectLogged("error", "gamer creation: createUser failed { message: 'mock-stop' }");
   });
 
   it("rejects an invalid gender value", async () => {
@@ -270,12 +272,13 @@ describe("POST /api/gamers/create — v1 minimal body (auto-generated email, pas
     );
 
     // 400 from createUser's mock-stop, not from a gender validation error.
-    // The provider's own message is logged rather than forwarded now, so the
+    // The provider's own message is logged rather than forwarded, so the
     // body is this route's own copy — what matters here is that no gender
     // issue was raised on the way.
     const data = await response.json();
     expect(data.error).not.toContain("gender");
     expect(response.status).toBe(400);
+    expectLogged("error", "gamer creation: createUser failed { message: 'mock-stop' }");
   });
 });
 
@@ -342,6 +345,7 @@ describe("POST /api/gamers/create — atomic create_gamer RPC", () => {
       // No code on any failure — the client has one localized generic and uses it.
       expect(data.code).toBeUndefined();
       expect(mockDeleteUser).toHaveBeenCalledWith("new-gamer-id");
+      expectLogged("error", `create_gamer RPC failed { code: '${code}', message: '${message}' }`);
     },
   );
 });
@@ -522,7 +526,6 @@ describe("POST /api/gamers/create — the sign-in modes", () => {
 
   it("a failed welcome mail does not fail the creation", async () => {
     mockSendGamerWelcomeEmail.mockRejectedValue(new Error("brevo is down"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(
       createRequest({ ...base, signIn: "email", email: "aino@example.com" }),
@@ -532,7 +535,7 @@ describe("POST /api/gamers/create — the sign-in modes", () => {
     // link can be sent again from the child's card.
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ gamerId: "new-gamer-id" });
-    spy.mockRestore();
+    expectLogged("error", "gamer creation: welcome email failed Error: brevo is down");
   });
 
   // -- The pairing rules, refused by the schema before anything is created --
@@ -610,6 +613,7 @@ describe("POST /api/gamers/create — the sign-in modes", () => {
     // In username mode the address IS the username, so naming the email field
     // would point at a form field this parent does not have.
     expect(data.code).toBe("USERNAME_TAKEN");
+    expectLogged("error", "gamer creation: createUser failed { code: 'email_exists', message: 'email already registered' }");
   });
 
   // A direct GoTrue sign-up on the synthetic domain leaves an auth row with no
@@ -627,7 +631,6 @@ describe("POST /api/gamers/create — the sign-in modes", () => {
         error: null,
       });
     mockLeftoverDelete.mockResolvedValueOnce({ data: LEFTOVER_ID, error: null });
-    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const response = await POST(
       createRequest({
@@ -648,7 +651,7 @@ describe("POST /api/gamers/create — the sign-in modes", () => {
       "create_gamer",
       expect.objectContaining({ p_gamer_id: "new-gamer-id" }),
     );
-    spy.mockRestore();
+    expectLogged("warn", `[auth-email] deleted leftover auth user ${LEFTOVER_ID}, which held an address another write needed`);
   });
 
   it("answers 409 EMAIL_TAKEN when the address already has an account", async () => {
@@ -664,6 +667,7 @@ describe("POST /api/gamers/create — the sign-in modes", () => {
 
     expect(response.status).toBe(409);
     expect(data.code).toBe("EMAIL_TAKEN");
+    expectLogged("error", "gamer creation: createUser failed { code: 'email_exists', message: 'email already registered' }");
   });
 
   it("answers 403 PIN_REQUIRED when the family holds no PIN, and unwinds the auth user", async () => {
@@ -824,7 +828,6 @@ describe("POST /api/gamers/create — the child-added conversion", () => {
 
   it("reports nothing when the child was not created", async () => {
     mockRpc.mockResolvedValue({ error: { code: "XX000", message: "boom" } });
-    vi.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await POST(
       createRequest({ ...validBody, productId: PRODUCT_ID, eventId: EVENT_ID }),
@@ -832,6 +835,7 @@ describe("POST /api/gamers/create — the child-added conversion", () => {
 
     expect(response.status).toBe(500);
     expect(deferred).toHaveLength(0);
+    expectLogged("error", "create_gamer RPC failed { code: 'XX000', message: 'boom' }");
   });
 
   it.each([

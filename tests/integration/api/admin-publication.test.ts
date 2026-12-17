@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { expectLogged } from "../../helpers/console";
 
 // The admin's publication routes for landing pages and Library articles. Each
 // runs the area's own service on the admin's session — mocked here at the
@@ -114,8 +115,6 @@ beforeEach(() => {
   library.listPublishedArticles.mockResolvedValue([LIVE_ARTICLE]);
   fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
   vi.stubGlobal("fetch", fetchMock);
-  vi.spyOn(console, "info").mockImplementation(() => {});
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -178,6 +177,7 @@ describe.each(ROUTES)("the $name publication route", ({ path, route, publish, un
 
     expect(response.status).toBe(204);
     expect(publish).toHaveBeenCalledWith(ID);
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
   });
 
   it("unpublishes, answering 204", async () => {
@@ -187,6 +187,7 @@ describe.each(ROUTES)("the $name publication route", ({ path, route, publish, un
 
     expect(response.status).toBe(204);
     expect(unpublish).toHaveBeenCalledWith(ID);
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
   });
 
   it("hands the database's refusal back with its sentence and its code", async () => {
@@ -200,6 +201,8 @@ describe.each(ROUTES)("the $name publication route", ({ path, route, publish, un
       error: "Nothing complete to publish",
       code: "23514",
     });
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
+    expectLogged("error", `[${path}] 23514: Nothing complete to publish`);
   });
 
   it("on production with a key, tells IndexNow what the publish changed", async () => {
@@ -213,6 +216,9 @@ describe.each(ROUTES)("the $name publication route", ({ path, route, publish, un
     expect(response.status).toBe(204);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(submission(fetchMock.mock.calls[0]).urlList).toContain(expectedUrl);
+
+    await settleAfter();
+    expectLogged("info", /\[indexnow\] submitted \d+ URL\(s\): 200/);
   });
 
   it("still publishes when the submission fails", async () => {
@@ -228,7 +234,8 @@ describe.each(ROUTES)("the $name publication route", ({ path, route, publish, un
     expect(publish).toHaveBeenCalledWith(ID);
 
     await settleAfter();
-    expect(console.error).toHaveBeenCalledWith("[indexnow] the submission failed:", expect.any(TypeError));
+    const [, failure] = expectLogged("error", "[indexnow] the submission failed:");
+    expect(failure).toBeInstanceOf(TypeError);
   });
 
   it("off production, submits nothing", async () => {
@@ -240,5 +247,6 @@ describe.each(ROUTES)("the $name publication route", ({ path, route, publish, un
 
     expect(response.status).toBe(204);
     expect(fetchMock).not.toHaveBeenCalled();
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
   });
 });

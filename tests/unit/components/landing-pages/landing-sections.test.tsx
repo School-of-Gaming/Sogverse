@@ -175,7 +175,6 @@ describe("the landing page renderers", () => {
   it("throws for a picture the copy names and does not carry", () => {
     // The database derives a copy's pictures from everything it names, so
     // this is a broken invariant rather than a picture to leave out.
-    vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() =>
       renderBody({
         sections: [
@@ -185,7 +184,6 @@ describe("the landing page renderers", () => {
         texts: {},
       }),
     ).toThrow(/carries no path/);
-    vi.mocked(console.error).mockRestore();
   });
 
   it("reserves a square or portrait text picture's own box, held narrower than its column", () => {

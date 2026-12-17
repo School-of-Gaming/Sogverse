@@ -14,6 +14,7 @@ import {
   requestedUrl,
   type FetchMock,
 } from "../../mocks/postgrest-fetch";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * POST /api/admin/guides — the admin tab's upload of one language's file.
@@ -235,5 +236,6 @@ describe("POST /api/admin/guides", () => {
     const body = await response.json();
     expect(body.error).not.toContain("secrets");
     expect(body.code).toBeUndefined();
+    expectLogged("error", "[/api/admin/guides] 42P01: relation secrets does not exist");
   });
 });

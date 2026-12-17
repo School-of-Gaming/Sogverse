@@ -292,6 +292,17 @@ function answerWaitlist(response: JoinWaitlistResponse) {
   act(() => onSuccess(response));
 }
 
+/**
+ * Click a link with the navigation it would start cancelled. jsdom follows an
+ * `<a href>` on a timer after the click, which lands after the test that
+ * clicked it has ended, and then cannot navigate to another document. The
+ * panel's own click handler, which is what is asserted, runs either way.
+ */
+function clickLink(link: HTMLElement) {
+  link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+  fireEvent.click(link);
+}
+
 /** The single event the panel pushed. */
 const onlyEvent = () => pushed.mock.calls[0][0];
 
@@ -590,7 +601,7 @@ describe("the click into the flow is the checkout start", () => {
       }),
     );
 
-    fireEvent.click(getByRole("link", { name: "ctaCreateAccount" }));
+    clickLink(getByRole("link", { name: "ctaCreateAccount" }));
 
     expect(checkoutStart).toHaveBeenCalledTimes(1);
   });
@@ -605,7 +616,7 @@ describe("the click into the flow is the checkout start", () => {
         },
       }),
     );
-    fireEvent.click(getByRole("link", { name: "ctaSignIn" }));
+    clickLink(getByRole("link", { name: "ctaSignIn" }));
     unmount();
 
     const { container } = render(panel({ state: FULL }));

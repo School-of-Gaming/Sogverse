@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MCP_TEST_ORIGIN as ORIGIN, callTool, mcpRequest, resultText } from "../../helpers/mcp";
+import { expectLogged } from "../../helpers/console";
 import type { AdminTestimonial } from "@/services/testimonials/testimonials.contracts";
 
 /**
@@ -135,6 +136,7 @@ describe("reading", () => {
       }),
     );
     const text = await response.text();
+    expectLogged("info", "[mcp] tools/list");
     expect(text).toContain("Never write, invent, embellish");
     expect(text).not.toContain("delete_testimonial");
   });
@@ -198,11 +200,11 @@ describe("writing", () => {
     expect(refused.isError).toBe(true);
     expect(resultText(refused)).toBe(sentence);
 
-    vi.spyOn(console, "error").mockImplementation(() => {});
     testimonials.removeTestimonialVersion.mockRejectedValueOnce(dbError("42P01", "relation does not exist"));
     const fault = await tool("remove_testimonial_language", { testimonialId: ID, locale: "en" });
     expect(fault.isError).toBe(true);
     expect(resultText(fault)).not.toContain("relation");
+    expectLogged("error", "[mcp] testimonial tool failed: Error: relation does not exist");
   });
 });
 
@@ -270,6 +272,7 @@ describe("landing pages", () => {
   it("tells the AI app an edit shows on live landing pages at once, and how a quote comes off one", async () => {
     const result = await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }));
     const text = await result.text();
+    expectLogged("info", "[mcp] tools/list");
     expect(text).toContain("on every live landing page placing it, with no republish");
     expect(text).toContain("from a landing page by saving that page's structure without it");
   });

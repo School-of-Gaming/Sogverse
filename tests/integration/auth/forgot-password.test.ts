@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 import { POST } from "@/app/api/auth/forgot-password/route";
+import { expectLogged } from "../../helpers/console";
 
 // The route builds the emailed reset link's redirectTo via getOrigin(), which
 // falls back to NEXT_PUBLIC_SITE_URL when the request carries no trusted Host
@@ -120,6 +121,7 @@ describe("POST /api/auth/forgot-password", () => {
     const response = await POST(createRequest({ email: "user@example.com" }));
 
     expect(response.status).toBe(200);
+    expectLogged("error", "generateLink error: User not found");
     expect(await response.json()).toEqual({ success: true });
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
   });
@@ -245,6 +247,7 @@ describe("POST /api/auth/forgot-password", () => {
     const data = await response.json();
 
     expect(response.status).toBe(200);
+    expectLogged("error", "Forgot password error: Brevo API error");
     expect(data.success).toBe(true);
   });
 

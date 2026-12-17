@@ -1,7 +1,9 @@
+import { format } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONSENT_COOKIE_NAME } from "@/lib/consent";
 import { metaUserData, redditUserData } from "@/lib/ad-identity";
 import { asObject } from "../../helpers/json";
+import { expectLogged } from "../../helpers/console";
 import { attributionCookie } from "../../mocks/attribution-cookie";
 import { SITE_HOST, SITE_ORIGIN } from "../../mocks/site-origin";
 import { KLAVIYO_REVISION } from "@/lib/klaviyo";
@@ -200,7 +202,6 @@ beforeEach(() => {
   // The advertising reports are off unless a case turns them on.
   vi.stubEnv("NEXT_PUBLIC_META_PIXEL_ID", undefined);
   vi.stubEnv("NEXT_PUBLIC_REDDIT_PIXEL_ID", undefined);
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -341,25 +342,32 @@ describe("POST /api/landing-pages/subscribe", () => {
     });
 
     it.each([
-      ["names no file", () => mockGuideFiles.mockReturnValue({ data: [], error: null })],
+      [
+        "names no file",
+        () => mockGuideFiles.mockReturnValue({ data: [], error: null }),
+        `[/api/landing-pages/subscribe] guide ${GUIDE} has no file to hand out`,
+      ],
       [
         "names an object the bucket cannot read",
         () => mockDownload.mockImplementation(() => ({ data: null, error: { message: "Object not found" } })),
+        `[/api/landing-pages/subscribe] guide ${GUIDE} names ${FI_PATH}, which could not be read: Object not found`,
       ],
-    ])("fails, telling Klaviyo nothing, when the guide %s", async (_, arrange) => {
+    ])("fails, telling Klaviyo nothing, when the guide %s", async (_, arrange, logged) => {
       arrange();
       const response = await POST(request(CLAIM));
       expect(response.status).toBe(500);
       expect(mockFetch).not.toHaveBeenCalled();
+      expectLogged("error", logged);
     });
 
     it("gives the generic 502, and no guide, when Klaviyo refuses the event", async () => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
       klaviyoAnswers(400);
       const response = await POST(request(CLAIM));
       expect(response.status).toBe(502);
       expect(response.headers.get("content-type")).not.toBe("application/pdf");
       expect(mockFetch).toHaveBeenCalledTimes(3);
+      expectLogged("error", "Klaviyo API error: /events 400");
+      expectLogged("error", `[landing-pages/subscribe] Klaviyo refused the sign-up for page ${PAGE} Error: Klaviyo /events answered 400`);
     });
 
     it("answers 404, reading no guide, for a guide section the live page no longer holds", async () => {
@@ -480,9 +488,7 @@ describe("POST /api/landing-pages/subscribe", () => {
       const response = await POST(request(VALID));
       expect(response.status).toBe(503);
       expect(mockFetch).not.toHaveBeenCalled();
-      expect(String(vi.mocked(console.error).mock.calls[0])).toContain(
-        "KLAVIYO_PRIVATE_API_KEY, KLAVIYO_MARKETING_CONSENT_LIST_ID",
-      );
+      expectLogged("error", "KLAVIYO_PRIVATE_API_KEY, KLAVIYO_MARKETING_CONSENT_LIST_ID");
     });
 
     it.each([
@@ -491,7 +497,6 @@ describe("POST /api/landing-pages/subscribe", () => {
     ])(
       "gives a generic 502 when Klaviyo refuses %s, and logs only its codes, never the address",
       async (_, statuses, calls) => {
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
         mockFetch.mockReset();
         for (const status of statuses) {
           mockFetch.mockResolvedValueOnce(
@@ -523,9 +528,11 @@ describe("POST /api/landing-pages/subscribe", () => {
         expect(JSON.stringify(body)).not.toContain("aino@example.com");
         expect(JSON.stringify(body)).not.toContain("invalid");
 
-        const logged = [...vi.mocked(console.error).mock.calls, ...warn.mock.calls]
-          .flat()
-          .map((arg) => (arg instanceof Error ? `${arg.message}\n${arg.stack}` : String(arg)))
+        const logged = [
+          expectLogged("error", "Klaviyo API error:"),
+          expectLogged("error", `[landing-pages/subscribe] Klaviyo refused the sign-up for page ${PAGE}`),
+        ]
+          .map((args) => format(...args))
           .join("\n");
         expect(logged).toContain(String(statuses[statuses.length - 1]));
         expect(logged).toContain("invalid: Invalid input.");
@@ -546,6 +553,7 @@ describe("POST /api/landing-pages/subscribe", () => {
       });
       expect(mockFetch).toHaveBeenCalledTimes(1);
       expect(mockFetch.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+      expectLogged("error", `[landing-pages/subscribe] Klaviyo refused the sign-up for page ${PAGE} DOMException [${name}]: ${message}`);
     });
   });
 });
@@ -714,6 +722,8 @@ describe("the lead reported to Meta and Reddit", () => {
     expect(response.status).toBe(502);
     expect(sentTo(META_URL)).toEqual([]);
     expect(sentTo(REDDIT_URL)).toEqual([]);
+    expectLogged("error", "Klaviyo API error: /profile-import 500");
+    expectLogged("error", `[landing-pages/subscribe] Klaviyo refused the sign-up for page ${PAGE} Error: Klaviyo /profile-import answered 500`);
   });
 
   it("keeps the sign-up whole when the session cannot be read, logging it", async () => {
@@ -725,7 +735,7 @@ describe("the lead reported to Meta and Reddit", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ success: true });
     expect(sentTo(META_URL)).toEqual([]);
-    expect(String(vi.mocked(console.error).mock.calls.at(-1))).toContain("could not report the lead");
+    expectLogged("error", "[landing-pages/subscribe] could not report the lead");
   });
 
   it("mints an id of its own for a post that sent none", async () => {

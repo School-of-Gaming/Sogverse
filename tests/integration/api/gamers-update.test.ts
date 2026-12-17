@@ -3,6 +3,7 @@ import { PATCH } from "@/app/api/gamers/[id]/route";
 import { NextResponse } from "next/server";
 import { GAME_USERNAME_MAX_LENGTH } from "@/lib/constants/game-platforms";
 import { INVISIBLE_ONLY_NAME } from "../../helpers/invisible-characters";
+import { expectLogged } from "../../helpers/console";
 
 // --- Mocks ---
 
@@ -1119,7 +1120,6 @@ describe("PATCH /api/gamers/[id]", () => {
       currentSignIn = "username";
       mockCredentialChange();
       mockSendGamerWelcomeEmail.mockRejectedValue(new Error("brevo is down"));
-      const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
       const [req, ctx] = createRequest(GAMER_ID, {
         signIn: "email",
@@ -1130,7 +1130,7 @@ describe("PATCH /api/gamers/[id]", () => {
       // The mode change is committed by the time the send runs, so a Brevo
       // outage must not unwind it — the parent can send the link again.
       expect(response.status).toBe(200);
-      spy.mockRestore();
+      expectLogged("error", "gamer update: welcome email failed Error: brevo is down");
     });
 
     it("refuses a password on a gamer who is not, and is not becoming, username-mode", async () => {
@@ -1178,7 +1178,6 @@ describe("PATCH /api/gamers/[id]", () => {
         error: { code: "email_exists", message: "email already registered" },
       });
       mockLeftoverDelete.mockResolvedValueOnce({ data: LEFTOVER_ID, error: null });
-      const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
       const [req, ctx] = createRequest(GAMER_ID, {
         signIn: "email",
@@ -1194,7 +1193,7 @@ describe("PATCH /api/gamers/[id]", () => {
       expect(
         mockAdminAuthAdmin.updateUserById.mock.calls.map(([id]) => id),
       ).toEqual([GAMER_ID, GAMER_ID]);
-      spy.mockRestore();
+      expectLogged("warn", `[auth-email] deleted leftover auth user ${LEFTOVER_ID}, which held an address another write needed`);
     });
 
     it("answers 409 EMAIL_TAKEN when the address already has an account", async () => {
@@ -1226,7 +1225,6 @@ describe("PATCH /api/gamers/[id]", () => {
       // platform would classify that session by a mode that is a lie.
       currentSignIn = "parent";
       mockCredentialChange();
-      const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
       // Everything succeeds except the mode write, which is the last of the
       // three and the only one under test here.
@@ -1274,8 +1272,9 @@ describe("PATCH /api/gamers/[id]", () => {
       expect(writes).toHaveLength(1);
       expect(writes[0]).toMatchObject({ password: "a good password" });
       expect(passwordRemoved()).toBe(true);
-
-      spy.mockRestore();
+      expectLogged("error", `gamer ${GAMER_ID}: gamer_profiles.sign_in write failed moving parent -> username { message: 'row locked' }`);
+      expectLogged("error", `gamer ${GAMER_ID}: a write failed after the credential landed, moving parent -> username`);
+      expectLogged("error", `[/api/gamers/${GAMER_ID}] gamer ${GAMER_ID}: sign-in mode could not be recorded`);
     });
 
     it("refuses a username the resolved mode has no use for", async () => {
@@ -1337,7 +1336,6 @@ describe("PATCH /api/gamers/[id]", () => {
       currentSignIn = "username";
       mockCredentialChange();
       mockSupabaseRpc.mockResolvedValue({ data: false, error: null });
-      const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
       const [req, ctx] = createRequest(GAMER_ID, {
         signIn: "email",
@@ -1348,8 +1346,10 @@ describe("PATCH /api/gamers/[id]", () => {
       expect(response.status).toBe(200);
       expect(mockSignInUpdate).toHaveBeenCalledWith({ sign_in: "email" });
       expect(mockSendGamerWelcomeEmail).not.toHaveBeenCalled();
-      expect(spy).toHaveBeenCalled();
-      spy.mockRestore();
+      expectLogged(
+        "warn",
+        `gamer ${GAMER_ID}: the verification-mail allowance is spent, so the mode change carried no welcome mail`,
+      );
     });
 
     it("withdraws the credential when profiles.email fails after the auth write", async () => {
@@ -1359,7 +1359,6 @@ describe("PATCH /api/gamers/[id]", () => {
       // they used to be. The same unrecorded credential, one write earlier.
       currentSignIn = "parent";
       mockCredentialChange();
-      const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
       const roleCheck = mockTargetProfile("gamer");
       let profilesCall = 0;
@@ -1391,7 +1390,12 @@ describe("PATCH /api/gamers/[id]", () => {
       expect(writes).toHaveLength(1);
       expect(writes[0]).toMatchObject({ password: "a good password" });
       expect(passwordRemoved()).toBe(true);
-      spy.mockRestore();
+      expectLogged("error", "gamer update: profiles.email write failed after the auth move { message: 'conflict' }");
+      expectLogged("error", `gamer ${GAMER_ID}: a write failed after the credential landed, moving parent -> username`);
+      expectLogged(
+        "error",
+        `[/api/gamers/${GAMER_ID}] gamer ${GAMER_ID}: auth.users moved to aino@gamer.sogverse.internal but profiles.email did not`,
+      );
     });
 
     it("→ email: a password that cannot be removed fails the change before the mode moves", async () => {
@@ -1401,7 +1405,6 @@ describe("PATCH /api/gamers/[id]", () => {
       currentSignIn = "username";
       const { emailUpdate } = mockCredentialChange();
       mockAdminRpc.mockResolvedValue({ data: null, error: { message: "timeout" } });
-      const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
       const [req, ctx] = createRequest(GAMER_ID, {
         signIn: "email",
@@ -1414,7 +1417,10 @@ describe("PATCH /api/gamers/[id]", () => {
       expect(mockSignInUpdate).not.toHaveBeenCalled();
       expect(mockSendGamerWelcomeEmail).not.toHaveBeenCalled();
       expect(mockAdminRpc).toHaveBeenCalledTimes(2);
-      spy.mockRestore();
+      expectLogged("error", `gamer ${GAMER_ID}: the password could not be removed { message: 'timeout' }`);
+      expectLogged("error", `gamer ${GAMER_ID}: a write failed after the credential landed, moving username -> email`);
+      expectLogged("error", `gamer ${GAMER_ID}: THE COMPENSATION ALSO FAILED`);
+      expectLogged("error", `[/api/gamers/${GAMER_ID}] gamer ${GAMER_ID}: the password could not be removed`);
     });
 
     it("→ email: a taken address removes nothing, so the child keeps the mode they are in", async () => {
@@ -1447,7 +1453,6 @@ describe("PATCH /api/gamers/[id]", () => {
         },
         error: null,
       });
-      const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
       const [req, ctx] = createRequest(GAMER_ID, {
         signIn: "email",
@@ -1457,7 +1462,8 @@ describe("PATCH /api/gamers/[id]", () => {
 
       expect(response.status).toBe(500);
       expect(emailUpdate.update).not.toHaveBeenCalled();
-      spy.mockRestore();
+      expectLogged("error", `gamer ${GAMER_ID}: a write failed after the credential landed, moving parent -> email`);
+      expectLogged("error", `[/api/gamers/${GAMER_ID}] gamer ${GAMER_ID}: auth.users moved but auth.identities did not`);
     });
   });
 });

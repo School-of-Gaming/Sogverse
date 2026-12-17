@@ -7,6 +7,7 @@ import {
   requestedUrl,
   type FetchMock,
 } from "../../mocks/postgrest-fetch";
+import { expectLogged } from "../../helpers/console";
 
 // These tests run the REAL Supabase client over a fake fetch transport (see
 // tests/mocks/postgrest-fetch.ts): the genuine query builder constructs the
@@ -692,16 +693,13 @@ describe("EnrollmentsService.getMyEnrollments", () => {
   });
 
   it("degrades to no signals (and does not throw) when the RPC errors", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
     mockBackend([rawRow("e1", "Alex")], { errorMessage: "boom" });
 
     const result = await service.getMyEnrollments("customer");
 
     expect(result[0].paymentProblem).toBe(false);
     expect(result[0].subscriptionEndsAt).toBeNull();
-    consoleError.mockRestore();
+    expectLogged("error", "[getMyEnrollments] subscription-state signals failed: { message: 'boom'");
   });
 
   /** One `get_my_planned_sessions` row, as PostgREST renders it. */

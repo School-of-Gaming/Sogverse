@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { GET } from "@/app/api/chat/images/[id]/route";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * GET /api/chat/images/[id] — the bytes of one stored chat image.
@@ -125,6 +126,12 @@ describe("GET /api/chat/images/[id]", () => {
     expect(answers[0]).toEqual({ status: 404, body: { error: "Not found" } });
     // And the permission-shaped failure is that same answer, whole.
     expect(answers[1]).toEqual(answers[0]);
+    // The server's own log keeps which failure it was.
+    expectLogged("error", `no readable chat image ${MESSAGE_ID} for this caller: Object not found`);
+    expectLogged(
+      "error",
+      `no readable chat image ${MESSAGE_ID} for this caller: Unauthorized: permission denied for object ${MESSAGE_ID}`,
+    );
   });
 
   it("serves the bytes the policy admitted, privately cacheable for six hours", async () => {

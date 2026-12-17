@@ -13,6 +13,7 @@ import { IMAGE_PURPOSES } from "@/lib/images/image-purposes";
 import { TEAM_PHOTO_URL_TTL_SECONDS } from "@/services/team-profiles/team-profiles.types";
 import { storeTeamPhotoResponse } from "@/services/team-profiles/team-profiles.contracts";
 import { carriesExif, containsText, plainJpeg } from "../../mocks/exif-jpeg";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * POST /api/team/profiles/[userId]/photo — storing a new team photo.
@@ -160,6 +161,7 @@ describe("POST /api/team/profiles/[userId]/photo", () => {
     const response = await call();
 
     expect(response.status).toBe(403);
+    expectLogged("error", `the caller may not edit ${TARGET_ID}'s team profile`);
     expect(mockRpc).toHaveBeenCalledWith("can_edit_team_profile", {
       p_user_id: TARGET_ID,
     });
@@ -176,6 +178,7 @@ describe("POST /api/team/profiles/[userId]/photo", () => {
     const response = await call();
 
     expect(response.status).toBe(500);
+    expectLogged("error", "can_edit_team_profile failed (08006): connection failure");
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
@@ -195,6 +198,7 @@ describe("POST /api/team/profiles/[userId]/photo", () => {
     const response = await call({ file: null });
 
     expect(response.status).toBe(400);
+    expectLogged("error", "no 'file' field in the form");
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
@@ -209,6 +213,7 @@ describe("POST /api/team/profiles/[userId]/photo", () => {
     const response = await call({ file: tooBig });
 
     expect(response.status).toBe(413);
+    expectLogged("error", "the upload is 2097153 bytes, over the 2097152 cap");
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
@@ -228,6 +233,7 @@ describe("POST /api/team/profiles/[userId]/photo", () => {
     const response = await call({ file: jpegFile(png) });
 
     expect(response.status).toBe(415);
+    expectLogged("error", "the upload does not begin with a JPEG start-of-image marker");
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
@@ -238,6 +244,7 @@ describe("POST /api/team/profiles/[userId]/photo", () => {
     const response = await call({ file: jpegFile(wrongSize) });
 
     expect(response.status).toBe(422);
+    expectLogged("error", "the image decodes to 800 x 800, not the 800 x 1000");
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
@@ -305,11 +312,11 @@ describe("POST /api/team/profiles/[userId]/photo", () => {
   it("answers 500 when storage refuses the write", async () => {
     mockEditor();
     mockUpload.mockResolvedValue({ error: { message: "bucket unavailable" } });
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await call();
 
     expect(response.status).toBe(500);
-    consoleError.mockRestore();
+    expectLogged("error", /storage upload failed for .*bucket unavailable/);
+    expectLogged("error", "the photo could not be stored: bucket unavailable");
   });
 });

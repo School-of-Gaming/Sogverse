@@ -14,6 +14,7 @@ import {
   type FetchMock,
 } from "../../mocks/postgrest-fetch";
 import { plainJpeg } from "../../mocks/exif-jpeg";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * POST /api/admin/catalogue-images/[id]/replace — the repoint.
@@ -253,6 +254,7 @@ describe("POST /api/admin/catalogue-images/[id]/replace", () => {
     const response = await POST(...createRequest(OLD_ID));
 
     expect(response.status).toBe(500);
+    expectLogged("error", `[/api/admin/catalogue-images/${OLD_ID}/replace] 08006: connection lost`);
   });
 
   it("moves every landing page picture using the entry, draft and live, and counts the pages", async () => {
@@ -309,6 +311,7 @@ describe("POST /api/admin/catalogue-images/[id]/replace", () => {
     const response = await POST(...createRequest(OLD_ID));
 
     expect(response.status).toBe(500);
+    expectLogged("error", `[/api/admin/catalogue-images/${OLD_ID}/replace] 08006: connection lost`);
   });
 
   it("moves every spotlight using the entry and counts them", async () => {
@@ -366,6 +369,7 @@ describe("POST /api/admin/catalogue-images/[id]/replace", () => {
     const response = await POST(...createRequest(OLD_ID));
 
     expect(response.status).toBe(500);
+    expectLogged("error", `[/api/admin/catalogue-images/${OLD_ID}/replace] 08006: connection lost`);
   });
 
   it("gives a newly created entry the replaced entry's name", async () => {

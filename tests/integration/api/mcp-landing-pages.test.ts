@@ -8,6 +8,7 @@ import {
   readRpc,
   resultText,
 } from "../../helpers/mcp";
+import { expectLogged } from "../../helpers/console";
 import type {
   AdminLandingPage,
   AdminLandingPageListItem,
@@ -485,6 +486,7 @@ describe("reading", () => {
     const body = await readRpc(
       await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
     );
+    expectLogged("info", "[mcp] tools/list");
     const { tools } = z
       .object({ tools: z.array(z.object({ name: z.string(), description: z.string() })) })
       .parse(body.result);
@@ -537,6 +539,7 @@ async function listedTools() {
   const body = await readRpc(
     await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
   );
+  expectLogged("info", "[mcp] tools/list");
   return z
     .object({
       tools: z.array(
@@ -701,7 +704,7 @@ describe("the share card", () => {
   });
 
   it("creates a page with a share card only when the call sends one", async () => {
-    landing.createPage.mockResolvedValue(ID);
+    landing.createPage.mockResolvedValue({ id: ID, linkRewrites: [] });
 
     await tool("create_landing_page", {
       locale: "en",
@@ -1094,6 +1097,7 @@ describe("cloning", () => {
     const body = await readRpc(
       await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
     );
+    expectLogged("info", "[mcp] tools/list");
     const { tools } = z
       .object({
         tools: z.array(
@@ -1333,7 +1337,6 @@ describe("saving", () => {
 
   it("answers anything else with a generic line", async () => {
     landing.saveVersion.mockRejectedValue(new Error("connection reset"));
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const result = await tool("save_landing_page_text", {
       pageId: ID,
@@ -1344,6 +1347,7 @@ describe("saving", () => {
     });
 
     expect(resultText(result)).toContain("Sogverse could not complete this.");
+    expectLogged("error", "[mcp] landing page tool failed: Error: connection reset");
   });
 });
 
@@ -1399,6 +1403,7 @@ describe("removing a language", () => {
 describe("publishing", () => {
   it("answers what went live, what was left out and the public links", async () => {
     const result = await tool("publish_landing_page", { pageId: ID });
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
 
     expect(landing.publishPage).toHaveBeenCalledWith(ID);
     expect(result.structuredContent).toEqual({
@@ -1426,6 +1431,7 @@ describe("publishing", () => {
     landing.getAdminPage.mockResolvedValueOnce(before).mockResolvedValueOnce(after);
 
     const result = await tool("publish_landing_page", { pageId: ID });
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
 
     expect(result.structuredContent).toMatchObject({
       live: ["en"],
@@ -1438,6 +1444,7 @@ describe("publishing", () => {
     landing.publishPage.mockRejectedValue(dbError("23514", sentence));
 
     const result = await tool("publish_landing_page", { pageId: ID });
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
 
     expect(resultText(result)).toBe(`Nothing changed on the site: ${sentence}`);
   });
@@ -1447,6 +1454,7 @@ describe("publishing", () => {
     landing.unpublishPage.mockRejectedValue(dbError("P0002", sentence));
 
     const result = await tool("unpublish_landing_page", { pageId: ID });
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
 
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe(`Nothing changed on the site: ${sentence}`);
@@ -1454,6 +1462,7 @@ describe("publishing", () => {
 
   it("unpublishes, keeping the working copy", async () => {
     const result = await tool("unpublish_landing_page", { pageId: ID });
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
 
     expect(landing.unpublishPage).toHaveBeenCalledWith(ID);
     expect(result.structuredContent).toEqual({ pageId: ID, wasLive: true, live: false });
@@ -1669,6 +1678,7 @@ describe("pictures", () => {
         (await readRpc(await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }))))
           .result,
       );
+    expectLogged("info", "[mcp] tools/list");
     const opening = tools.find((t) => t.name === "open_landing_image_uploader");
     expect(Object.keys(opening?.inputSchema.properties ?? {})).toEqual([]);
   });
@@ -1928,6 +1938,7 @@ describe("what a publish now would serve", () => {
     const body = await readRpc(
       await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
     );
+    expectLogged("info", "[mcp] tools/list");
     const { tools } = z
       .object({ tools: z.array(z.object({ name: z.string(), description: z.string() })) })
       .parse(body.result);
@@ -1998,6 +2009,7 @@ describe("own-site links", () => {
     const body = await readRpc(
       await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
     );
+    expectLogged("info", "[mcp] tools/list");
     const { tools } = z
       .object({ tools: z.array(z.object({ name: z.string(), description: z.string() })) })
       .parse(body.result);
@@ -2131,6 +2143,7 @@ describe("testimonials sections", () => {
     const body = await readRpc(
       await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
     );
+    expectLogged("info", "[mcp] tools/list");
     const { tools } = z
       .object({ tools: z.array(z.object({ name: z.string(), description: z.string() })) })
       .parse(body.result);

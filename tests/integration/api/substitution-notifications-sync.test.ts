@@ -25,6 +25,7 @@ vi.mock("@/lib/substitution-notifications/sync.server", () => ({
 }));
 
 import { POST } from "@/app/api/substitution-notifications/sync/route";
+import { expectLogged } from "../../helpers/console";
 
 const SECRET = "sync-secret-for-tests";
 
@@ -82,14 +83,12 @@ describe("POST /api/substitution-notifications/sync", () => {
   });
 
   it("keeps a drain failure in the log", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     mockDrain.mockRejectedValue(new Error("claim failed"));
 
     const response = await POST(syncRequest(`Bearer ${SECRET}`));
     await Promise.all(deferred);
 
     expect(response.status).toBe(202);
-    expect(error).toHaveBeenCalled();
-    error.mockRestore();
+    expectLogged("error", "Substitution notification drain failed: Error: claim failed");
   });
 });

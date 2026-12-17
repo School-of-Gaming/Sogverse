@@ -102,6 +102,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 import { redeemEmailVerificationToken } from "@/lib/email-verification.server";
 import { createEmailVerificationToken } from "@/lib/email-verification";
+import { expectLogged } from "../../helpers/console";
 
 const USER = "11111111-1111-1111-1111-111111111111";
 const EMAIL = "marja@example.com";
@@ -258,14 +259,13 @@ describe("redeemEmailVerificationToken — everything it refuses", () => {
    * and take away the retry that would actually fix it.
    */
   it("never reports success when the write itself failed", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     supabase.state.profile = { email: EMAIL };
     supabase.state.updateError = { message: "connection reset" };
     const token = await createEmailVerificationToken(USER, EMAIL);
 
     expect((await redeemEmailVerificationToken(token)).outcome).toBe("invalid");
     expect(supabase.state.updatePayloads).toHaveLength(1);
-    expect(logged).toHaveBeenCalled();
+    expectLogged("error", "Email verification write failed: connection reset");
   });
 });
 

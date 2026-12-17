@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import sharp from "sharp";
 import { PREVIEW_IMAGE_BUDGET_BYTES } from "@/lib/images/preview-budget";
+import { expectLogged } from "../helpers/console";
 
 /**
  * The route fetches the bucket's public object URL. Global `fetch` is replaced
@@ -210,19 +211,15 @@ describe("GET /opengraph-images/picture/[purpose]/[path]", () => {
   it.each([400, 404])(
     "answers 404, unlogged, for an object that is not there (storage answers %i)",
     async (status) => {
-      const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
       mockFetch.mockResolvedValue(new Response("Object not found", { status }));
 
       const response = await picture("product", KEY);
 
       expect(response.status).toBe(404);
-      expect(quiet).not.toHaveBeenCalled();
-      quiet.mockRestore();
     },
   );
 
   it("answers 500, logged, never an oversized image, for a picture nothing fits under budget", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     // Unblurred noise: no JPEG quality on the ladder brings it under budget.
     const png = await sharp(noise(1200, 800), { raw: { width: 1200, height: 800, channels: 3 } })
       .png()
@@ -233,12 +230,10 @@ describe("GET /opengraph-images/picture/[purpose]/[path]", () => {
 
     expect(response.status).toBe(500);
     expect(response.headers.get("content-type")).not.toMatch(/^image\//);
-    expect(quiet).toHaveBeenCalled();
-    quiet.mockRestore();
+    expectLogged("error", `[og-picture] product/${KEY} cannot be served within the preview budget ImageOverBudgetError`);
   });
 
   it("answers 500, logged, for stored bytes that are not a picture", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     mockFetch.mockResolvedValue(
       stored(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01, 0x02]), "image/png"),
     );
@@ -247,7 +242,9 @@ describe("GET /opengraph-images/picture/[purpose]/[path]", () => {
 
     expect(response.status).toBe(500);
     expect(response.headers.get("content-type")).not.toMatch(/^image\//);
-    expect(quiet).toHaveBeenCalled();
-    quiet.mockRestore();
+    expectLogged(
+      "error",
+      `[og-picture] product/${KEY} cannot be served within the preview budget Error: Input buffer contains unsupported image format`,
+    );
   });
 });

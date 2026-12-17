@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
+import { expectLogged } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/gedu/sessions/email-report/route";
 import {
@@ -729,6 +730,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
     expect(response.status).toBe(403);
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/gedu/sessions/email-report] 42501: refused with 42501");
   });
 
   // -- What the reads are filtered by --
@@ -1015,6 +1017,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
       ["id", SESSION_ID],
       ["report_emailed_at", CLAIMED_AT],
     ]);
+    expectLogged("error", "[/api/gedu/sessions/email-report] 57014: canceling statement");
   });
 
   // -- Spotlights --
@@ -1089,27 +1092,20 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
   it("sends the report without spotlights, and keeps the claim, when they cannot be read", async () => {
     mockListEnabledSpotlights.mockRejectedValue(new Error("statement timeout"));
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    try {
-      const response = await POST(createRequest());
+    const response = await POST(createRequest());
 
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ sent: 3, failed: 0, skipped: 0 });
-      expect(familyMails()).toHaveLength(3);
-      expect(staffCopies()).toHaveLength(1);
-      for (const mail of sentMails()) {
-        expect(mail.htmlContent).toContain("We built a castle");
-        expect(mail.htmlContent).not.toContain("/spotlight-images/");
-      }
-      expect(release.patch).toBeNull();
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining("spotlights could not be read"),
-        expect.any(Error),
-      );
-    } finally {
-      consoleError.mockRestore();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ sent: 3, failed: 0, skipped: 0 });
+    expect(familyMails()).toHaveLength(3);
+    expect(staffCopies()).toHaveLength(1);
+    for (const mail of sentMails()) {
+      expect(mail.htmlContent).toContain("We built a castle");
+      expect(mail.htmlContent).not.toContain("/spotlight-images/");
     }
+    expect(release.patch).toBeNull();
+    const [, error] = expectLogged("error", "spotlights could not be read");
+    expect(error).toBeInstanceOf(Error);
   });
 
   // -- Seats with nobody to mail --
@@ -1278,6 +1274,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     expect(data).toEqual({ sent: 1, failed: 0, skipped: 0 });
     expect(release.patch).toBeNull();
     expect(staffCopies()).toHaveLength(1);
+    expectLogged("error", `family mail (gamer) failed for session ${SESSION_ID}, seat ${SEATS.aino}: Error`);
   });
 
   // -- The staff copy --
@@ -1458,6 +1455,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     expect(response.status).toBe(200);
     expect(data).toEqual({ sent: 3, failed: 0, skipped: 0 });
     expect(release.patch).toBeNull();
+    expectLogged("error", `staff copy failed for session ${SESSION_ID}: Error: Brevo said no`);
   });
 
   // -- Failure --
@@ -1481,6 +1479,9 @@ describe("POST /api/gedu/sessions/email-report", () => {
       ["id", SESSION_ID],
       ["report_emailed_at", CLAIMED_AT],
     ]);
+    for (const seat of [SEATS.aino, SEATS.vaino, SEATS.adult]) {
+      expectLogged("error", `family mail (parent) failed for session ${SESSION_ID}, seat ${seat}: Error`);
+    }
   });
 
   it("releases the claim and answers 500 when resolving the recipients fails", async () => {
@@ -1508,6 +1509,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
       ["id", SESSION_ID],
       ["report_emailed_at", CLAIMED_AT],
     ]);
+    expectLogged("error", "[/api/gedu/sessions/email-report] 57014: canceling statement");
   });
 
   it("keeps the claim, sends the copy and reports the counts when one send throws", async () => {
@@ -1525,6 +1527,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     // The families who did receive it must not receive it twice.
     expect(release.patch).toBeNull();
     expect(staffCopies()).toHaveLength(1);
+    expectLogged("error", `family mail (parent) failed for session ${SESSION_ID}, seat ${SEATS.vaino}: Error`);
   });
 
   it("does not stop the fan-out at the first rejection", async () => {
@@ -1538,5 +1541,6 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
     expect(familyMails()).toHaveLength(3);
     expect(staffCopies()).toHaveLength(1);
+    expectLogged("error", `family mail (parent) failed for session ${SESSION_ID}, seat ${SEATS.aino}: Error`);
   });
 });

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { DELETE as DELETE_SEAT } from "@/app/api/admin/products/[id]/seats/[seatId]/route";
 import { DELETE as DELETE_WAITLIST_ENTRY } from "@/app/api/admin/products/[id]/waitlist/[waitlistEntryId]/route";
-import { getBoolean, getString } from "../../helpers/json";
+import { asString, getBoolean, getString } from "../../helpers/json";
 
 // The admin remove-gamer routes are one call each on the USER-bound client:
 // `admin_remove_seat` for a seat and `admin_remove_waitlist_entry` for a place
@@ -50,10 +51,17 @@ const PRODUCT_ID = "11111111-1111-1111-1111-111111111111";
 const SEAT_ID = "44444444-4444-4444-4444-444444444444";
 const WAITLIST_ENTRY_ID = "55555555-5555-5555-5555-555555555555";
 
-function createRequest(): Request {
-  return new Request(`http://localhost/api/admin/products/x/seats/y`, {
-    method: "DELETE",
-  });
+/** Take the audit line a removal writes, parsed. */
+function expectRemovalLogged(): unknown {
+  const [line] = expectLogged("info", '"event":"admin_remove_gamer"');
+  return JSON.parse(asString(line));
+}
+
+const SEAT_PATH = "/api/admin/products/x/seats/y";
+const WAITLIST_PATH = "/api/admin/products/x/waitlist/y";
+
+function createRequest(path = SEAT_PATH): Request {
+  return new Request(`http://localhost${path}`, { method: "DELETE" });
 }
 
 const seatParams = Promise.resolve({ id: PRODUCT_ID, seatId: SEAT_ID });
@@ -96,6 +104,7 @@ describe("DELETE /api/admin/products/[id]/seats/[seatId]", () => {
     rpcFails("42501", "Forbidden");
     const response = await DELETE_SEAT(createRequest(), { params: seatParams });
     expect(response.status).toBe(403);
+    expectLogged("error", "[/api/admin/products/x/seats/y] 42501: Forbidden");
   });
 
   it("returns 404 when the seat is unknown or on another product", async () => {
@@ -110,6 +119,7 @@ describe("DELETE /api/admin/products/[id]/seats/[seatId]", () => {
     // message, because the RPC's own text names rows the admin never asked for.
     const error = getString(await response.json(), "error");
     expect(error).toBe("Not found");
+    expectLogged("error", "[/api/admin/products/x/seats/y] P0002: seat is not on product");
   });
 
   it("maps a check violation to the shared table's generic 400", async () => {
@@ -119,6 +129,10 @@ describe("DELETE /api/admin/products/[id]/seats/[seatId]", () => {
     expect(response.status).toBe(400);
     const error = getString(await response.json(), "error");
     expect(error).toBe("Invalid request");
+    expectLogged(
+      "error",
+      "[/api/admin/products/x/seats/y] 23514: some check the admin never asked about",
+    );
   });
 
   it("refuses (400) when a live Stripe subscription is still linked", async () => {
@@ -135,6 +149,13 @@ describe("DELETE /api/admin/products/[id]/seats/[seatId]", () => {
     const error = getString(await response.json(), "error");
     expect(error).toContain("live Stripe subscription");
     expect(error).toContain("Cancel the subscription first");
+    const [line] = expectLogged("error", '"event":"admin_remove_gamer_blocked_live_subscription"');
+    expect(JSON.parse(asString(line))).toMatchObject({
+      admin_id: "admin-user-id",
+      product_id: PRODUCT_ID,
+      seat_id: SEAT_ID,
+      detail: "seat still has live Stripe subscription sub_123",
+    });
   });
 
   it("returns a logged 500 for an unrecognized RPC error code", async () => {
@@ -144,6 +165,7 @@ describe("DELETE /api/admin/products/[id]/seats/[seatId]", () => {
     expect(response.status).toBe(500);
     const error = getString(await response.json(), "error");
     expect(error).toBe("Internal server error");
+    expectLogged("error", "[/api/admin/products/x/seats/y] XX000: boom");
   });
 
   it("returns 500 when the RPC result does not match its contract", async () => {
@@ -151,6 +173,8 @@ describe("DELETE /api/admin/products/[id]/seats/[seatId]", () => {
     mockRpc.mockResolvedValue({ data: { kind: "who-knows" }, error: null });
     const response = await DELETE_SEAT(createRequest(), { params: seatParams });
     expect(response.status).toBe(500);
+    expectLogged("error", "admin_remove_seat returned an unexpected shape:");
+    expectLogged("error", "[/api/admin/products/x/seats/y] Failed to remove gamer");
   });
 
   it("happy path: passes both ids to the RPC and returns ok", async () => {
@@ -162,6 +186,12 @@ describe("DELETE /api/admin/products/[id]/seats/[seatId]", () => {
     expect(mockRpc).toHaveBeenCalledWith("admin_remove_seat", {
       p_product_id: PRODUCT_ID,
       p_seat_id: SEAT_ID,
+    });
+    expect(expectRemovalLogged()).toMatchObject({
+      admin_id: "admin-user-id",
+      product_id: PRODUCT_ID,
+      seat_id: SEAT_ID,
+      result: { kind: "cancelled" },
     });
   });
 });
@@ -182,7 +212,7 @@ describe("DELETE /api/admin/products/[id]/waitlist/[waitlistEntryId]", () => {
 
   it("returns 401 when unauthenticated", async () => {
     mockUnauthenticated();
-    const response = await DELETE_WAITLIST_ENTRY(createRequest(), {
+    const response = await DELETE_WAITLIST_ENTRY(createRequest(WAITLIST_PATH), {
       params: entryParams,
     });
     expect(response.status).toBe(401);
@@ -191,7 +221,7 @@ describe("DELETE /api/admin/products/[id]/waitlist/[waitlistEntryId]", () => {
 
   it("returns 403 when caller is not an admin", async () => {
     mockNonAdmin();
-    const response = await DELETE_WAITLIST_ENTRY(createRequest(), {
+    const response = await DELETE_WAITLIST_ENTRY(createRequest(WAITLIST_PATH), {
       params: entryParams,
     });
     expect(response.status).toBe(403);
@@ -201,33 +231,40 @@ describe("DELETE /api/admin/products/[id]/waitlist/[waitlistEntryId]", () => {
   it("returns 404 when the entry is unknown or on another product", async () => {
     mockAuthenticatedAdmin();
     rpcFails("P0002", "waitlist entry is not on product");
-    const response = await DELETE_WAITLIST_ENTRY(createRequest(), {
+    const response = await DELETE_WAITLIST_ENTRY(createRequest(WAITLIST_PATH), {
       params: entryParams,
     });
     expect(response.status).toBe(404);
+    expectLogged("error", "[/api/admin/products/x/waitlist/y] P0002: waitlist entry is not on product");
   });
 
   it("answers ok when the entry had already left the line", async () => {
     mockAuthenticatedAdmin();
     mockRpc.mockResolvedValue({ data: { kind: "noop" }, error: null });
-    const response = await DELETE_WAITLIST_ENTRY(createRequest(), {
+    const response = await DELETE_WAITLIST_ENTRY(createRequest(WAITLIST_PATH), {
       params: entryParams,
     });
     expect(response.status).toBe(200);
+    expect(expectRemovalLogged()).toMatchObject({
+      waitlist_entry_id: WAITLIST_ENTRY_ID,
+      result: { kind: "noop" },
+    });
   });
 
   it("returns 500 when the RPC result does not match its contract", async () => {
     mockAuthenticatedAdmin();
     mockRpc.mockResolvedValue({ data: { kind: "who-knows" }, error: null });
-    const response = await DELETE_WAITLIST_ENTRY(createRequest(), {
+    const response = await DELETE_WAITLIST_ENTRY(createRequest(WAITLIST_PATH), {
       params: entryParams,
     });
     expect(response.status).toBe(500);
+    expectLogged("error", "admin_remove_waitlist_entry returned an unexpected shape:");
+    expectLogged("error", "[/api/admin/products/x/waitlist/y] Failed to remove gamer");
   });
 
   it("happy path: passes both ids to the RPC and returns ok", async () => {
     mockAuthenticatedAdmin();
-    const response = await DELETE_WAITLIST_ENTRY(createRequest(), {
+    const response = await DELETE_WAITLIST_ENTRY(createRequest(WAITLIST_PATH), {
       params: entryParams,
     });
 
@@ -236,6 +273,12 @@ describe("DELETE /api/admin/products/[id]/waitlist/[waitlistEntryId]", () => {
     expect(mockRpc).toHaveBeenCalledWith("admin_remove_waitlist_entry", {
       p_product_id: PRODUCT_ID,
       p_waitlist_entry_id: WAITLIST_ENTRY_ID,
+    });
+    expect(expectRemovalLogged()).toMatchObject({
+      admin_id: "admin-user-id",
+      product_id: PRODUCT_ID,
+      waitlist_entry_id: WAITLIST_ENTRY_ID,
+      result: { kind: "removed" },
     });
   });
 });

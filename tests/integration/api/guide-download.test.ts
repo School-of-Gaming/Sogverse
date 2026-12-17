@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * GET /api/guides/[id]/download — a landing page's guide as a PDF attachment.
@@ -66,8 +67,6 @@ describe("GET /api/guides/[id]/download", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.clearAllMocks();
-    // A refused or failed download is logged by the route wrapper.
-    vi.spyOn(console, "error").mockImplementation(() => {});
     signedInAs("customer");
     mockRpc.mockResolvedValue({ data: [fileRow("en"), fileRow("fi")], error: null });
     mockAdminDownload.mockResolvedValue({
@@ -124,6 +123,7 @@ describe("GET /api/guides/[id]/download", () => {
 
     expect(response.status).toBe(404);
     expect(mockAdminDownload).not.toHaveBeenCalled();
+    expectLogged("error", `no guide ${GUIDE_ID} this caller may download`);
   });
 
   it("asks the database on the caller's own session, then reads that object from the guides bucket", async () => {
@@ -158,5 +158,6 @@ describe("GET /api/guides/[id]/download", () => {
     const response = await GET(...request(GUIDE_ID, "?locale=fi"));
 
     expect(response.status).toBe(500);
+    expectLogged("error", `${fileRow("fi").storage_path}, which could not be read: Object not found`);
   });
 });

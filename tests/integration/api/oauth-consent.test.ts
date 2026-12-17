@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
+import { expectLogged } from "../../helpers/console";
 import { POST } from "@/app/api/oauth/consent/route";
 
 /**
@@ -50,7 +51,6 @@ beforeEach(() => {
   mockRequireRole.mockReset();
   mockApprove.mockReset();
   mockDeny.mockReset();
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 describe("POST /api/oauth/consent", () => {
@@ -121,6 +121,7 @@ describe("POST /api/oauth/consent", () => {
     const response = await POST(consentRequest({ authorizationId: "auth-1", decision: "approve" }));
 
     expect(response.status).toBe(400);
+    expectLogged("error", "[/api/oauth/consent] OAuth approve failed: authorization request cannot be processed");
   });
 
   describe("refuses a request the browser does not vouch for as same-origin", () => {
@@ -173,5 +174,6 @@ describe("POST /api/oauth/consent", () => {
 
     expect(response.status).toBe(500);
     expect(JSON.stringify(await response.json())).not.toContain("javascript");
+    expectLogged("error", /\[\/api\/oauth\/consent\] response failed its schema[\s\S]*"redirectUrl"/);
   });
 });

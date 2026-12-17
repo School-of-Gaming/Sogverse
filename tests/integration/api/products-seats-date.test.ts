@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/products/[id]/seats/[seatId]/date/route";
+import { asString } from "../../helpers/json";
 
 // The sessions board's move of a booking to another date. The move's own rules
 // live in `admin_move_dated_seat` and are covered against a real database in
@@ -52,6 +54,12 @@ function rpcFails(code: string, message: string) {
 
 const move = { sessionDate: "2027-01-19" };
 
+/** Take the audit line a move writes, parsed. */
+function expectMoveLogged(): unknown {
+  const [line] = expectLogged("info", '"event":"admin_move_dated_seat"');
+  return JSON.parse(asString(line));
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockSeatRead.mockResolvedValue({
@@ -72,7 +80,6 @@ beforeEach(() => {
     },
     error: null,
   });
-  vi.spyOn(console, "info").mockImplementation(() => undefined);
 });
 
 describe("POST /api/admin/products/[id]/seats/[seatId]/date", () => {
@@ -141,6 +148,13 @@ describe("POST /api/admin/products/[id]/seats/[seatId]/date", () => {
       p_seat_id: SEAT_ID,
       p_session_date: "2027-01-19",
     });
+    expect(expectMoveLogged()).toMatchObject({
+      admin_id: "admin-user-id",
+      product_id: PRODUCT_ID,
+      seat_id: SEAT_ID,
+      session_date: "2027-01-19",
+      result: { kind: "moved", seat_id: NEW_SEAT_ID },
+    });
   });
 
   it("answers a press that found the booking already on the date", async () => {
@@ -153,6 +167,10 @@ describe("POST /api/admin/products/[id]/seats/[seatId]/date", () => {
     const response = await POST(postRequest(move), { params });
 
     expect(response.status).toBe(200);
+    expect(expectMoveLogged()).toMatchObject({
+      seat_id: SEAT_ID,
+      result: { kind: "noop" },
+    });
   });
 
   it("says which gate refused the new date", async () => {

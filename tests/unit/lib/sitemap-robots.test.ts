@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 
 // The real wrapped navigation, not the setup's link-rendering stub: what these
@@ -218,14 +219,13 @@ describe("sitemap", () => {
   });
 
   it("still lists the static routes when the landing pages cannot be read", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     mockListPublishedLandingPages.mockRejectedValueOnce(new Error("down"));
 
     const urls = (await sitemap()).map((entry) => entry.url);
-    quiet.mockRestore();
 
     expect(urls).toContain(`${BASE}/en/library`);
     expect(urls.some((url) => url.includes("espoo"))).toBe(false);
+    expectLogged("error", "[sitemap] the live landing pages were not read: Error: down");
   });
 
   it("carries nothing noindex", () => {
@@ -303,14 +303,13 @@ describe("sitemap", () => {
   });
 
   it("still lists the static routes when the Library cannot be read", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     mockListPublishedArticles.mockRejectedValueOnce(new Error("down"));
 
     const urls = (await sitemap()).map((entry) => entry.url);
-    quiet.mockRestore();
 
     expect(urls).toContain(`${BASE}/en/library`);
     expect(urls.some((url) => url.includes("kerhossa"))).toBe(false);
+    expectLogged("error", "[sitemap] the live Library articles were not read: Error: down");
   });
 
   it("reads the shop's own listing", () => {
@@ -342,14 +341,13 @@ describe("sitemap", () => {
   });
 
   it("still lists the static routes when the shop's listing cannot be read", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     mockListVisibleListingByTypes.mockRejectedValueOnce(new Error("down"));
 
     const urls = (await sitemap()).map((entry) => entry.url);
-    quiet.mockRestore();
 
     expect(urls).toContain(`${BASE}/en/shop`);
     expect(urls.some((url) => url.includes(LISTED_ID))).toBe(false);
+    expectLogged("error", "[sitemap] the shop listing was not read: Error: down");
   });
 
   it("lists the Team index in every indexed locale", () => {
@@ -393,14 +391,13 @@ describe("sitemap", () => {
   });
 
   it("still lists the static routes when the team cannot be read", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     mockListPublicTeamProfiles.mockRejectedValueOnce(new Error("down"));
 
     const urls = (await sitemap()).map((entry) => entry.url);
-    quiet.mockRestore();
 
     expect(urls).toContain(`${BASE}/en/team`);
     expect(urls.some((url) => url.includes("creeperhug"))).toBe(false);
+    expectLogged("error", "[sitemap] the public team was not read: Error: down");
   });
 });
 

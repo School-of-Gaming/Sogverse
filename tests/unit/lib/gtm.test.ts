@@ -8,6 +8,7 @@ import type { AdUserData } from "@/lib/ad-user-data";
 import type { ConsentState } from "@/lib/consent";
 import type { AdSession } from "@/lib/gtm";
 import type { GtmEvent, GtmProductPageEvent } from "@/lib/gtm-events";
+import { expectLogged } from "../../helpers/console";
 import { commandValues, isArgumentsObject } from "../../helpers/data-layer";
 
 /**
@@ -616,7 +617,6 @@ describe("a parent's user_data", () => {
   });
 
   it("lets the events through when it cannot be built", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
     userData.build.mockRejectedValue(new Error("no crypto"));
 
     gtm.reportPageView(session({ parent: PARENT }));
@@ -624,6 +624,7 @@ describe("a parent's user_data", () => {
 
     expect(events()).toHaveLength(1);
     expect(queue().some((entry) => hasKey(entry, "user_data"))).toBe(false);
+    expectLogged("error", "[gtm] could not build the parent's user data Error: no crypto");
   });
 
   it("is not built without a container to read it", () => {

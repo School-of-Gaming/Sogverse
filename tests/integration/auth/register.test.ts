@@ -147,6 +147,7 @@ import { verifyEmailVerificationToken } from "@/lib/email-verification";
 import { CONSENT_COOKIE_NAME } from "@/lib/consent";
 import { attributionCookie } from "../../mocks/attribution-cookie";
 import { asObject } from "../../helpers/json";
+import { expectLogged } from "../../helpers/console";
 
 const NEW_USER_ID = "88888888-8888-4888-8888-888888888888";
 const LOCATION_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -510,6 +511,7 @@ describe("POST /api/auth/register", () => {
     );
 
     expect(response.status).toBe(409);
+    expectLogged("error", /createUser failed \{\s*code: 'email_exists'/);
     expect(mockReportAdConversion).not.toHaveBeenCalled();
     expect(deferred).toHaveLength(0);
   });
@@ -1002,14 +1004,13 @@ describe("POST /api/auth/register", () => {
   // fresh verification link is one button away in settings.
   it("succeeds when the send throws, and keeps the account", async () => {
     mockSendTransactionalEmail.mockRejectedValue(new Error("Brevo 502"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(200);
+    expectLogged("error", "[auth/register] welcome email failed Error: Brevo 502");
     expect(await response.json()).toEqual({ userId: NEW_USER_ID });
     expect(mockDeleteUser).not.toHaveBeenCalled();
-    spy.mockRestore();
   });
 
   // -- Failure --
@@ -1022,15 +1023,14 @@ describe("POST /api/auth/register", () => {
         message: "A user with this email address has already been registered",
       },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
 
     // The status is what the form keys on to offer the sign-in link, so it is
     // part of the contract rather than an incidental choice.
     expect(response.status).toBe(409);
+    expectLogged("error", /createUser failed \{\s*code: 'email_exists'/);
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
-    spy.mockRestore();
   });
 
   // An address held by an account refuses; one held only by a profile-less
@@ -1040,17 +1040,16 @@ describe("POST /api/auth/register", () => {
       data: null,
       error: { code: "email_exists", message: "already registered" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(409);
+    expectLogged("error", /createUser failed \{\s*code: 'email_exists'/);
     expect(mockLeftoverDelete).toHaveBeenCalledWith({
       p_email: "parent@example.test",
     });
     expect(mockDeleteUser).not.toHaveBeenCalled();
     expect(mockCreateParent).not.toHaveBeenCalled();
-    spy.mockRestore();
   });
 
   it("replaces a leftover sign-in holding the address with a fresh one, never adopting it", async () => {
@@ -1065,17 +1064,16 @@ describe("POST /api/auth/register", () => {
         error: null,
       });
     mockLeftoverDelete.mockResolvedValue({ data: LEFTOVER_ID, error: null });
-    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(200);
+    expectLogged("warn", "[auth-email] deleted leftover auth user 99999999-9999-4999-8999-999999999999");
     expect(await response.json()).toEqual({ userId: NEW_USER_ID });
     expect(mockDeleteUser).not.toHaveBeenCalled();
     expect(mockCreateUser).toHaveBeenCalledTimes(2);
     // The account is created on the fresh row, not the leftover.
     expect(createArgs().p_user_id).toBe(NEW_USER_ID);
-    spy.mockRestore();
   });
 
   // The auth user exists by the time the account creation can fail, so it is
@@ -1085,17 +1083,16 @@ describe("POST /api/auth/register", () => {
       data: null,
       error: { code: "23514", message: "profiles_phone_check" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
     const data = await response.json();
 
     expect(response.status).toBe(500);
+    expectLogged("error", "[auth/register] create_parent failed { code: '23514', message: 'profiles_phone_check' }");
     expect(data.error).not.toContain("profiles_phone_check");
     expect(mockDeleteUser).toHaveBeenCalledWith(NEW_USER_ID);
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
     expect(deferred).toHaveLength(0);
-    spy.mockRestore();
   });
 
   it("recognises the duplicate from the message when no code is sent", async () => {
@@ -1103,12 +1100,11 @@ describe("POST /api/auth/register", () => {
       data: null,
       error: { message: "User already registered" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(409);
-    spy.mockRestore();
+    expectLogged("error", "[auth/register] createUser failed { message: 'User already registered' }");
   });
 
   // A rejected password is a 400 like any other refusal, but it carries a code,
@@ -1121,12 +1117,12 @@ describe("POST /api/auth/register", () => {
       data: null,
       error: { code: "weak_password", message: "Password is known to be leaked" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
     const data = await response.json();
 
     expect(response.status).toBe(400);
+    expectLogged("error", "[auth/register] createUser failed { code: 'weak_password'");
     expect(data.code).toBe(REGISTER_WEAK_PASSWORD);
     // Still not the provider's own sentence: it is raw English and sometimes
     // names the check that fired.
@@ -1134,7 +1130,6 @@ describe("POST /api/auth/register", () => {
     // And it must not send the parent looking for a sign-in they never made.
     expect(data.error).not.toMatch(/sign in/i);
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
-    spy.mockRestore();
   });
 
   it("answers 400 without echoing the auth provider's message on any other refusal", async () => {
@@ -1142,16 +1137,15 @@ describe("POST /api/auth/register", () => {
       data: null,
       error: { code: "unexpected_failure", message: "database is on fire" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
     const data = await response.json();
 
     expect(response.status).toBe(400);
+    expectLogged("error", "[auth/register] createUser failed { code: 'unexpected_failure', message: 'database is on fire' }");
     expect(data.error).not.toContain("fire");
     // No code: nothing here is actionable, so the generic sentence stands.
     expect(data.code).toBeUndefined();
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
-    spy.mockRestore();
   });
 });

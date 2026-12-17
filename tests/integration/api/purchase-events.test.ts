@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 import { CONSENT_COOKIE_NAME, serialiseConsent } from "@/lib/consent";
@@ -234,6 +235,15 @@ describe("POST /api/purchase-events — the gate", () => {
     ["a body that is not JSON", "{nope"],
     ["no session id", { pagePath: PAGE }],
     ["no page", { checkoutSessionId: SESSION_ID }],
+  ])("refuses %s, claiming nothing", async (_case, body) => {
+    const response = await send(body);
+
+    expect(response.status).toBe(400);
+    expect(mockClaim).not.toHaveBeenCalled();
+    expect(mockReportAdConversion).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["another page", { ...BODY, pagePath: `/fi/kauppa?session_id=${SESSION_ID}` }],
     [
       "another checkout's confirmation page",
@@ -249,6 +259,7 @@ describe("POST /api/purchase-events — the gate", () => {
     expect(response.status).toBe(400);
     expect(mockClaim).not.toHaveBeenCalled();
     expect(mockReportAdConversion).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/purchase-events] The page is not this checkout's confirmation");
   });
 
   it("claims nothing without marketing consent, so a later visit with it can still report", async () => {
@@ -271,6 +282,7 @@ describe("POST /api/purchase-events — the gate", () => {
     // Read on the caller's own session, which is what scopes it to them.
     expect(mockGetConfirmation).toHaveBeenCalledWith(USER_CLIENT, SESSION_ID);
     expect(mockClaim).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/purchase-events] Booking not found");
   });
 
   it.each([["pending"], ["duplicate"], ["seat_gone"]])(
@@ -288,7 +300,6 @@ describe("POST /api/purchase-events — the gate", () => {
   );
 
   it("leaves the booking unclaimed when Stripe cannot be read, so a reload can report it", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
     stripeMock.checkout.sessions.retrieve.mockRejectedValue(
       new Error("Stripe is unreachable"),
     );
@@ -298,10 +309,10 @@ describe("POST /api/purchase-events — the gate", () => {
     expect(response.status).toBe(500);
     expect(mockClaim).not.toHaveBeenCalled();
     expect(mockReportAdConversion).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/purchase-events] unhandled failure: Error: Stripe is unreachable");
   });
 
   it("refuses a Session that states no total, claiming nothing", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
     stripeMock.checkout.sessions.retrieve.mockResolvedValue(checkoutSession(null));
 
     const response = await send(BODY);
@@ -309,10 +320,10 @@ describe("POST /api/purchase-events — the gate", () => {
     expect(response.status).toBe(500);
     expect(mockClaim).not.toHaveBeenCalled();
     expect(mockReportAdConversion).not.toHaveBeenCalled();
+    expectLogged("error", `Checkout Session ${SESSION_ID} states no total`);
   });
 
   it("refuses a Session whose total is not in the booking's currency, claiming nothing", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
     stripeMock.checkout.sessions.retrieve.mockResolvedValue(
       checkoutSession(68_000, "sek"),
     );
@@ -322,6 +333,10 @@ describe("POST /api/purchase-events — the gate", () => {
     expect(response.status).toBe(500);
     expect(mockClaim).not.toHaveBeenCalled();
     expect(mockReportAdConversion).not.toHaveBeenCalled();
+    expectLogged(
+      "error",
+      `Checkout Session ${SESSION_ID} states its total in sek, not the booking's eur`,
+    );
   });
 });
 

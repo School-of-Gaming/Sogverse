@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { MCP_TEST_ORIGIN as ORIGIN, mcpRequest as rpc, readRpc } from "../../helpers/mcp";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * The MCP endpoint end to end inside the process: the real gate, the real
@@ -121,6 +122,7 @@ describe("/api/mcp", () => {
     expect(response.status).toBe(200);
     const body = await readRpc(response);
     expect(body.result).toMatchObject({ serverInfo: { name: "sogverse" } });
+    expectLogged("info", "[mcp] initialize");
   });
 
   it("lists every tool, each stating its annotations", async () => {
@@ -129,6 +131,7 @@ describe("/api/mcp", () => {
     const body = await readRpc(
       await POST(rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" })),
     );
+    expectLogged("info", "[mcp] tools/list");
 
     const tools = z
       .object({
@@ -205,6 +208,7 @@ describe("/api/mcp", () => {
         }),
       ),
     );
+    expectLogged("info", "[mcp] tools/call");
 
     expect(body.result).toMatchObject({
       structuredContent: {

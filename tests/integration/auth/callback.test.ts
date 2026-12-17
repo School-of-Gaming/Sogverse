@@ -3,6 +3,7 @@ import type { NextResponse } from "next/server";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 import { readPendingSignUp } from "@/lib/pending-sign-up";
 import { GET } from "@/app/api/auth/callback/route";
+import { expectLogged } from "../../helpers/console";
 
 // --- Mocks ---
 
@@ -524,25 +525,19 @@ describe("GET /api/auth/callback", () => {
     });
 
     it("logs a failed revoke, skips the forfeit and the stamp, and still signs the owner in", async () => {
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
       unverifiedAccount(googleVerified);
       mockSignOut.mockResolvedValue({ error: { message: "gotrue down" } });
 
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining(USER_ID),
-        expect.anything(),
-      );
+      expectLogged("error", `[provider-identity] could not revoke other sessions for ${USER_ID}`);
       // The stamp would stop the next sign-in retrying the revoke.
       expect(mockForfeitPassword).not.toHaveBeenCalled();
       expect(mockAdminProfileUpdate).not.toHaveBeenCalled();
       expect(destination(response)).toBe("/select-profile");
-      consoleError.mockRestore();
     });
 
     it("logs a failed forfeit, skips the stamp, and still signs the owner in", async () => {
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
       unverifiedAccount(googleVerified);
       mockForfeitPassword.mockResolvedValue({ data: null, error: { message: "db down" } });
 
@@ -550,30 +545,21 @@ describe("GET /api/auth/callback", () => {
 
       expect(mockSignOut).toHaveBeenCalledWith({ scope: "others" });
       expect(mockForfeitPassword).toHaveBeenCalledWith({ p_user_id: USER_ID });
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining(USER_ID),
-        expect.anything(),
-      );
+      expectLogged("error", `[provider-identity] could not forfeit the password for ${USER_ID}`);
       // The stamp would stop the next sign-in retrying the forfeit.
       expect(mockAdminProfileUpdate).not.toHaveBeenCalled();
       expect(destination(response)).toBe("/select-profile");
-      consoleError.mockRestore();
     });
 
     it("logs a failed stamp and still signs the owner in", async () => {
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
       unverifiedAccount(googleVerified);
       mockAdminProfileUpdate.mockResolvedValue({ error: { message: "db down" } });
 
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
       expect(mockSignOut).toHaveBeenCalledWith({ scope: "others" });
-      expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining(USER_ID),
-        expect.anything(),
-      );
+      expectLogged("error", `[provider-identity] could not record the provider-verified address for ${USER_ID}`);
       expect(destination(response)).toBe("/select-profile");
-      consoleError.mockRestore();
     });
   });
 
@@ -676,18 +662,13 @@ describe("GET /api/auth/callback", () => {
       });
 
       it("logs a failed delete and still asks the person to press again", async () => {
-        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
         authRowIs({ is_clean: false });
         mockDeleteRow.mockResolvedValue({ data: null, error: { message: "db down" } });
 
         const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
-        expect(consoleError).toHaveBeenCalledWith(
-          expect.stringContaining(USER_ID),
-          expect.anything(),
-        );
+        expectLogged("error", `[auth/callback] could not delete the unusable auth user ${USER_ID}`);
         expect(destination(response)).toBe("/login?error=sign_up_retry");
-        consoleError.mockRestore();
       });
     });
 
@@ -703,7 +684,6 @@ describe("GET /api/auth/callback", () => {
     });
 
     it("deletes nothing when the row cannot be read", async () => {
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
       mockSignUpState.mockResolvedValue({ data: null, error: { message: "db down" } });
 
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
@@ -712,7 +692,7 @@ describe("GET /api/auth/callback", () => {
       expect(mockDeleteRow).not.toHaveBeenCalled();
       expect(destination(response)).toBe("/login?error=auth_callback_error");
       expect(await pendingSignUpOn(response)).toBeNull();
-      consoleError.mockRestore();
+      expectLogged("error", `[auth/callback] could not read the sign-up state of ${USER_ID}`);
     });
 
     it("deletes nothing when the auth user is already gone", async () => {

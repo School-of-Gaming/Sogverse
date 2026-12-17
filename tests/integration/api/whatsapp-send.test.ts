@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { POST } from "@/app/api/admin/whatsapp/send/route";
 import { NextResponse } from "next/server";
+import { expectLogged } from "../../helpers/console";
 
 // --- Mocks ---
 
@@ -155,6 +156,7 @@ describe("POST /api/admin/whatsapp/send", () => {
     const data = await response.json();
 
     expect(response.status).toBe(200);
+    expectLogged("error", "[whatsapp/send] message insert failed { code: '42501'");
     expect(data.messageId).toBe("wamid.test123");
   });
 
@@ -167,6 +169,7 @@ describe("POST /api/admin/whatsapp/send", () => {
     );
 
     expect(response.status).toBe(500);
+    expectLogged("error", "[/api/admin/whatsapp/send] unhandled failure: Error: API error");
     expect(mockContactUpsert).not.toHaveBeenCalled();
     expect(mockMessageInsert).not.toHaveBeenCalled();
   });

@@ -7,6 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import { NextResponse } from "next/server";
+import { expectLogged } from "../../helpers/console";
 import { POST } from "@/app/api/gedu/sessions/images/route";
 import {
   isSessionPhotoErrorCode,
@@ -235,6 +236,7 @@ describe("POST /api/gedu/sessions/images", () => {
     expect(response.status).toBe(400);
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/gedu/sessions/images] no 'file' field in the form");
   });
 
   it("refuses an upload over the byte cap, before reading its bytes", async () => {
@@ -253,6 +255,7 @@ describe("POST /api/gedu/sessions/images", () => {
     });
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", `[/api/gedu/sessions/images] the upload is ${IMAGE_PURPOSES.session_photo.maxBytes + 1} bytes, over the`);
   });
 
   it("refuses raw HEIC by its magic bytes, whatever the form claims", async () => {
@@ -271,6 +274,7 @@ describe("POST /api/gedu/sessions/images", () => {
     expect(await refusal(response)).toEqual({ status: 415, code: "notJpeg" });
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/gedu/sessions/images] the upload does not begin with a JPEG start-of-image marker");
   });
 
   it("refuses a dimension past the table's sanity ceiling", async () => {
@@ -283,6 +287,7 @@ describe("POST /api/gedu/sessions/images", () => {
       code: "badDimensions",
     });
     expect(mockRpc).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/gedu/sessions/images] the form field 'width' did not parse: Number must be less than or equal to");
   });
 
   it("refuses a dimension that is not a positive number", async () => {
@@ -297,6 +302,7 @@ describe("POST /api/gedu/sessions/images", () => {
         code: "badDimensions",
       });
       expect(mockRpc).not.toHaveBeenCalled();
+      expectLogged("error", "[/api/gedu/sessions/images] the form field 'width' did not parse");
     }
   });
 
@@ -360,6 +366,7 @@ describe("POST /api/gedu/sessions/images", () => {
     expect(await refusal(response)).toEqual({ status: 415, code: "notJpeg" });
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/gedu/sessions/images] the upload would not decode past its JPEG marker");
   });
 
   it("strips EXIF and GPS from the bytes it stores", async () => {
@@ -423,6 +430,7 @@ describe("POST /api/gedu/sessions/images", () => {
       code: "notAllowed",
     });
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/gedu/sessions/images] add_group_session_image refused (42501): Forbidden");
   });
 
   it("answers the cap refusal with a code of its own", async () => {
@@ -445,6 +453,7 @@ describe("POST /api/gedu/sessions/images", () => {
       code: "capReached",
     });
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", `[/api/gedu/sessions/images] add_group_session_image refused (${SESSION_PHOTO_CAP_REACHED_SQLSTATE})`);
   });
 
   it("answers a check violation generically, having bounded the dimensions itself", async () => {
@@ -458,6 +467,7 @@ describe("POST /api/gedu/sessions/images", () => {
       status: 400,
       code: "uploadFailed",
     });
+    expectLogged("error", "[/api/gedu/sessions/images] add_group_session_image refused (23514)");
   });
 
   // --- Compensation --------------------------------------------------------
@@ -484,6 +494,8 @@ describe("POST /api/gedu/sessions/images", () => {
       status: 500,
       code: "uploadFailed",
     });
+    expectLogged("error", `[/api/gedu/sessions/images] storage upload failed for image ${IMAGE_ID}`);
+    expectLogged("error", "[/api/gedu/sessions/images] the photo object could not be stored: storage exploded");
   });
 
   it("still deletes the row when the object sweep itself fails", async () => {
@@ -506,6 +518,9 @@ describe("POST /api/gedu/sessions/images", () => {
       status: 500,
       code: "uploadFailed",
     });
+    expectLogged("error", `[/api/gedu/sessions/images] storage upload failed for image ${IMAGE_ID}`);
+    expectLogged("error", `[/api/gedu/sessions/images] post-failure object sweep failed for image ${IMAGE_ID}`);
+    expectLogged("error", "[/api/gedu/sessions/images] the photo object could not be stored: storage exploded");
   });
 
   it("stops after a failed compensation rather than building machinery for it", async () => {
@@ -528,6 +543,9 @@ describe("POST /api/gedu/sessions/images", () => {
       status: 500,
       code: "uploadFailed",
     });
+    expectLogged("error", `[/api/gedu/sessions/images] storage upload failed for image ${IMAGE_ID}`);
+    expectLogged("error", `[/api/gedu/sessions/images] compensation failed — row ${IMAGE_ID} survives with no object`);
+    expectLogged("error", "[/api/gedu/sessions/images] the photo object could not be stored: storage exploded");
   });
 
   it("never reaches a table with the service-role client", async () => {

@@ -23,6 +23,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { POST } from "@/app/api/substitution-notifications/observe/route";
+import { expectLogged } from "../../helpers/console";
 
 function request(): Request {
   return new Request("http://localhost:3000/api/substitution-notifications/observe", {
@@ -41,7 +42,9 @@ function signedInAs(role: "admin" | "gedu") {
 /** Answers the two functions; `closedOut` is how many the close-out files. */
 function database({ closedOut = 0, failing }: { closedOut?: number; failing?: string } = {}) {
   mockAdminRpc.mockImplementation(async (name: string) => {
-    if (name === failing) return { data: null, error: { code: "XX000", message: "boom" } };
+    if (name === failing) {
+      return { data: null, error: { code: "XX000", message: `${name} failed` } };
+    }
     if (name === "enqueue_passed_substitution_notifications") {
       return { data: closedOut, error: null };
     }
@@ -116,23 +119,27 @@ describe("POST /api/substitution-notifications/observe", () => {
   it("answers a 500 when the close-out fails, and kicks nothing", async () => {
     signedInAs("admin");
     database({ failing: "enqueue_passed_substitution_notifications" });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(request());
 
     expect(response.status).toBe(500);
+    expectLogged(
+      "error",
+      "[/api/substitution-notifications/observe] XX000: enqueue_passed_substitution_notifications failed",
+    );
     expect(mockAdminRpc).toHaveBeenCalledTimes(1);
-    spy.mockRestore();
   });
 
   it("answers a 500 when the kick fails", async () => {
     signedInAs("admin");
     database({ failing: "kick_substitution_notification_sync_if_due" });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(request());
 
     expect(response.status).toBe(500);
-    spy.mockRestore();
+    expectLogged(
+      "error",
+      "[/api/substitution-notifications/observe] XX000: kick_substitution_notification_sync_if_due failed",
+    );
   });
 });

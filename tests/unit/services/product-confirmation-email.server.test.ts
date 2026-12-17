@@ -7,6 +7,7 @@ import {
   requestedUrl,
   type FetchMock,
 } from "../../mocks/postgrest-fetch";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * The confirmation mail's product read, pinned at the one column the guide
@@ -51,8 +52,6 @@ describe("sendProductConfirmationEmail's product read", () => {
   it("asks for the topic the guide is resolved from", async () => {
     // The sender logs and swallows, so nothing here throws; what is asserted is
     // the request it made on the way.
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-
     await sendProductConfirmationEmail({
       client: createFetchStubbedClient(fetchMock),
       request: new Request(`${SITE_ORIGIN}/api/checkout`),
@@ -73,7 +72,11 @@ describe("sendProductConfirmationEmail's product read", () => {
     // Its companion, and the other half of what the guide is resolved from.
     expect(selects.some((select) => select.includes("delivery_mode"))).toBe(true);
 
-    errors.mockRestore();
+    const [, failure] = expectLogged("error", "[product-confirmation email] send failed");
+    expect(failure).toMatchObject({
+      productId: "33333333-3333-3333-3333-333333333333",
+      error: { message: "no rows for this fixture" },
+    });
   });
 });
 
@@ -164,7 +167,6 @@ describe("sendProductConfirmationEmail's plan read", () => {
     vi.setSystemTime(new Date("2027-01-10T23:30:00Z"));
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
     const planBodies: unknown[] = [];
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await sendProductConfirmationEmail({
       client: createFetchStubbedClient(respondTo(planBodies)),
@@ -179,9 +181,7 @@ describe("sendProductConfirmationEmail's plan read", () => {
     expect(planBodies).toEqual([
       { p_product_id: PRODUCT, p_from: "2027-01-11", p_to: "2027-05-31" },
     ]);
-    expect(errors).not.toHaveBeenCalled();
     expect(sendTransactionalEmail).toHaveBeenCalledTimes(1);
-    errors.mockRestore();
   });
 
   /** One break as `holiday_breaks_document` emits it. */
@@ -226,7 +226,6 @@ describe("sendProductConfirmationEmail's plan read", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2027-01-10T23:30:00Z"));
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await send(
       respondTo([], {
@@ -246,8 +245,6 @@ describe("sendProductConfirmationEmail's plan read", () => {
     expect(child).toContain("Aino");
     expect(child).not.toContain("Virtanen");
     expect(attendeeLine("marja@example.com")).toContain("Marja Virtanen");
-    expect(errors).not.toHaveBeenCalled();
-    errors.mockRestore();
   });
 
   it("reads a dated club's holiday breaks from product-local today to its end and lists those that took a session", async () => {
@@ -255,7 +252,6 @@ describe("sendProductConfirmationEmail's plan read", () => {
     vi.setSystemTime(new Date("2027-01-10T23:30:00Z"));
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
     const breakBodies: unknown[] = [];
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await send(
       respondTo([], {
@@ -280,8 +276,6 @@ describe("sendProductConfirmationEmail's plan read", () => {
     expect(htmlContent).toMatch(/<strong[^>]*>Easter<\/strong><br \/>26–29 Mar/);
     // A break that removed no session is not one this club takes.
     expect(htmlContent).not.toContain("Teacher day");
-    expect(errors).not.toHaveBeenCalled();
-    errors.mockRestore();
   });
 
   it("reads no breaks for a dated club whose term has ended, and states no row for them", async () => {
@@ -289,7 +283,6 @@ describe("sendProductConfirmationEmail's plan read", () => {
     vi.setSystemTime(new Date("2027-01-10T23:30:00Z"));
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
     const breakBodies: unknown[] = [];
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 
     // The 10th is yesterday in Helsinki.
     await send(respondTo([], { breakBodies, endDate: "2027-01-10" }));
@@ -297,8 +290,6 @@ describe("sendProductConfirmationEmail's plan read", () => {
     expect(breakBodies).toEqual([]);
     const { htmlContent } = sendTransactionalEmail.mock.calls[0][0];
     expect(htmlContent).not.toContain("Holiday breaks");
-    expect(errors).not.toHaveBeenCalled();
-    errors.mockRestore();
   });
 
   it("reads an open-ended club's breaks from product-local today a year and a day ahead", async () => {
@@ -306,7 +297,6 @@ describe("sendProductConfirmationEmail's plan read", () => {
     vi.setSystemTime(new Date("2027-01-10T23:30:00Z"));
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
     const breakBodies: unknown[] = [];
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await send(respondTo([], { breakBodies, endDate: null }));
 
@@ -316,7 +306,5 @@ describe("sendProductConfirmationEmail's plan read", () => {
     // None came back, so the mail states no row for them.
     const { htmlContent } = sendTransactionalEmail.mock.calls[0][0];
     expect(htmlContent).not.toContain("Holiday breaks");
-    expect(errors).not.toHaveBeenCalled();
-    errors.mockRestore();
   });
 });

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 
 // The seat-offer mail signs its link with this secret and builds its origin
@@ -210,6 +211,12 @@ function mockNonAdmin() {
   );
 }
 
+/** Take the audit line a transition writes, parsed. */
+function expectTransitionLogged(): unknown {
+  const [line] = expectLogged("info", '"event":"admin_waitlist_transition"');
+  return JSON.parse(asString(line));
+}
+
 const promote = { action: "promote", groupId: GROUP_ID };
 const demote = { action: "demote" };
 const invite = { action: "invite" };
@@ -253,7 +260,6 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     mockSendTransactionalEmail.mockResolvedValue({ messageId: "m1" });
     deferred.length = 0;
     gamerOverrides = {};
-    vi.spyOn(console, "info").mockImplementation(() => undefined);
   });
 
   afterEach(async () => {
@@ -409,13 +415,18 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
         message: "seat still has live Stripe subscription sub_123",
       },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH_SEAT(patchRequest(demote), { params: seatParams });
 
     expect(response.status).toBe(400);
     expect((await response.json()).error).toContain("live Stripe subscription");
-    spy.mockRestore();
+    const [line] = expectLogged("error", '"event":"admin_demote_blocked_live_subscription"');
+    expect(JSON.parse(asString(line))).toMatchObject({
+      admin_id: "admin-user-id",
+      product_id: PRODUCT_ID,
+      seat_id: PLACE_ID,
+      detail: "seat still has live Stripe subscription sub_123",
+    });
   });
 
   it("says which of a date's gates refused a booking sent to its line", async () => {
@@ -465,6 +476,10 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       p_waitlist_entry_id: PLACE_ID,
       p_group_id: GROUP_ID,
     });
+    expect(expectTransitionLogged()).toMatchObject({
+      action: "promote",
+      waitlist_entry_id: PLACE_ID,
+    });
   });
 
   it("promotes into the unassigned inbox when groupId is null", async () => {
@@ -490,6 +505,10 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(mockRpc).toHaveBeenCalledWith("promote_from_waitlist", {
       p_waitlist_entry_id: PLACE_ID,
       p_group_id: undefined,
+    });
+    expect(expectTransitionLogged()).toMatchObject({
+      action: "promote",
+      waitlist_entry_id: PLACE_ID,
     });
   });
 
@@ -517,6 +536,10 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       p_waitlist_entry_id: PLACE_ID,
       p_group_id: undefined,
       p_session_date: "2027-01-18",
+    });
+    expect(expectTransitionLogged()).toMatchObject({
+      action: "promote",
+      waitlist_entry_id: PLACE_ID,
     });
   });
 
@@ -560,6 +583,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       p_seat_id: PLACE_ID,
       p_session_date: undefined,
     });
+    expect(expectTransitionLogged()).toMatchObject({ action: "demote", seat_id: PLACE_ID });
   });
 
   it("demotes a booking into the line of the date the drop names", async () => {
@@ -584,6 +608,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       p_seat_id: PLACE_ID,
       p_session_date: "2027-01-18",
     });
+    expect(expectTransitionLogged()).toMatchObject({ action: "demote", seat_id: PLACE_ID });
   });
 
   it("moves a place in line to the line of the date the drop names", async () => {
@@ -609,6 +634,10 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(mockRpc).toHaveBeenCalledWith("admin_move_waitlist_entry", {
       p_waitlist_entry_id: PLACE_ID,
       p_session_date: "2027-01-18",
+    });
+    expect(expectTransitionLogged()).toMatchObject({
+      action: "move",
+      waitlist_entry_id: PLACE_ID,
     });
   });
 
@@ -652,6 +681,10 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     const response = await PATCH_ENTRY(patchRequest(promote), { params });
 
     expect(response.status).toBe(200);
+    expect(expectTransitionLogged()).toMatchObject({
+      action: "promote",
+      waitlist_entry_id: PLACE_ID,
+    });
   });
 
   // -- The seat offer --
@@ -683,6 +716,10 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     // The deadline the RPC reported, in the product's zone.
     expect(sent.htmlContent).toContain("27 August");
     expect(sent.htmlContent).not.toContain("31 August");
+    expect(expectTransitionLogged()).toMatchObject({
+      action: "invite",
+      waitlist_entry_id: PLACE_ID,
+    });
   });
 
   /**
@@ -713,6 +750,10 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(child.htmlContent).not.toContain("/seat-offer");
     expect(child.htmlContent).not.toContain("/parent");
     expect(child.replyToEmail).toBe("help@sog.gg");
+    expect(expectTransitionLogged()).toMatchObject({
+      action: "invite",
+      waitlist_entry_id: PLACE_ID,
+    });
   });
 
   it("mails the parent alone for a child who signs in with a username", async () => {
@@ -728,6 +769,10 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
 
     expect(mockSendTransactionalEmail).toHaveBeenCalledTimes(1);
     expect(mockSendTransactionalEmail.mock.calls[0][0].toEmail).toBe("marja@example.com");
+    expect(expectTransitionLogged()).toMatchObject({
+      action: "invite",
+      waitlist_entry_id: PLACE_ID,
+    });
   });
 
   /**
@@ -748,6 +793,10 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(deferred).toHaveLength(0);
     await settleDeferred();
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
+    expect(expectTransitionLogged()).toMatchObject({
+      action: "invite",
+      waitlist_entry_id: PLACE_ID,
+    });
   });
 
   it("sends nothing when the entry has already left the line", async () => {
@@ -763,6 +812,10 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(deferred).toHaveLength(0);
     await settleDeferred();
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
+    expect(expectTransitionLogged()).toMatchObject({
+      action: "invite",
+      waitlist_entry_id: PLACE_ID,
+    });
   });
 
   /**
@@ -774,14 +827,17 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
   it("answers 200 even when the send throws", async () => {
     mockAuthenticatedAdmin();
     mockSendTransactionalEmail.mockRejectedValue(new Error("brevo is down"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH_ENTRY(patchRequest(invite), { params });
     await settleDeferred();
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
-    spy.mockRestore();
+    expect(expectTransitionLogged()).toMatchObject({
+      action: "invite",
+      waitlist_entry_id: PLACE_ID,
+    });
+    expectLogged("error", /\[seat-offer email\] send failed[\s\S]*brevo is down/);
   });
 
   /**
@@ -800,13 +856,15 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
         message: "seat offers are only made on no-charge products",
       },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH_ENTRY(patchRequest(invite), { params });
 
     expect(response.status).toBe(400);
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged(
+      "error",
+      "[/api/admin/products/x/waitlist/y] 23514: seat offers are only made on no-charge products",
+    );
   });
 
   it("still applies the IDOR guard to an invite", async () => {
@@ -839,9 +897,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
 
     await PATCH_SEAT(patchRequest(demote), { params: seatParams });
 
-    const line = asString(vi.mocked(console.info).mock.calls[0][0]);
-    expect(JSON.parse(line)).toMatchObject({
-      event: "admin_waitlist_transition",
+    expect(expectTransitionLogged()).toMatchObject({
       action: "demote",
       admin_id: "admin-user-id",
       product_id: PRODUCT_ID,
@@ -857,13 +913,12 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       data: null,
       error: { code: "P0002", message: "Waitlist entry not found" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH_ENTRY(patchRequest(promote), { params });
 
     expect(response.status).toBe(404);
     expect((await response.json()).error).toBe("Not found");
-    spy.mockRestore();
+    expectLogged("error", "[/api/admin/products/x/waitlist/y] P0002: Waitlist entry not found");
   });
 
   it("maps a check violation to 400 through the shared error table", async () => {
@@ -872,12 +927,11 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       data: null,
       error: { code: "23514", message: "seat has ended otherwise" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH_SEAT(patchRequest(demote), { params: seatParams });
 
     expect(response.status).toBe(400);
-    spy.mockRestore();
+    expectLogged("error", "23514: seat has ended otherwise");
   });
 
   it("maps an unrecognized code to a logged, generic 500", async () => {
@@ -886,13 +940,12 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       data: null,
       error: { code: "XX000", message: "connection reset" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH_ENTRY(patchRequest(promote), { params });
 
     expect(response.status).toBe(500);
     expect((await response.json()).error).toBe("Internal server error");
-    spy.mockRestore();
+    expectLogged("error", "[/api/admin/products/x/waitlist/y] XX000: connection reset");
   });
 
   it("answers 500 without echoing database text when the IDOR read fails", async () => {
@@ -901,7 +954,6 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       data: null,
       error: { code: "XX000", message: "permission denied for table waitlist_entries" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH_ENTRY(patchRequest(promote), { params });
     const data = await response.json();
@@ -909,17 +961,19 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(response.status).toBe(500);
     expect(data.error).not.toContain("permission denied");
     expect(mockRpc).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged(
+      "error",
+      "[/api/admin/products/x/waitlist/y] XX000: permission denied for table waitlist_entries",
+    );
   });
 
   it("returns 500 when the RPC result does not match its contract", async () => {
     mockAuthenticatedAdmin();
     mockRpc.mockResolvedValue({ data: { kind: "who-knows" }, error: null });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH_ENTRY(patchRequest(promote), { params });
 
     expect(response.status).toBe(500);
-    spy.mockRestore();
+    expectLogged("error", "[/api/admin/products/x/waitlist/y] unhandled failure: ZodError");
   });
 });

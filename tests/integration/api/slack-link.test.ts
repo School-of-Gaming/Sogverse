@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/slack/link/route";
 
@@ -35,7 +36,6 @@ function linkRequest(body: unknown): Request {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.spyOn(console, "error").mockImplementation(() => {});
   mockRpc.mockResolvedValue({ data: "kyle.sog", error: null });
 });
 
@@ -90,6 +90,7 @@ describe("POST /api/slack/link", () => {
 
     expect(response.status).toBe(404);
     expect((await response.json()).code).toBe("SLACK_LINK_TOKEN_NOT_FOUND");
+    expectLogged("error", "[/api/slack/link] slack link token not found or already used");
   });
 
   it("answers an expired token 410 with its code", async () => {
@@ -103,6 +104,7 @@ describe("POST /api/slack/link", () => {
 
     expect(response.status).toBe(410);
     expect((await response.json()).code).toBe("SLACK_LINK_TOKEN_EXPIRED");
+    expectLogged("error", "[/api/slack/link] slack link token expired");
   });
 
   it("answers the function's role refusal as forbidden", async () => {
@@ -112,5 +114,6 @@ describe("POST /api/slack/link", () => {
     const response = await POST(linkRequest({ token: "raw-token" }));
 
     expect(response.status).toBe(403);
+    expectLogged("error", "[/api/slack/link] 42501: admin only");
   });
 });

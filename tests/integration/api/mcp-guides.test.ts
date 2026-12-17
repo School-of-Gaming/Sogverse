@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MCP_TEST_ORIGIN as ORIGIN, callTool, mcpRequest, readRpc, resultText } from "../../helpers/mcp";
+import { expectLogged } from "../../helpers/console";
 import type { AdminGuide } from "@/services/guides/guides.contracts";
 
 /**
@@ -159,6 +160,7 @@ describe("reading", () => {
     const text = await (
       await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }))
     ).text();
+    expectLogged("info", "[mcp] tools/list");
     expect(text).toContain("add a guide section naming its guideId to the page with save_landing_page_structure");
     expect(text).toContain("Guides are never deleted");
     expect(text).not.toContain("delete_guide");
@@ -183,11 +185,11 @@ describe("writing", () => {
     expect(refused.isError).toBe(true);
     expect(resultText(refused)).toBe(sentence);
 
-    vi.spyOn(console, "error").mockImplementation(() => {});
     guides.removeGuideFile.mockRejectedValueOnce(dbError("42P01", "relation does not exist"));
     const fault = await tool("remove_guide_language", { guideId: ID, locale: "en" });
     expect(fault.isError).toBe(true);
     expect(resultText(fault)).not.toContain("relation");
+    expectLogged("error", "[mcp] guide tool failed: Error: relation does not exist");
   });
 });
 
@@ -325,6 +327,7 @@ describe("the uploader", () => {
         (await readRpc(await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }))))
           .result,
       );
+    expectLogged("info", "[mcp] tools/list");
 
     const uri = "ui://sogverse/picture-uploader-3.html";
     expect(tools.find((t) => t.name === "open_guide_uploader")?._meta).toEqual({

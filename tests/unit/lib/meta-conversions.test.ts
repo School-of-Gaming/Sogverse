@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { SITE_HOST, SITE_ORIGIN } from "../../mocks/site-origin";
 import { NO_AD_ACCOUNT, type AdAccount } from "@/lib/ad-identity";
 import {
@@ -134,7 +135,6 @@ beforeEach(() => {
     .fn<FetchCall>()
     .mockResolvedValue(new Response("{}", { status: 200 }));
   vi.stubGlobal("fetch", fetchMock);
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -313,7 +313,6 @@ describe("reportMetaConversion — the request", () => {
     expect(sent).not.toContain(PARENT_ID);
     // Nor any fragment of it: the id's longest run of hex is its last group.
     expect(sent).not.toContain("1a2b3c4d5e6f");
-    expect(console.error).not.toHaveBeenCalled();
   });
 
   // Every customer-information parameter the account holds, each normalised
@@ -640,10 +639,9 @@ describe("reportMetaConversion — failure", () => {
 
     // Meta's own body, because the status alone says nothing: an expired token,
     // the wrong pixel and a malformed field all arrive as the same 400.
-    expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining("[meta-conversions]"),
-      400,
-      expect.stringContaining("Invalid token"),
+    expectLogged(
+      "error",
+      '[meta-conversions] Meta refused the event 400 {"error":{"message":"Invalid token"}}',
     );
   });
 
@@ -658,10 +656,7 @@ describe("reportMetaConversion — failure", () => {
       ),
     ).resolves.toBeUndefined();
 
-    expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining("[meta-conversions]"),
-      expect.any(Error),
-    );
+    expectLogged("error", "[meta-conversions] could not report the event Error: network down");
   });
 });
 

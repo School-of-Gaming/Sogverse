@@ -8,6 +8,7 @@ import {
   requestedUrl,
   type FetchMock,
 } from "../../mocks/postgrest-fetch";
+import { expectLogged } from "../../helpers/console";
 
 // --- Mocks ---
 //
@@ -207,6 +208,7 @@ describe("GET /api/minecraft/join-check", () => {
     expect(response.status).toBe(500);
     const data = await response.json();
     expect(data.error).toBe("Server misconfigured");
+    expectLogged("error", "MINECRAFT_SERVER_API_KEY is not configured");
   });
 
   it("rejects an unauthenticated caller before looking at the uuid", async () => {
@@ -371,13 +373,11 @@ describe("GET /api/minecraft/join-check", () => {
       accounts = [account({ user_id: "aino" })];
       seats = [seat({ participant_id: "aino" })];
       failTable = table;
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const { status, body } = await check();
       expect(status).toBe(500);
       expect(body).toEqual({ error: "Failed to check access" });
-      expect(consoleError).toHaveBeenCalled();
-      consoleError.mockRestore();
+      expectLogged("error", "Minecraft join check lookup failed: connection refused");
     },
   );
 });

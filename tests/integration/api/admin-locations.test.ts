@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/locations/create/route";
 import { PATCH } from "@/app/api/admin/locations/[id]/route";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * The locations CRUD routes moved off the service-role client in Phase 3 of the
@@ -226,6 +227,10 @@ describe("POST /api/admin/locations/create", () => {
     // The FK violation is what the caller sees, rather than a "no such parent"
     // this route would have had to guess at.
     expect(res.status).toBe(400);
+    expectLogged(
+      "error",
+      '[/api/admin/locations/create] 23503: insert or update on table "locations" violates foreign key constraint',
+    );
   });
 
   it("reads no parent when there is none to read", async () => {
@@ -253,6 +258,7 @@ describe("POST /api/admin/locations/create", () => {
     const res = await POST(createRequest(validCreate));
 
     expect(res.status).toBe(403);
+    expectLogged("error", "[/api/admin/locations/create] 42501: permission denied for table locations");
   });
 });
 
@@ -321,5 +327,6 @@ describe("PATCH /api/admin/locations/[id]", () => {
     const res = await PATCH(patchRequest({ name: "Espoo" }), { params });
 
     expect(res.status).toBe(403);
+    expectLogged("error", "[/api/admin/locations/00000000-0000-0000-0000-0000000000aa] 42501: permission denied");
   });
 });

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/products/[id]/groups/apply/route";
 import type { GroupChangeSet } from "@/services/groups/groups.service";
@@ -177,6 +178,7 @@ describe("POST /api/admin/products/[id]/groups/apply", () => {
     expect(response.status).toBe(404);
     const body = await response.json();
     expect(body.error).toBe("Product not found");
+    expectLogged("error", "[/api/admin/products/x/groups/apply] P0002: Product not found");
   });
 
   it("maps a unique violation to HTTP 409 through the shared error table", async () => {
@@ -195,6 +197,10 @@ describe("POST /api/admin/products/[id]/groups/apply", () => {
     expect(response.status).toBe(409);
     const body = await response.json();
     expect(body.error).toContain("duplicate key");
+    expectLogged(
+      "error",
+      "[/api/admin/products/x/groups/apply] 23505: duplicate key value violates unique constraint",
+    );
   });
 
   it("maps an unrecognized database code to a logged 500 rather than a 400", async () => {
@@ -208,5 +214,6 @@ describe("POST /api/admin/products/[id]/groups/apply", () => {
 
     const response = await POST(createRequest(emptyBatch), { params });
     expect(response.status).toBe(500);
+    expectLogged("error", "[/api/admin/products/x/groups/apply] XX000: boom");
   });
 });

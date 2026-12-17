@@ -1,5 +1,7 @@
+import { format } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * A parent's School of Gaming email marketing, read from and written to
@@ -181,11 +183,11 @@ describe("GET /api/parent/email-marketing", () => {
   it("answers a failed Klaviyo read with an error, never a guess", async () => {
     signedInAsParent();
     mockRead.mockRejectedValue(new Error("Klaviyo answered 503"));
-    vi.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await GET(new Request(URL));
 
     expect(response.status).toBe(500);
+    expectLogged("error", "[/api/parent/email-marketing] unhandled failure: Error: Klaviyo answered 503");
   });
 });
 
@@ -247,12 +249,12 @@ describe("PUT /api/parent/email-marketing", () => {
     signedInAsParent();
     bindings.clear();
     filingFails = true;
-    vi.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await PUT(put({ subscribed: true }));
 
     expect(response.status).toBe(500);
     expect(mockSubscribe).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/parent/email-marketing] unhandled failure: Error: permission denied");
   });
 
   it("refuses a body that is not a standing", async () => {
@@ -269,7 +271,6 @@ describe("PUT /api/parent/email-marketing", () => {
     async (subscribed) => {
       signedInAsParent();
       vi.stubEnv("KLAVIYO_MARKETING_CONSENT_LIST_ID", "");
-      vi.spyOn(console, "error").mockImplementation(() => {});
 
       const response = await PUT(put({ subscribed }));
 
@@ -277,19 +278,19 @@ describe("PUT /api/parent/email-marketing", () => {
       expect(mockRead).not.toHaveBeenCalled();
       expect(mockSubscribe).not.toHaveBeenCalled();
       expect(mockUnsubscribe).not.toHaveBeenCalled();
+      expectLogged("error", "unhandled failure: Error: KLAVIYO_MARKETING_CONSENT_LIST_ID is not set");
     },
   );
 
   it("never logs the address when Klaviyo refuses", async () => {
     signedInAsParent();
     mockSubscribe.mockRejectedValue(new Error("Klaviyo answered 400: invalid"));
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await PUT(put({ subscribed: true }));
 
     expect(response.status).toBe(500);
-    const text = JSON.stringify(logged.mock.calls);
-    expect(text).not.toContain(PARENT_EMAIL);
-    expect(text).not.toContain(HELD_EMAIL);
+    const logged = format(...expectLogged("error", "unhandled failure: Error: Klaviyo answered 400: invalid"));
+    expect(logged).not.toContain(PARENT_EMAIL);
+    expect(logged).not.toContain(HELD_EMAIL);
   });
 });

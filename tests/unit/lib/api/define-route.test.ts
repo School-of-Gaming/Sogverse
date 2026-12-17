@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { expectLogged } from "../../../helpers/console";
 
 const mockRequireRole = vi.fn();
 // `defineRoute`'s own session read classifies the caller's session the same way
@@ -59,7 +60,6 @@ function authenticated(role = "customer") {
 describe("defineRoute", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
     profileAnswer = "account";
   });
 
@@ -211,6 +211,7 @@ describe("defineRoute", () => {
 
       expect(response.status).toBe(500);
       expect(handler).not.toHaveBeenCalled();
+      expectLogged("error", "requireSession: profile read failed");
     });
   });
 
@@ -368,11 +369,13 @@ describe("defineRoute", () => {
     ])("maps database code %s to HTTP %i", async (code, status) => {
       const response = await respondToThrown({ code, message: "raw detail" });
       expect(response.status).toBe(status);
+      expectLogged("error", `[/api/probe] ${code}: raw detail`);
     });
 
     it("maps an unrecognized database code to 500 rather than guessing", async () => {
       const response = await respondToThrown({ code: "40001", message: "x" });
       expect(response.status).toBe(500);
+      expectLogged("error", "[/api/probe] 40001: x");
     });
 
     it("lets a route override one code without re-implementing the table", async () => {
@@ -381,12 +384,14 @@ describe("defineRoute", () => {
         { errorStatus: { P0002: 400 } },
       );
       expect(overridden.status).toBe(400);
+      expectLogged("error", "[/api/probe] P0002: x");
 
       const untouched = await respondToThrown(
         { code: "23505", message: "x" },
         { errorStatus: { P0002: 400 } },
       );
       expect(untouched.status).toBe(409);
+      expectLogged("error", "[/api/probe] 23505: x");
     });
 
     it("returns a generic message by default and logs the real one", async () => {
@@ -396,7 +401,10 @@ describe("defineRoute", () => {
       });
 
       expect(await response.json()).toEqual({ error: "Conflict" });
-      expect(console.error).toHaveBeenCalled();
+      expectLogged(
+        "error",
+        "[/api/probe] 23505: duplicate key value violates unique constraint pk_secret",
+      );
     });
 
     it("forwards the underlying message and its code only when the route opts in", async () => {
@@ -409,6 +417,7 @@ describe("defineRoute", () => {
         error: "waitlist is not enabled",
         code: "23514",
       });
+      expectLogged("error", "[/api/probe] 23514: waitlist is not enabled");
     });
 
     it("uses an ApiError's status and stable code, keeping its message for the log", async () => {
@@ -421,6 +430,7 @@ describe("defineRoute", () => {
         error: "Forbidden",
         code: "PIN_REQUIRED",
       });
+      expectLogged("error", "[/api/probe] internal detail");
     });
 
     it("answers a generic 500 for a failure it cannot classify", async () => {
@@ -428,6 +438,7 @@ describe("defineRoute", () => {
 
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ error: "Internal server error" });
+      expectLogged("error", "[/api/probe] unhandled failure: Error: boom");
     });
 
     it("honours a Response thrown by the handler as a short-circuit", async () => {
@@ -472,7 +483,7 @@ describe("defineRoute", () => {
 
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ error: "Internal server error" });
-      expect(console.error).toHaveBeenCalled();
+      expectLogged("error", "[/api/probe] response failed its schema:");
     });
 
     // The response slot doubles as an allowlist: the payload sent is the

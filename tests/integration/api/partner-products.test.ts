@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 
 import { GET } from "@/app/api/partner/v1/products/route";
 import { encodeCursor } from "@/lib/api/partner-cursor.server";
@@ -312,7 +313,6 @@ describe("GET /api/partner/v1/products", () => {
     // A state the published tuple does not name has no value the page states,
     // so the record cannot be answered at all: a loud 500, and nothing of the
     // undescribed state over the wire.
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     db.fetch = tables([
       ...CATALOGUE,
       product("10000000-0000-4000-8000-000000000006", {
@@ -326,9 +326,8 @@ describe("GET /api/partner/v1/products", () => {
       const body = await response.json();
       expect(body.error.code).toBe("internal_error");
       expect(JSON.stringify(body)).not.toContain(UNDESCRIBED_STATUS);
+      expectLogged("error", "derives cancelled, which the API does not describe");
     }
-    expect(consoleError).toHaveBeenCalled();
-    consoleError.mockRestore();
   });
 
   it("pages through the catalogue with next_cursor", async () => {
@@ -382,14 +381,12 @@ describe("GET /api/partner/v1/products", () => {
   it("answers internal_error for a product with no name in any locale", async () => {
     // The database refuses a product without a translation, so this is a broken
     // invariant: a loud 500 rather than a record the contract refuses anyway.
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     db.fetch = tables(CATALOGUE, { names: false });
 
     const response = await GET(request());
     expect(response.status).toBe(500);
     expect((await response.json()).error.code).toBe("internal_error");
-    expect(consoleError).toHaveBeenCalled();
-    consoleError.mockRestore();
+    expectLogged("error", "partner products: product 10000000-0000-4000-8000-000000000001 has no translation");
   });
 
   it("forbids caching the answer", async () => {

@@ -17,6 +17,7 @@ vi.mock("@/lib/supabase/bearer", () => ({
 }));
 
 import { readMcpCaller, verifyMcpAccessToken, withMcpAdmin } from "@/lib/mcp/auth";
+import { expectLogged } from "../../helpers/console";
 
 const SUPABASE_URL = "https://project.supabase.co";
 const ISSUER = `${SUPABASE_URL}/auth/v1`;
@@ -183,10 +184,10 @@ describe("withMcpAdmin", () => {
   it("answers a failed role read with a 500 rather than sending the caller to sign in", async () => {
     tokenVerifies();
     mockMaybeSingle.mockResolvedValue({ data: null, error: { message: "boom" } });
-    vi.spyOn(console, "error").mockImplementation(() => {});
 
     expect((await gated(mcpRequest("token"))).status).toBe(500);
     expect(handler).not.toHaveBeenCalled();
+    expectLogged("error", "[mcp] token verification failed: Error: profile read failed: boom");
   });
 
   it("hands an admin's request to the handler with its auth info", async () => {

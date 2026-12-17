@@ -15,6 +15,7 @@ const mockUpsert = vi.fn();
 const mockFrom = vi.fn(() => ({ upsert: mockUpsert }));
 
 import { PATCH } from "@/app/api/admin/site-notes/route";
+import { expectLogged } from "../../helpers/console";
 
 const LOCATION_ID = "00000000-0000-0000-0000-0000000000aa";
 
@@ -222,7 +223,6 @@ describe("PATCH /api/admin/site-notes", () => {
     mockUpsert.mockResolvedValue({
       error: { code: "42501", message: "permission denied for site_details" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH(
       patchRequest({ location_id: LOCATION_ID, member: { notes: "x" } }),
@@ -231,7 +231,7 @@ describe("PATCH /api/admin/site-notes", () => {
     expect(response.status).toBe(403);
     // The driver's text names the table; the client gets the generic message.
     expect((await response.json()).error).toBe("Forbidden");
-    spy.mockRestore();
+    expectLogged("error", "[/api/admin/site-notes] 42501: permission denied for site_details");
   });
 
   it("maps an unknown location to a 400 foreign-key violation", async () => {
@@ -239,13 +239,12 @@ describe("PATCH /api/admin/site-notes", () => {
     mockUpsert.mockResolvedValue({
       error: { code: "23503", message: "violates foreign key constraint" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH(
       patchRequest({ location_id: LOCATION_ID, member: { notes: "x" } }),
     );
 
     expect(response.status).toBe(400);
-    spy.mockRestore();
+    expectLogged("error", "[/api/admin/site-notes] 23503: violates foreign key constraint");
   });
 });

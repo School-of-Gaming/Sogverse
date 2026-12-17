@@ -6,6 +6,7 @@ import { DailyApiError } from "@/lib/daily";
 import { mockSupabaseSuccess } from "../../mocks/supabase";
 import { VOICE_CONFIG } from "@/lib/constants/voice";
 import type { DeliveryMode, ProductTopic, VoiceRoomMode } from "@/types";
+import { expectLogged } from "../../helpers/console";
 
 // --- Mocks ---
 
@@ -852,6 +853,7 @@ describe("POST /api/voice/token", () => {
       mockAdminRpc.mockResolvedValue({ data: null, error: { message: "db down" } });
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       expect(res.status).toBe(500);
+      expectLogged("error", "[/api/voice/token] unhandled failure: { message: 'db down' }");
       expect(mockCreateMeetingToken).not.toHaveBeenCalled();
     });
   });
@@ -1170,6 +1172,7 @@ describe("POST /api/voice/token", () => {
 
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       expect(res.status).toBe(500);
+      expectLogged("error", "[/api/voice/token] unhandled failure: DailyApiError: Daily down");
     });
   });
 

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 
 import { GET } from "@/app/api/partner/v1/families/route";
 import { encodeCursor } from "@/lib/api/partner-cursor.server";
@@ -492,7 +493,6 @@ describe("GET /api/partner/v1/families", () => {
   });
 
   it("answers internal_error when a home location does not exist", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     // The foreign key nulls a deleted location out of the profile, so this is a
     // broken invariant: a loud 500 rather than a parent placed nowhere.
     db.fetch = tables(state, { locations: false });
@@ -500,7 +500,7 @@ describe("GET /api/partner/v1/families", () => {
     const response = await GET(request());
     expect(response.status).toBe(500);
     expect((await response.json()).error.code).toBe("internal_error");
-    consoleError.mockRestore();
+    expectLogged("error", "partner families: location l-site does not exist");
   });
 
   it("forbids caching the answer", async () => {

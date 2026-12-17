@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 
 import { GET } from "@/app/api/partner/v1/traffic/route";
 import { MAX_FILTER_LENGTH } from "@/lib/vercel-analytics.server";
@@ -274,6 +275,10 @@ describe("GET /api/partner/v1/traffic", () => {
         expect(vercel).not.toHaveBeenCalled();
         expect(db.fetch).not.toHaveBeenCalled();
         expect(response.headers.get("cache-control")).toBe("private, no-store");
+        expectLogged(
+          "error",
+          `partner API traffic: Vercel Web Analytics is not configured (${name} unset)`,
+        );
       },
     );
 
@@ -514,22 +519,22 @@ describe("GET /api/partner/v1/traffic", () => {
       views: 1,
     }));
     vi.stubGlobal("fetch", fakeVercel(many));
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await GET(request("?page=landing&from=2026-09-01&to=2026-09-01"));
     expect(response.status).toBe(500);
     expect((await response.json()).error.code).toBe("internal_error");
-    expect(String(logged.mock.calls[0]?.[1])).toContain("Others");
+    const [, error] = expectLogged("error", "partner API traffic: answering internal_error");
+    expect(String(error)).toContain("Others");
   });
 
   it("answers 500 internal_error when Vercel refuses the token", async () => {
     vi.stubEnv("VERCEL_ANALYTICS_TOKEN", "revoked-token");
-    vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await GET(request());
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body.error.code).toBe("internal_error");
     expect(JSON.stringify(body)).not.toContain("vercel");
+    expectLogged("error", "Vercel Web Analytics refused the query (403)");
   });
 
   it("reads a page again when a view lands between its split reads", async () => {
@@ -561,9 +566,9 @@ describe("GET /api/partner/v1/traffic", () => {
         }
       }),
     );
-    vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await GET(request("?page=landing"));
     expect(response.status).toBe(500);
+    expectLogged("error", "the landing splits disagreed on the total twice in a row");
   });
 
   describe("the hour-long cache", () => {
@@ -606,8 +611,8 @@ describe("GET /api/partner/v1/traffic", () => {
 
     it("does not cache a failed answer", async () => {
       vi.stubEnv("VERCEL_ANALYTICS_TOKEN", "revoked-token");
-      vi.spyOn(console, "error").mockImplementation(() => {});
       expect((await GET(request())).status).toBe(500);
+      expectLogged("error", "Vercel Web Analytics refused the query (403)");
 
       vi.stubEnv("VERCEL_ANALYTICS_TOKEN", "test-vercel-token");
       expect((await GET(request())).status).toBe(200);

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MCP_TEST_ORIGIN as ORIGIN, callTool, resultText } from "../../helpers/mcp";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * **The product tool, through the real endpoint.** The real gate, SDK and tool
@@ -678,13 +679,12 @@ describe("list_products", () => {
 
   it("answers a failed read with a generic line", async () => {
     products.getAdminListPage.mockRejectedValue(new Error("connection reset"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const result = await tool();
 
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe("Sogverse could not read the products. Try again.");
-    spy.mockRestore();
+    expectLogged("error", "[mcp] product tool failed: Error: connection reset");
   });
 });
 
@@ -1017,7 +1017,6 @@ describe("get_product_registrations", () => {
   it("answers any other failure with a generic line", async () => {
     groups.getProductGroups.mockRejectedValue({ code: "42501", message: "permission denied" });
     productPhotoConsents.getForProduct.mockResolvedValue([]);
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const result = await registrations();
 
@@ -1025,7 +1024,6 @@ describe("get_product_registrations", () => {
     expect(resultText(result)).toBe(
       "Sogverse could not read this product's registrations. Try again.",
     );
-    expect(spy).toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged("error", "[mcp] product registrations tool failed: { code: '42501', message: 'permission denied' }");
   });
 });

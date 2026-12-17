@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/products/[id]/seats/route";
-import { getString } from "../../helpers/json";
+import { asString, getString } from "../../helpers/json";
 
 // The admin add-gamer route is now one call: `admin_enroll_participant` on the
 // USER-bound client. The product-type gate, the parent resolution and the
@@ -51,6 +52,12 @@ const PARENT_ID = "33333333-3333-3333-3333-333333333333";
 const SEAT_ID = "44444444-4444-4444-4444-444444444444";
 const ENROLLMENT_ID = "55555555-5555-5555-5555-555555555555";
 
+/** Take the audit line an admin add writes, parsed. */
+function expectEnrolmentLogged(): unknown {
+  const [line] = expectLogged("info", '"event":"admin_add_participant"');
+  return JSON.parse(asString(line));
+}
+
 function createRequest(body: unknown): Request {
   return new Request("http://localhost/api/admin/products/x/seats", {
     method: "POST",
@@ -92,6 +99,7 @@ describe("POST /api/admin/products/[id]/seats", () => {
     rpcFails("42501", "Forbidden");
     const response = await POST(createRequest({ participantId: GAMER_ID }), { params });
     expect(response.status).toBe(403);
+    expectLogged("error", "[/api/admin/products/x/seats] 42501: Forbidden");
   });
 
   it("returns 400 when body is not JSON", async () => {
@@ -115,6 +123,7 @@ describe("POST /api/admin/products/[id]/seats", () => {
     rpcFails("P0002", "product does not exist");
     const response = await POST(createRequest({ participantId: GAMER_ID }), { params });
     expect(response.status).toBe(404);
+    expectLogged("error", "[/api/admin/products/x/seats] P0002: product does not exist");
   });
 
   it("returns 400 for the RPC's business-rule refusals", async () => {
@@ -142,6 +151,8 @@ describe("POST /api/admin/products/[id]/seats", () => {
     mockRpc.mockResolvedValue({ data: { unexpected: true }, error: null });
     const response = await POST(createRequest({ participantId: GAMER_ID }), { params });
     expect(response.status).toBe(500);
+    expectLogged("error", "admin_enroll_participant returned an unexpected shape:");
+    expectLogged("error", "[/api/admin/products/x/seats] Failed to enroll participant");
   });
 
   it("happy path: calls the RPC with the URL product and returns the new seat and its enrollment", async () => {
@@ -155,6 +166,15 @@ describe("POST /api/admin/products/[id]/seats", () => {
     expect(mockRpc).toHaveBeenCalledWith("admin_enroll_participant", {
       p_product_id: PRODUCT_ID,
       p_participant_id: GAMER_ID,
+    });
+    expect(expectEnrolmentLogged()).toMatchObject({
+      admin_id: "admin-user-id",
+      product_id: PRODUCT_ID,
+      participant_id: GAMER_ID,
+      session_date: null,
+      customer_id: PARENT_ID,
+      seat_id: SEAT_ID,
+      enrollment_id: ENROLLMENT_ID,
     });
   });
 
@@ -170,6 +190,11 @@ describe("POST /api/admin/products/[id]/seats", () => {
       p_product_id: PRODUCT_ID,
       p_participant_id: GAMER_ID,
       p_session_date: "2027-01-12",
+    });
+    expect(expectEnrolmentLogged()).toMatchObject({
+      participant_id: GAMER_ID,
+      session_date: "2027-01-12",
+      seat_id: SEAT_ID,
     });
   });
 

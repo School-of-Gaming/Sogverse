@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { POST } from "@/app/api/voice/instant/create/route";
 import { DailyApiError } from "@/lib/daily";
 import { VOICE_CONFIG } from "@/lib/constants/voice";
+import { expectLogged } from "../../helpers/console";
 
 /** The route takes no body; the handler still receives the request Next.js
  * hands it, so the tests pass one. */
@@ -115,6 +116,7 @@ describe("POST /api/voice/instant/create", () => {
 
     const response = await POST(createRequest());
     expect(response.status).toBe(503);
+    expectLogged("error", "Could not allocate an instant voice room code after 3 attempts");
     expect(mockCreateDailyRoom).toHaveBeenCalledTimes(
       VOICE_CONFIG.INSTANT_ROOM_CREATE_MAX_RETRIES,
     );
@@ -128,6 +130,7 @@ describe("POST /api/voice/instant/create", () => {
 
     const response = await POST(createRequest());
     expect(response.status).toBe(500);
+    expectLogged("error", "[/api/voice/instant/create] unhandled failure: DailyApiError: Daily down");
     expect(mockCreateDailyRoom).toHaveBeenCalledTimes(1);
   });
 
@@ -141,6 +144,7 @@ describe("POST /api/voice/instant/create", () => {
 
     const response = await POST(createRequest());
     expect(response.status).toBe(500);
+    expectLogged("error", "[/api/voice/instant/create] unhandled failure: DailyApiError: invalid token format");
     expect(mockCreateDailyRoom).toHaveBeenCalledTimes(1);
   });
 

@@ -12,6 +12,7 @@ import {
   pinTokenFor,
 } from "@/lib/pin-session";
 import { mockSupabaseSuccess, mockSupabaseError } from "../../mocks/supabase";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * The switch route has two independent authorizations and this file exercises
@@ -923,6 +924,8 @@ describe("POST /api/auth/switch-account", () => {
 
       const response = await POST(createRequest({ userId: GAMER_A1 }));
       expect(response.status).toBe(500);
+      expectLogged("error", "switch-account: generateLink failed { message: 'boom' }");
+      expectLogged("error", "[/api/auth/switch-account] could not mint a session for the target account");
       expect(mockSignOut).not.toHaveBeenCalled();
     });
 
@@ -943,6 +946,8 @@ describe("POST /api/auth/switch-account", () => {
 
       const response = await POST(createRequest({ userId: GAMER_A1 }));
       expect(response.status).toBe(500);
+      expectLogged("error", "switch-account: verifyOtp failed { message: 'OTP invalid' }");
+      expectLogged("error", "[/api/auth/switch-account] could not establish the target session");
       expect(mockSignOut).toHaveBeenCalledOnce();
     });
 
@@ -956,6 +961,8 @@ describe("POST /api/auth/switch-account", () => {
       const response = await POST(createRequest({ userId: GAMER_A1 }));
       const data = await response.json();
       expect(response.status).toBe(500);
+      expectLogged("error", "switch-account: target email lookup failed null");
+      expectLogged("error", "[/api/auth/switch-account] could not resolve the target account's email");
       // A misconfigured account is our problem, not a fact the caller needs
       // spelled out — the detail is logged and the client gets the generic 500.
       expect(data.error).toBe("Internal server error");
@@ -976,6 +983,8 @@ describe("POST /api/auth/switch-account", () => {
 
       const response = await POST(createRequest({ userId: PARENT_A, pin: "1234" }));
       expect(response.status).toBe(500);
+      expectLogged("error", "switch-account: target email lookup failed { message: 'User not found' }");
+      expectLogged("error", "[/api/auth/switch-account] could not resolve the target account's email");
       expect(mockSignOut).not.toHaveBeenCalled();
     });
 
@@ -989,6 +998,7 @@ describe("POST /api/auth/switch-account", () => {
       const response = await POST(createRequest({ userId: PARENT_A, pin: "1234" }));
 
       expect(response.status).toBe(200);
+      expectLogged("error", "switch-account: new session carried no session_id");
       // Worse UX, never a weaker gate, and it holds for both cookies: neither
       // can be bound without a session id, so neither is minted. The parent
       // types the PIN again at the unlock screen, and the unmarked session reads
@@ -1048,6 +1058,7 @@ describe("POST /api/auth/switch-account", () => {
       // gate — is the honest answer. Only the locale cookie, which is no gate,
       // is written.
       expect(response.status).toBe(200);
+      expectLogged("error", "switch-account: new session carried no session_id");
       expect(mockCookieSet.mock.calls.map(([name]) => name)).toEqual(["locale"]);
       expect(mockCookieDelete).toHaveBeenCalledWith(FAMILY_SESSION_COOKIE_NAME);
     });
@@ -1075,6 +1086,8 @@ describe("POST /api/auth/switch-account", () => {
       // written against a mismatch would say a session belongs to somebody it
       // does not.
       expect(response.status).toBe(500);
+      expectLogged("error", "switch-account: the new session names an account other than the target");
+      expectLogged("error", "[/api/auth/switch-account] could not establish the target session");
       expect(mockCookieSet).not.toHaveBeenCalled();
     });
   });
@@ -1099,6 +1112,7 @@ describe("POST /api/auth/switch-account", () => {
 
       const response = await POST(createRequest({ userId: GAMER_A1 }));
       expect(response.status).toBe(500);
+      expectLogged("error", "[/api/auth/switch-account] PG500: DB exploded");
     });
   });
 });

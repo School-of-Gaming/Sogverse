@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enHeader from "@/../messages/en/header.json";
@@ -7,6 +7,7 @@ import enFamily from "@/../messages/en/family.json";
 import enDashboardSections from "@/../messages/en/dashboardSections.json";
 import enPin from "@/../messages/en/pin.json";
 import { AccountMenu } from "@/components/layout/account-menu";
+import { expectLogged } from "../../helpers/console";
 import type { UserRole } from "@/lib/constants/roles";
 
 const messages = {
@@ -110,11 +111,12 @@ Object.defineProperty(Element.prototype, "scrollIntoView", {
 
 /**
  * Three rows here are real `<a href>`s, and jsdom answers a click on one by
- * trying to navigate the document — which it cannot do, and reports on stderr
- * through its virtual console (a `jsdomError`, so no `console.error` spy sees
- * it either). React's listeners live on the render root, so by the time this
- * one runs on `document` every handler under test has already had the event;
- * cancelling here suppresses jsdom's navigation attempt and nothing else.
+ * trying to navigate the document — which it cannot do, and reports as a
+ * `console.error` through its virtual console, on a timer that can fire after
+ * the test has ended. React's listeners live on the render root, so by the
+ * time this one runs on `document` every handler under test has already had
+ * the event; cancelling here suppresses jsdom's navigation attempt and nothing
+ * else.
  */
 document.addEventListener("click", (event) => {
   if (event.target instanceof Element && event.target.closest("a[href]")) {
@@ -278,8 +280,6 @@ function hasSpinner(el: Element) {
   return el.querySelector(".animate-spin") !== null;
 }
 
-let consoleError: ReturnType<typeof vi.spyOn>;
-
 beforeEach(() => {
   mockSwitchAccount.mockReset();
   mockSwitchAccount.mockResolvedValue(undefined);
@@ -292,12 +292,6 @@ beforeEach(() => {
   mockUseProvenance.mockReturnValue({ data: "family", isError: false });
   scrollIntoView.mockClear();
   window.location.href = "http://localhost/";
-  // A failed switch logs the server's own words; keep them out of the run.
-  consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-});
-
-afterEach(() => {
-  consoleError.mockRestore();
 });
 
 describe("AccountMenu — opening and closing", () => {
@@ -828,7 +822,7 @@ describe("AccountMenu — switching to another member", () => {
     // The translated line, not the server's English words — those go to the
     // console for whoever is debugging it.
     expect(alert.textContent).toBe(SWITCH_FAILED);
-    expect(consoleError).toHaveBeenCalled();
+    expectLogged("error", "[account-menu] account switch failed: Error: switch-account returned 500");
     // A message is not a menu item, so it sits beside the menu element rather
     // than inside it.
     expect(alert.closest('[role="menu"]')).toBe(null);
@@ -846,6 +840,7 @@ describe("AccountMenu — switching to another member", () => {
 
     fireEvent.click(row("Aino"));
     await screen.findByRole("alert");
+    expectLogged("error", "[account-menu] account switch failed: Error: switch-account returned 500");
 
     // Disabling the clicked row blurs it; re-enabling does not hand focus
     // back. Without this the arrow keys re-enter at the top of the list and a
@@ -864,6 +859,7 @@ describe("AccountMenu — switching to another member", () => {
 
     fireEvent.click(row("Aino"));
     const alert = await screen.findByRole("alert");
+    expectLogged("error", "[account-menu] account switch failed: Error: switch-account returned 500");
 
     // The line is appended last inside a capped, scrolling card, so on a full
     // household already scrolled down it lands below the fold and a failed
@@ -890,6 +886,7 @@ describe("AccountMenu — switching to another member", () => {
 
     fireEvent.click(row("Aino"));
     expect(await screen.findByRole("alert")).not.toBe(null);
+    expectLogged("error", "[account-menu] account switch failed: Error: switch-account returned 500");
 
     openMenu();
     expect(menuIsOpen()).toBe(false);

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 
 // The confirmation mail's My SOG link comes from getOrigin(), which falls back
@@ -34,11 +35,11 @@ const mockAdminRpc = vi.fn();
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(() => ({
     from: mockAdminFrom,
-    // The confirmation mail's plan read is answered apart from the RPCs this
-    // file is about, so their call counts stay theirs. The fixture product has
-    // no slots, so its plan is empty.
+    // The confirmation mail's plan and holiday-break reads are answered apart
+    // from the RPCs this file is about, so their call counts stay theirs. The
+    // fixture product has no slots and follows no breaks, so both are empty.
     rpc: (name: string, args: unknown) =>
-      name === "planned_session_dates"
+      name === "planned_session_dates" || name === "holiday_breaks_document"
         ? Promise.resolve({ data: [], error: null })
         : mockAdminRpc(name, args),
   })),
@@ -946,6 +947,10 @@ describe("POST /api/webhooks/stripe/products", () => {
       // short-circuiting and orphaning a live recurring Stripe sub.
       expect(inserts.processedEvents).toHaveLength(0);
       expect(inserts.payments).toHaveLength(0);
+      expectLogged(
+        "error",
+        "[stripe/products webhook] failure on checkout.session.completed: { code: '23503', message: 'fk violation' }",
+      );
     });
 
     it("swallows a duplicate (23505) sub insert on replay and still records the payment", async () => {
@@ -1014,12 +1019,14 @@ describe("POST /api/webhooks/stripe/products", () => {
         data: { kind: "orphan" },
         error: null,
       });
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(500);
       expect(inserts.payments).toHaveLength(0);
-      errorSpy.mockRestore();
+      expectLogged(
+        "error",
+        "failure on checkout.session.completed: Error: confirm_booking returned an unexpected shape",
+      );
     });
   });
 
@@ -1038,24 +1045,21 @@ describe("POST /api/webhooks/stripe/products", () => {
       );
       const inserts = mockAdmin();
       duplicatePayment();
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(200);
 
       // Structured log with all the fields admin needs to triage the refund.
-      expect(errorSpy).toHaveBeenCalledWith(
-        expect.stringContaining("duplicate payment detected"),
-        expect.objectContaining({
-          existingSeatId: EXISTING_SEAT_ID,
-          existingWaitlistEntryId: null,
-          eventId: "evt_completed_2",
-          customerId: CUSTOMER_ID,
-          participantId: GAMER_ID,
-          productId: PRODUCT_ID,
-          paymentIntent: "pi_dup_1",
-        }),
-      );
+      const [, logged] = expectLogged("error", "duplicate payment detected");
+      expect(logged).toMatchObject({
+        existingSeatId: EXISTING_SEAT_ID,
+        existingWaitlistEntryId: null,
+        eventId: "evt_completed_2",
+        customerId: CUSTOMER_ID,
+        participantId: GAMER_ID,
+        productId: PRODUCT_ID,
+        paymentIntent: "pi_dup_1",
+      });
 
       // Payments row recorded under the new purpose so admin can filter.
       expect(inserts.payments).toHaveLength(1);
@@ -1075,8 +1079,6 @@ describe("POST /api/webhooks/stripe/products", () => {
       // One-off charge: nothing recurring to stop, so no Stripe call. The
       // refund stays a manual admin action.
       expect(mockSubscriptionsCancel).not.toHaveBeenCalled();
-
-      errorSpy.mockRestore();
     });
 
     it("cancels the duplicate Stripe subscription so it stops recurring", async () => {
@@ -1097,7 +1099,6 @@ describe("POST /api/webhooks/stripe/products", () => {
       const inserts = mockAdmin();
       duplicatePayment("subscription_monthly");
       mockSubscriptionsRetrieve.mockResolvedValueOnce({ status: "active" });
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(200);
@@ -1111,8 +1112,7 @@ describe("POST /api/webhooks/stripe/products", () => {
         purpose: "reservation_duplicate",
       });
       expect(inserts.family_subscriptions).toHaveLength(0);
-
-      errorSpy.mockRestore();
+      expectLogged("error", "duplicate payment detected");
     });
 
     it("records the duplicate charge and answers 500 when the cancel fails, so Stripe retries the cancel", async () => {
@@ -1133,19 +1133,19 @@ describe("POST /api/webhooks/stripe/products", () => {
       mockSubscriptionsCancel.mockRejectedValueOnce(
         new Error("Stripe is unreachable"),
       );
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(500);
 
       expect(inserts.payments).toHaveLength(1);
       expect(inserts.processedEvents).toHaveLength(0);
-      expect(errorSpy).toHaveBeenCalledWith(
-        expect.stringContaining("could not cancel the duplicate subscription"),
-        expect.objectContaining({ subscription: "sub_duplicate_2" }),
+      expectLogged("error", "duplicate payment detected");
+      const [, logged] = expectLogged("error", "could not cancel the duplicate subscription");
+      expect(logged).toMatchObject({ subscription: "sub_duplicate_2" });
+      expectLogged(
+        "error",
+        "failure on checkout.session.completed: Error: Stripe is unreachable",
       );
-
-      errorSpy.mockRestore();
     });
 
     it("finishes a re-run whose earlier cancel succeeded, without cancelling again", async () => {
@@ -1166,15 +1166,13 @@ describe("POST /api/webhooks/stripe/products", () => {
       });
       duplicatePayment("subscription_monthly");
       mockSubscriptionsRetrieve.mockResolvedValueOnce({ status: "canceled" });
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(200);
 
       expect(mockSubscriptionsCancel).not.toHaveBeenCalled();
       expect(inserts.processedEvents).toHaveLength(1);
-
-      errorSpy.mockRestore();
+      expectLogged("error", "duplicate payment detected");
     });
 
     it("rethrows generic RPC errors so Stripe retries", async () => {
@@ -1184,11 +1182,13 @@ describe("POST /api/webhooks/stripe/products", () => {
         data: null,
         error: { code: "42P01", message: "relation does not exist" },
       });
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(500);
-      errorSpy.mockRestore();
+      expectLogged(
+        "error",
+        "failure on checkout.session.completed: Error: confirm_booking failed: relation does not exist",
+      );
     });
   });
 
@@ -1286,6 +1286,10 @@ describe("POST /api/webhooks/stripe/products", () => {
       expect(res.status).toBe(500);
       expect(mockAdminRpc).not.toHaveBeenCalled();
       expect(inserts.processedEvents).toHaveLength(0);
+      expectLogged(
+        "error",
+        "failure on customer.subscription.deleted: { code: '08006', message: 'connection failure' }",
+      );
     });
   });
 
@@ -1488,6 +1492,10 @@ describe("POST /api/webhooks/stripe/products", () => {
       expect(res.status).toBe(500);
       expect(inserts.familySubscriptionUpdates).toEqual([]);
       expect(inserts.processedEvents).toHaveLength(0);
+      expectLogged(
+        "error",
+        "failure on customer.subscription.updated: { code: '08006', message: 'connection failure' }",
+      );
     });
 
     it("maps trialing onto active", async () => {
@@ -1792,12 +1800,11 @@ describe("POST /api/webhooks/stripe/products", () => {
         createSubscriptionUpdatedEvent({ status: "hibernating" }),
       );
       const inserts = mockAdmin({ famSubRow: OURS });
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(500);
       expect(inserts.familySubscriptionUpdates).toHaveLength(0);
-      errorSpy.mockRestore();
+      expectLogged("error", "Unknown Stripe subscription status 'hibernating' on sub_live_1");
     });
 
     it("propagates a failed update as a 500 instead of dropping it", async () => {
@@ -1811,11 +1818,13 @@ describe("POST /api/webhooks/stripe/products", () => {
         famSubRow: OURS,
         famSubUpdateError: { code: "23514", message: "check constraint violated" },
       });
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(500);
-      errorSpy.mockRestore();
+      expectLogged(
+        "error",
+        "failure on customer.subscription.updated: { code: '23514', message: 'check constraint violated' }",
+      );
     });
 
     it("ignores a subscription we have no row for", async () => {
@@ -2220,12 +2229,14 @@ describe("POST /api/webhooks/stripe/products", () => {
         data: null,
         error: { code: "22023", message: "invalid parameter" },
       });
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(500);
       expect(inserts.processedEvents).toHaveLength(0);
-      errorSpy.mockRestore();
+      expectLogged(
+        "error",
+        "failure on customer.subscription.updated: Error: sync_seat_pause failed: invalid parameter",
+      );
     });
   });
 
@@ -2320,7 +2331,6 @@ describe("POST /api/webhooks/stripe/products", () => {
           ],
         },
       });
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(200);
@@ -2335,14 +2345,11 @@ describe("POST /api/webhooks/stripe/products", () => {
 
       // Loud enough to find, and it names both the sub and the status a human
       // needs in order to fix the row.
-      expect(errorSpy).toHaveBeenCalledWith(
-        expect.stringContaining("unmapped Stripe subscription status"),
-        expect.objectContaining({
-          subscription: "sub_unmapped_1",
-          stripeStatus: "hibernating",
-        }),
-      );
-      errorSpy.mockRestore();
+      const [, logged] = expectLogged("error", "unmapped Stripe subscription status");
+      expect(logged).toMatchObject({
+        subscription: "sub_unmapped_1",
+        stripeStatus: "hibernating",
+      });
     });
   });
 
@@ -2519,7 +2526,6 @@ describe("POST /api/webhooks/stripe/products", () => {
       mockConstructEvent.mockReturnValue(createCompletedEvent());
       mockAdmin();
       mockAdminRpc.mockResolvedValue(duplicate());
-      const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
       const res = await POST(createWebhookRequest());
 
@@ -2527,7 +2533,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       // parent is owed a refund, not a congratulation.
       expect(res.status).toBe(200);
       expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
-      spy.mockRestore();
+      expectLogged("error", "duplicate payment detected");
     });
 
     it("answers 200 when the send throws — Stripe must not retry over a mail", async () => {
@@ -2535,7 +2541,6 @@ describe("POST /api/webhooks/stripe/products", () => {
       const inserts = mockAdmin();
       confirmFresh();
       mockSendTransactionalEmail.mockRejectedValue(new Error("Brevo 502"));
-      const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
       const res = await POST(createWebhookRequest());
 
@@ -2545,7 +2550,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       expect(res.status).toBe(200);
       expect(inserts.payments).toHaveLength(1);
       expect(inserts.processedEvents).toHaveLength(1);
-      spy.mockRestore();
+      expectLogged("error", /\[product-confirmation email\] send failed[\s\S]*Brevo 502/);
     });
   });
 });
@@ -2628,7 +2633,6 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
 
   it("cancels and records a duplicate, with the facts from the result", async () => {
     const inserts = mockAdmin();
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     mockAdminRpc.mockResolvedValueOnce(duplicate("subscription_monthly"));
     mockSubscriptionsRetrieve.mockResolvedValueOnce({ status: "active" });
 
@@ -2646,23 +2650,22 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
       }),
     ]);
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
-    consoleError.mockRestore();
+    expectLogged("error", "duplicate payment detected");
   });
 
   it("records a repeated duplicate whose seat has gone", async () => {
     const inserts = mockAdmin();
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     mockAdminRpc.mockResolvedValueOnce(duplicate("subscription_monthly", null));
 
     const res = await POST(createWebhookRequest());
     expect(res.status).toBe(200);
     expect(inserts.payments).toHaveLength(1);
-    consoleError.mockRestore();
+    const [, logged] = expectLogged("error", "duplicate payment detected");
+    expect(logged).toMatchObject({ existingSeatId: null });
   });
 
   it("makes no seat-dependent write when the seat has since ended", async () => {
     const inserts = mockAdmin();
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     mockAdminRpc.mockResolvedValueOnce(
       settled("subscription_monthly", { seatId: null, idempotent: true }),
     );
@@ -2681,10 +2684,7 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
         metadata: expect.objectContaining({ participationId: null }),
       }),
     ]);
-    expect(consoleError).toHaveBeenCalledWith(
-      expect.stringContaining("since ended"),
-      expect.objectContaining({ subscription: SUB_ID }),
-    );
-    consoleError.mockRestore();
+    const [, logged] = expectLogged("error", "completed session for a seat that has since ended");
+    expect(logged).toMatchObject({ subscription: SUB_ID });
   });
 });

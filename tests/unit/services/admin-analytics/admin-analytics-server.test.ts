@@ -47,6 +47,7 @@ vi.mock("@/services/landing-pages/landing-pages.service", () => ({
 
 import { trafficPath } from "@/services/admin-analytics/admin-analytics.build";
 import { createFetchStubbedClient, postgrestJson } from "../../../mocks/postgrest-fetch";
+import { expectLogged } from "../../../helpers/console";
 import {
   readCampaigns,
   readConsentAnswers,
@@ -93,7 +94,6 @@ beforeEach(() => {
   vi.stubEnv("VERCEL_ANALYTICS_TOKEN", "vercel-token");
   vi.stubEnv("VERCEL_ANALYTICS_TEAM_ID", "team_test");
   vi.stubEnv("VERCEL_ANALYTICS_PROJECT_ID", "prj_test");
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -106,7 +106,9 @@ describe("configuration", () => {
   it("answers unconfigured for every Vercel read, without calling anything", async () => {
     vi.stubEnv("VERCEL_ANALYTICS_TOKEN", "");
     expect(await readWebAnalyticsOverview(RANGE, NOW)).toEqual({ ok: false, reason: "unconfigured" });
+    expectLogged("error", "admin analytics: Vercel Web Analytics is not configured (VERCEL_ANALYTICS_TOKEN unset)");
     expect(await readTopPages(RANGE, NOW)).toEqual({ ok: false, reason: "unconfigured" });
+    expectLogged("error", "admin analytics: Vercel Web Analytics is not configured (VERCEL_ANALYTICS_TOKEN unset)");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -159,8 +161,16 @@ describe("readWebAnalyticsOverview", () => {
   it("answers refused when Vercel refuses the token, failed on anything else, and caches neither", async () => {
     answer(() => json({ error: { code: "forbidden" } }, 403));
     expect(await readWebAnalyticsOverview(RANGE, NOW)).toEqual({ ok: false, reason: "refused" });
+    expectLogged(
+      "error",
+      'admin analytics: the overview read failed VercelAnalyticsError: Vercel Web Analytics refused the query (403): {"error":{"code":"forbidden"}}',
+    );
     answer(() => json({ error: { code: "internal" } }, 500));
     expect(await readWebAnalyticsOverview(RANGE, NOW)).toEqual({ ok: false, reason: "failed" });
+    expectLogged(
+      "error",
+      'admin analytics: the overview read failed VercelAnalyticsError: Vercel Web Analytics refused the query (500): {"error":{"code":"internal"}}',
+    );
     expect(cache.entries.size).toBe(0);
 
     answer(overview);
@@ -202,6 +212,10 @@ describe("readTopPages", () => {
       ok: false,
       reason: "failed",
     });
+    expectLogged(
+      "error",
+      'admin analytics: the pages read failed Error: Vercel Web Analytics folded groups into "Others" for a single day (2026-10-15, by route)',
+    );
   });
 });
 
@@ -289,6 +303,7 @@ describe("readConsentAnswers", () => {
       ok: false,
       reason: "failed",
     });
+    expectLogged("error", "admin analytics: the cookie answers read failed { message: 'forbidden', code: '42501'");
   });
 });
 

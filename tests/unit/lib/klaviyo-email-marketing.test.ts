@@ -154,7 +154,6 @@ describe("Klaviyo email marketing", () => {
   });
 
   it("answers a held address's 409 with the profile holding it, logging nothing", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     mockFetch.mockResolvedValue(
       answer(409, {
         errors: [
@@ -172,8 +171,6 @@ describe("Klaviyo email marketing", () => {
       id: "kl-held",
       created: false,
     });
-    expect(error).not.toHaveBeenCalled();
-    error.mockRestore();
   });
 
   it("reads a profile by its id, with its address, external id and standing", async () => {

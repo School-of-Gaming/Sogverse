@@ -11,6 +11,7 @@ import {
   type FetchMock,
 } from "../../mocks/postgrest-fetch";
 import { planRows, planSessions } from "../../mocks/planned-sessions";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * **A product page as crawlers meet it** (`docs/architecture/site-quality.md`):
@@ -224,10 +225,9 @@ describe("isListedInShop", () => {
   });
 
   it("answers no when the read fails, rather than promoting a product nobody checked", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     listing = "failed";
     expect(await isListedInShop(ID)).toBe(false);
-    quiet.mockRestore();
+    expectLogged("error", "[product-metadata] the shop listing read failed { message: 'boom'");
   });
 });
 
@@ -408,14 +408,13 @@ describe("ListedProductJsonLd", () => {
   });
 
   it("emits nothing when the plan read fails", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     fetchMock.mockImplementation(async (input) =>
       requestedUrl(input).pathname === PLAN_PATH
         ? postgrestError("boom", 500)
         : respond(input),
     );
     expect(await emittedJsonLd()).toBeNull();
-    quiet.mockRestore();
+    expectLogged("error", "[product-json-ld] the plan read failed { message: 'boom'");
   });
 
   it("emits nothing for an unlisted, ended or school product", async () => {
@@ -426,10 +425,9 @@ describe("ListedProductJsonLd", () => {
   });
 
   it("emits nothing when the listing check fails", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     listing = "failed";
     expect(await emittedJsonLd()).toBeNull();
-    quiet.mockRestore();
+    expectLogged("error", "[product-metadata] the shop listing read failed { message: 'boom'");
   });
 
   it("starts the product read alongside the listing check", async () => {
@@ -443,13 +441,12 @@ describe("ListedProductJsonLd", () => {
   });
 
   it("emits nothing when the product read fails", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     fetchMock.mockImplementation(async (input) =>
       requestedUrl(input).searchParams.get("select")?.startsWith("id,start_date")
         ? respond(input)
         : postgrestError("boom", 500),
     );
     expect(await emittedJsonLd()).toBeNull();
-    quiet.mockRestore();
+    expectLogged("error", "[product-json-ld] the product read failed { message: 'boom'");
   });
 });

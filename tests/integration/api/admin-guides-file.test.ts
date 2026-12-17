@@ -13,6 +13,7 @@ import {
   requestedUrl,
   type FetchMock,
 } from "../../mocks/postgrest-fetch";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * GET /api/admin/guides/[id]/file?locale= — one guide's file in exactly one
@@ -123,5 +124,6 @@ describe("GET /api/admin/guides/[id]/file", () => {
 
     expect(response.status).toBe(404);
     expect(mockDownload).not.toHaveBeenCalled();
+    expectLogged("error", `guide ${GUIDE_ID} has no fr file`);
   });
 });

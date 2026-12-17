@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 import { z } from "zod";
 import { callTool, mcpRequest, readRpc, resultText } from "../../helpers/mcp";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * **The analytics tools, through the real endpoint.** The real gate, SDK and
@@ -127,6 +128,7 @@ afterEach(() => {
 
 async function listedTools() {
   const body = await readRpc(await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" })));
+  expectLogged("info", "[mcp] tools/list");
   return z
     .object({
       tools: z.array(
@@ -320,11 +322,11 @@ describe("get_analytics_summary", () => {
   });
 
   it("answers a fault on our side with a generic line, not its developer detail", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
     reads.readWebAnalyticsOverview.mockRejectedValue(new Error("TypeError: cannot read x of undefined"));
     const result = await tool("get_analytics_summary");
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe("Sogverse could not read the analytics. Asking again may work.");
+    expectLogged("error", "[mcp] analytics tool failed: Error: TypeError: cannot read x of undefined");
   });
 });
 

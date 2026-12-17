@@ -29,6 +29,7 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 
 import { gtmSignUpProduct } from "@/lib/gtm-sign-up";
+import { expectLogged } from "../../helpers/console";
 
 const PRODUCT_ID = "8f0c1c55-6b0e-4a43-9d1a-2f4b8c7e9a10";
 
@@ -43,7 +44,6 @@ const ROBLOX_CLUB = {
 
 beforeEach(() => {
   read.result = { data: ROBLOX_CLUB, error: null };
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -89,6 +89,6 @@ describe("gtmSignUpProduct", () => {
     read.result = { data: null, error: new Error("network down") };
 
     await expect(gtmSignUpProduct(`/shop/${PRODUCT_ID}`)).resolves.toBeNull();
-    expect(console.error).toHaveBeenCalledTimes(1);
+    expectLogged("error", "[gtm-sign-up] could not read the product Error: network down");
   });
 });

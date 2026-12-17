@@ -13,6 +13,7 @@ import {
   RIGHT_TO_LEFT_OVERRIDE,
   ZERO_WIDTH_SPACE,
 } from "../../helpers/invisible-characters";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * A `fetch` stand-in. A real `Response` rather than a hand-shaped object, so the
@@ -28,18 +29,9 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 const mockFetch = vi.fn();
 
-/**
- * Silenced and recorded: a failed upstream call logs one line, and the cases
- * below assert on which level it went to and what it carries.
- */
-let errorSpy: ReturnType<typeof vi.spyOn>;
-let warnSpy: ReturnType<typeof vi.spyOn>;
-
 beforeEach(() => {
   mockFetch.mockReset();
   vi.stubGlobal("fetch", mockFetch);
-  errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-  warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -83,11 +75,9 @@ describe("lookupRobloxUser", () => {
   it("treats an empty data array as not found — Roblox answers a miss with 200", async () => {
     mockFetch.mockResolvedValueOnce(jsonResponse({ data: [] }));
 
+    // A miss is an answer, not a failure, so it logs nothing: logging it would
+    // bury the rate-limit lines the failure log exists to surface.
     await expect(lookupRobloxUser("definitelynobody")).resolves.toBeNull();
-    // A miss is an answer, not a failure: logging it would bury the rate-limit
-    // lines the failure log exists to surface.
-    expect(errorSpy).not.toHaveBeenCalled();
-    expect(warnSpy).not.toHaveBeenCalled();
   });
 
   // The decision, at this layer: Roblox is the only authority on which handles
@@ -172,21 +162,18 @@ describe("lookupRobloxUser", () => {
     );
 
     await expect(lookupRobloxUser("SecretChildName")).resolves.toBeNull();
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(errorSpy).toHaveBeenCalledWith(
+    const [line] = expectLogged(
+      "error",
       "[roblox] username lookup failed kind=http status=429 retryAfter=30",
     );
-    expect(String(errorSpy.mock.calls[0][0])).not.toContain("SecretChildName");
-    expect(warnSpy).not.toHaveBeenCalled();
+    expect(String(line)).not.toContain("SecretChildName");
   });
 
   it("returns null on a rejected fetch and logs it as a network failure", async () => {
     mockFetch.mockRejectedValueOnce(new Error("ECONNRESET"));
 
     await expect(lookupRobloxUser("Roblox")).resolves.toBeNull();
-    expect(errorSpy).toHaveBeenCalledWith(
-      "[roblox] username lookup failed kind=network",
-    );
+    expectLogged("error", "[roblox] username lookup failed kind=network");
   });
 
   it("returns null when the payload is not the expected shape", async () => {
@@ -195,6 +182,7 @@ describe("lookupRobloxUser", () => {
     );
 
     await expect(lookupRobloxUser("Roblox")).resolves.toBeNull();
+    expectLogged("error", "[roblox] username lookup failed kind=parse");
   });
 
   it("returns null when the body is not JSON at all", async () => {
@@ -206,9 +194,7 @@ describe("lookupRobloxUser", () => {
     );
 
     await expect(lookupRobloxUser("Roblox")).resolves.toBeNull();
-    expect(errorSpy).toHaveBeenCalledWith(
-      "[roblox] username lookup failed kind=parse",
-    );
+    expectLogged("error", "[roblox] username lookup failed kind=parse");
   });
 });
 
@@ -271,9 +257,11 @@ describe("resolveRobloxAvatarUrl", () => {
 
     mockFetch.mockResolvedValueOnce(jsonResponse({ errors: [] }, 429));
     await expect(resolveRobloxAvatarUrl(5)).resolves.toBeNull();
+    expectLogged("warn", "[roblox] thumbnail fetch failed kind=http status=429");
 
     mockFetch.mockRejectedValueOnce(new Error("ECONNRESET"));
     await expect(resolveRobloxAvatarUrl(5)).resolves.toBeNull();
+    expectLogged("warn", "[roblox] thumbnail fetch failed kind=network");
   });
 
   // A lost picture is a warning, not an error: verification still succeeds. But
@@ -283,14 +271,10 @@ describe("resolveRobloxAvatarUrl", () => {
       jsonResponse({ data: [{ targetId: 6, state: "Pending", imageUrl: "" }] }),
     );
     await expect(resolveRobloxAvatarUrl(6)).resolves.toBeNull();
-    expect(warnSpy).not.toHaveBeenCalled();
 
     mockFetch.mockResolvedValueOnce(jsonResponse({ errors: [] }, 429));
     await expect(resolveRobloxAvatarUrl(6)).resolves.toBeNull();
-    expect(warnSpy).toHaveBeenCalledWith(
-      "[roblox] thumbnail fetch failed kind=http status=429",
-    );
-    expect(errorSpy).not.toHaveBeenCalled();
+    expectLogged("warn", "[roblox] thumbnail fetch failed kind=http status=429");
   });
 });
 
@@ -328,6 +312,7 @@ describe("resolveRobloxHeadshotUrl", () => {
 
     mockFetch.mockRejectedValueOnce(new Error("ECONNRESET"));
     await expect(resolveRobloxHeadshotUrl(3)).resolves.toBeNull();
+    expectLogged("warn", "[roblox] thumbnail fetch failed kind=network");
   });
 });
 
@@ -545,6 +530,8 @@ describe("resolveRobloxRenders", () => {
 
     expect(renders.get(1)).toEqual({ avatarUrl: null, headshotUrl: null });
     expect(renders.get(2)).toEqual({ avatarUrl: null, headshotUrl: null });
+    expectLogged("warn", "[roblox] thumbnail fetch failed kind=http status=429");
+    expectLogged("warn", "[roblox] thumbnail fetch failed kind=network");
   });
 
   it("spends no request at all on an empty list", async () => {

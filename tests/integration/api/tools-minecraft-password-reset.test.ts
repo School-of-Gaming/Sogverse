@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/tools/minecraft-password-reset/route";
 import { MINECRAFT_PASSWORD_RESET_MAX_USERNAMES } from "@/services/minecraft-education/minecraft-education.contracts";
+import { expectLogged } from "../../helpers/console";
 
 function createRequest(body: unknown): Request {
   return new Request("http://localhost:3000/api/tools/minecraft-password-reset", {
@@ -27,6 +28,17 @@ function authenticated(role: string) {
     profile: { role, first_name: `${role} user` },
     supabase: {},
   });
+}
+
+/**
+ * Take the route's audit line for one reset: who asked, whose account, and how
+ * it went. It is the only record of a reset until the accounts are per-gamer.
+ */
+function expectAuditLine(actor: string, target: string, outcome: string): unknown[] {
+  return expectLogged(
+    "log",
+    `[minecraft-password-reset] actor=${actor} target=${target} outcome=${outcome}`,
+  );
 }
 
 describe("POST /api/tools/minecraft-password-reset", () => {
@@ -64,6 +76,7 @@ describe("POST /api/tools/minecraft-password-reset", () => {
       ["admin", "gedu"],
       expect.any(Object),
     );
+    expectAuditLine("admin-user-id", "alice@gamer.sog.gg", "ok");
   });
 
   it("requires a certified gedu (the boundary is enforced server-side)", async () => {
@@ -77,6 +90,7 @@ describe("POST /api/tools/minecraft-password-reset", () => {
       ["admin", "gedu"],
       expect.objectContaining({ requireCertifiedGedu: true }),
     );
+    expectAuditLine("gedu-user-id", "alice@gamer.sog.gg", "ok");
   });
 
   it("returns 403 when requireRole rejects an uncertified gedu", async () => {
@@ -139,6 +153,9 @@ describe("POST /api/tools/minecraft-password-reset", () => {
     // Passed through as written — sanitizing is the module's job, and the row
     // is labelled with what the reader typed.
     expect(mockResetPasswords).toHaveBeenCalledWith(usernames);
+    expectAuditLine("admin-user-id", "alice@gamer.sog.gg", "ok");
+    expectAuditLine("admin-user-id", "sanna@gedu.sog.gg", "ok");
+    expectAuditLine("admin-user-id", "bob@gamer.sog.gg", "ok");
   });
 
   it("rejects a batch over the cap", async () => {
@@ -168,6 +185,9 @@ describe("POST /api/tools/minecraft-password-reset", () => {
     );
     const response = await POST(createRequest({ usernames }));
     expect(response.status).toBe(200);
+    for (const name of usernames) {
+      expectAuditLine("admin-user-id", `${name}@gamer.sog.gg`, "ok");
+    }
   });
 
   // -- The answer -----------------------------------------------------------
@@ -217,6 +237,9 @@ describe("POST /api/tools/minecraft-password-reset", () => {
         },
       ],
     });
+    expectAuditLine("gedu-user-id", "alice@gamer.sog.gg", "ok");
+    expectAuditLine("gedu-user-id", "bob@gedu.sog.gg", "ok");
+    expectAuditLine("gedu-user-id", "carol", "not_found");
   });
 
   it("passes the submitted usernames straight to the batch reset", async () => {
@@ -230,6 +253,8 @@ describe("POST /api/tools/minecraft-password-reset", () => {
     // once-per-request cost rather than a per-username one.
     expect(mockResetPasswords).toHaveBeenCalledTimes(1);
     expect(mockResetPasswords).toHaveBeenCalledWith(["a", "b"]);
+    expectAuditLine("admin-user-id", "a@gamer.sog.gg", "ok");
+    expectAuditLine("admin-user-id", "b@gamer.sog.gg", "ok");
   });
 
   it("answers 200 with failure rows even when every reset failed", async () => {
@@ -247,6 +272,8 @@ describe("POST /api/tools/minecraft-password-reset", () => {
       { username: "a", ok: false, error: { code: "azure_auth" } },
       { username: "b", ok: false, error: { code: "graph_error", status: 503 } },
     ]);
+    expectAuditLine("admin-user-id", "a", "azure_auth");
+    expectAuditLine("admin-user-id", "b", "graph_error");
   });
 
   it("carries the unsupported-domain refusal to the wire as a code", async () => {
@@ -277,23 +304,19 @@ describe("POST /api/tools/minecraft-password-reset", () => {
         },
       },
     ]);
+    expectAuditLine("admin-user-id", "alice", "unsupported_domain");
   });
 
   it("never puts a password in the log line", async () => {
     authenticated("admin");
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     mockResetPasswords.mockResolvedValue([
       { ok: true, upn: "alice@gamer.sog.gg", password: "Sogverse42", forceChange: false },
     ]);
 
     await POST(createRequest({ usernames: ["alice"] }));
 
-    expect(log).toHaveBeenCalledTimes(1);
-    const line = String(log.mock.calls[0][0]);
-    expect(line).toContain("admin-user-id");
-    expect(line).toContain("alice@gamer.sog.gg");
-    expect(line).not.toContain("Sogverse42");
-    log.mockRestore();
+    const line = expectAuditLine("admin-user-id", "alice@gamer.sog.gg", "ok");
+    expect(line.join(" ")).not.toContain("Sogverse42");
   });
 
   it("logs one line per reset when a batch names one account twice", async () => {
@@ -301,7 +324,6 @@ describe("POST /api/tools/minecraft-password-reset", () => {
     // module resets it once and answers both rows identically, so a second log
     // line here would record a reset that never happened.
     authenticated("admin");
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const reset = {
       ok: true,
       upn: "alice@gamer.sog.gg",
@@ -323,7 +345,6 @@ describe("POST /api/tools/minecraft-password-reset", () => {
       "alice@gamer.sog.gg",
     ]);
 
-    expect(log).toHaveBeenCalledTimes(1);
-    log.mockRestore();
+    expectAuditLine("admin-user-id", "alice@gamer.sog.gg", "ok");
   });
 });

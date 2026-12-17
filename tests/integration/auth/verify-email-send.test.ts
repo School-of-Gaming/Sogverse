@@ -26,6 +26,7 @@ vi.mock("@/lib/brevo", () => ({
 
 import { POST } from "@/app/api/auth/verify-email/send/route";
 import { verifyEmailVerificationToken } from "@/lib/email-verification";
+import { expectLogged } from "../../helpers/console";
 
 // --- Helpers ---
 
@@ -302,6 +303,7 @@ describe("POST /api/auth/verify-email/send", () => {
     // A limit we could not consult is not a limit that passed, so the send does
     // not happen — the shared quota is exactly what an unchecked path spends.
     expect(response.status).toBe(500);
+    expectLogged("error", "[/api/auth/verify-email/send] XX000: connection reset");
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
   });
 });

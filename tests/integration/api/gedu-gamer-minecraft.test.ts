@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { PATCH } from "@/app/api/gedu/gamers/[gamerId]/minecraft/route";
 import { GAME_USERNAME_MAX_LENGTH } from "@/lib/constants/game-platforms";
 import { INVISIBLE_ONLY_NAME } from "../../helpers/invisible-characters";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * PATCH /api/gedu/gamers/[gamerId]/minecraft — a gedu fixing a group member's
@@ -332,5 +333,6 @@ describe("PATCH /api/gedu/gamers/[gamerId]/minecraft", () => {
     );
 
     expect(response.status).toBe(403);
+    expectLogged("error", "/minecraft] 42501: Forbidden");
   });
 });
