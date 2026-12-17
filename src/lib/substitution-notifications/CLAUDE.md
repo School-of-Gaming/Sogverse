@@ -201,19 +201,21 @@ the same shape. For each, at api.slack.com/apps:
 
 1. **Bot token scopes `chat:write` and `commands`.** Adding a scope later only takes effect
    after the app is **reinstalled** to the workspace, which mints the token again.
-2. **Interactivity** on, and **one slash command**, both with the request URL
-   `https://<host>/api/slack/interactions` — `staging.sog.gg` or `sog.gg`.
-   The command is `/link-staging` on staging and `/link` on prod, so both fit in one
-   workspace; the route treats any command as the link command.
+2. **Interactivity** on, and **two slash commands**, all with the request URL
+   `https://<host>/api/slack/interactions` — `staging.sog.gg` or `sog.gg`. The commands
+   are `/link-staging` and `/feedback-sogverse-staging` on staging, `/link` and `/feedback-sogverse` on
+   prod, so both fit in one workspace; the route reads the name.
 3. **Install** to the workspace (it may need a workspace admin's approval). The Bot User
    OAuth Token (`xoxb-…`) is `SLACK_BOT_TOKEN`; Basic Information → Signing Secret is
    `SLACK_SIGNING_SECRET`.
 4. **`/invite @<bot>` in the substitutions channel**, whose id (channel details, at the
-   bottom) is `SLACK_SUBSTITUTIONS_CHANNEL_ID`. Without the bot in it, posting fails with
-   `not_in_channel`.
+   bottom) is `SLACK_SUBSTITUTIONS_CHANNEL_ID`, and in the feedback channel, whose id is
+   written in the code (`src/lib/slack-feedback/`). Without the bot in a channel, posting
+   there fails with `not_in_channel`.
 
-Each admin then runs the command once and confirms on `/link-slack`; until they do, their
-Accept answers with the link button and changes nothing.
+Each admin then runs the link command once and confirms on `/link-slack`; until they do,
+their Accept and their feedback command answer with the link button and change nothing.
+Feedback also needs the GitHub App (`src/lib/slack-feedback/`).
 
 ### Vercel
 

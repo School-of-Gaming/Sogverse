@@ -1,9 +1,18 @@
-import { randomBytes } from "node:crypto";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
-import { ROUTES } from "@/lib/constants/routes";
-import { respondViaResponseUrl } from "@/lib/slack-api.server";
-import { hashSlackLinkToken } from "@/lib/slack-link-token.server";
+import { respond } from "@/lib/slack-api.server";
+import {
+  answerFeedbackCommand,
+  fileFeedback,
+  redrawFeedbackModal,
+} from "@/lib/slack-feedback/feedback.server";
+import {
+  blankSummaryErrors,
+  feedbackInteraction,
+  isFeedbackCommand,
+} from "@/lib/slack-feedback/feedback-modal";
+import { mintSlackLinkUrl, type SlackCaller } from "@/lib/slack-link-token.server";
+import { SLACK_ADMIN_NOT_LINKED_SQLSTATE } from "@/lib/slack-linked-admin.contracts";
 import { verifySlackSignature } from "@/lib/slack-signature.server";
 import {
   SLACK_ACCEPT_ACTION_ID,
@@ -17,7 +26,6 @@ import {
 import { drainSubstitutionNotifications } from "@/lib/substitution-notifications/sync.server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOrigin } from "@/lib/url";
-import type { SlackLinkTokenInsert } from "@/types";
 
 /**
  * POST /api/slack/interactions — the Slack app's one endpoint. The app's
@@ -28,13 +36,17 @@ import type { SlackLinkTokenInsert } from "@/types";
  * **Slack's signature is the whole gate** (`verifySlackSignature`): nothing is
  * parsed before it passes. **Every answer is an empty 200 within Slack's three
  * seconds**, and the work runs after it, answering through the request's
- * `response_url` — ephemeral, so only the person who acted sees it.
+ * `response_url` — ephemeral, so only the person who acted sees it. The one
+ * other answer is a feedback form submitted with a blank summary, which is
+ * sent back at once with the field marked, so the form stays open.
  *
- * - **Any slash command is the link command.** The staging and prod apps name
- *   theirs differently so both can live in one workspace, and the app has no
- *   other command, so the name is never read. It mints a one-time token bound
- *   to the caller's Slack account and answers with a button to the page where
- *   a signed-in admin spends it.
+ * - **Commands are told apart by name.** The staging and prod apps name theirs
+ *   differently so both can live in one workspace. `/link` and `/link-staging`
+ *   mint a one-time token bound to the caller's Slack account and answer with
+ *   a button to the page where a signed-in admin spends it. `/feedback-sogverse` and
+ *   `/feedback-sogverse-staging` open the feedback form (`src/lib/slack-feedback/`),
+ *   whose category pick and submission come back here as interactions. Any
+ *   other command is acknowledged and ignored.
  * - **Accept on an offer** approves it as the admin the presser's Slack
  *   account is linked to, then syncs the request's messages in-process, so the
  *   channel's message changes under the presser's eyes. An unlinked presser
@@ -61,27 +73,58 @@ export async function POST(request: Request) {
   const origin = getOrigin(request);
 
   if (form.has("command")) {
-    const command = slashCommand.safeParse(Object.fromEntries(form));
-    if (command.success) {
-      const { user_id, user_name, team_id, response_url } = command.data;
-      after(
-        answerLinkCommand(response_url, origin, {
-          userId: user_id,
-          teamId: team_id,
-          username: user_name,
-        }),
-      );
-    }
+    answerCommand(Object.fromEntries(form), origin);
     return acknowledge();
   }
 
-  const press = buttonPress(form.get("payload"));
+  const payload = parsePayload(form.get("payload"));
+  const press = buttonPress(payload);
   if (press?.kind === "preview") {
     after(respond(press.responseUrl, buildSlackPreviewPressReply()));
-  } else if (press?.kind === "accept") {
+    return acknowledge();
+  }
+  if (press?.kind === "accept") {
     after(answerAccept(press, origin));
+    return acknowledge();
+  }
+
+  const feedback = feedbackInteraction(payload);
+  if (feedback?.kind === "pick") {
+    after(redrawFeedbackModal(feedback));
+  } else if (feedback?.kind === "submit") {
+    // Answered at once, so the form stays open with the field marked.
+    if (feedback.draft.summary === "") return NextResponse.json(blankSummaryErrors());
+    // The empty 200 closes the form; the filing runs after it.
+    after(fileFeedback(feedback));
   }
   return acknowledge();
+}
+
+/** Hand a slash command to its own answer, by name, deferred past the acknowledgement. */
+function answerCommand(fields: Record<string, string>, origin: string): void {
+  const parsed = slashCommand.safeParse(fields);
+  if (!parsed.success) return;
+  const { command, user_id, user_name, team_id, response_url } = parsed.data;
+  const caller: SlackCaller = { userId: user_id, teamId: team_id, username: user_name };
+
+  if (LINK_COMMANDS.has(command)) {
+    after(answerLinkCommand(response_url, origin, caller));
+  } else if (isFeedbackCommand(command)) {
+    const opening = feedbackCommand.safeParse(fields);
+    if (!opening.success) return;
+    after(
+      answerFeedbackCommand(
+        {
+          command,
+          channelId: opening.data.channel_id,
+          triggerId: opening.data.trigger_id,
+          responseUrl: response_url,
+          caller,
+        },
+        origin,
+      ),
+    );
+  }
 }
 
 /** Slack's acknowledgement: an empty 200, which shows the person nothing. */
@@ -91,12 +134,22 @@ function acknowledge(): Response {
 
 // ---------------------------------------------------------------- parsing
 
-/** The slice of a slash command's form body this route reads. */
+/** The link command: production's app names it `/link`, staging's `/link-staging`. */
+const LINK_COMMANDS = new Set(["/link", "/link-staging"]);
+
+/** The slice of a slash command's form body every command reads. */
 const slashCommand = z.object({
+  command: z.string(),
   user_id: z.string().min(1),
   user_name: z.string().optional(),
   team_id: z.string().min(1),
   response_url: z.string().min(1),
+});
+
+/** What the feedback command reads besides: where it was run, and the trigger a form opens on. */
+const feedbackCommand = z.object({
+  channel_id: z.string().min(1),
+  trigger_id: z.string().min(1),
 });
 
 /** The slice of an interaction payload this route reads. */
@@ -119,13 +172,6 @@ const interactionPayload = z.object({
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Who acted in Slack, as a link token records them. */
-interface SlackCaller {
-  userId: string;
-  teamId: string;
-  username: string | undefined;
-}
-
 interface AcceptPress {
   kind: "accept";
   offerId: string;
@@ -139,18 +185,21 @@ interface PreviewPress {
   responseUrl: string;
 }
 
-/**
- * A press this route answers, out of an interaction's `payload` — an Accept,
- * or anything on the preview prefix — or `null` for anything else.
- */
-function buttonPress(raw: string | null): AcceptPress | PreviewPress | null {
+/** An interaction's `payload` field as JSON, or `null` when there is none or it is not JSON. */
+function parsePayload(raw: string | null): unknown {
   if (raw === null) return null;
-  let json: unknown;
   try {
-    json = JSON.parse(raw);
+    return JSON.parse(raw);
   } catch {
     return null;
   }
+}
+
+/**
+ * A press this route answers, out of an interaction's parsed `payload` — an
+ * Accept, or anything on the preview prefix — or `null` for anything else.
+ */
+function buttonPress(json: unknown): AcceptPress | PreviewPress | null {
   const parsed = interactionPayload.safeParse(json);
   if (!parsed.success || parsed.data.type !== "block_actions") return null;
   const { user, team, response_url: responseUrl, actions } = parsed.data;
@@ -196,36 +245,12 @@ async function answerLinkCommand(
 ): Promise<void> {
   let reply: SlackEphemeralReply;
   try {
-    reply = buildSlackLinkReply(await mintLinkUrl(origin, caller));
+    reply = buildSlackLinkReply(await mintSlackLinkUrl(origin, caller));
   } catch (error) {
     console.error("Slack link token error:", error);
     reply = buildSlackRefusalReply(LINK_FAILED);
   }
   await respond(responseUrl, reply);
-}
-
-/**
- * A one-time URL that links the caller's Slack account to whichever admin
- * account confirms it.
- *
- * Only the token's SHA-256 is stored, so the table never holds a usable token;
- * the raw value exists in the reply alone. The database gives it ten minutes
- * and spends it on first use. The path is bare on purpose: the proxy sends it
- * on to the reader's own locale with the query intact.
- */
-async function mintLinkUrl(origin: string, caller: SlackCaller): Promise<string> {
-  const token = randomBytes(32).toString("base64url");
-  const username = caller.username?.trim().slice(0, 80) || caller.userId;
-  const row: SlackLinkTokenInsert = {
-    token_hash: hashSlackLinkToken(token),
-    slack_user_id: caller.userId,
-    slack_team_id: caller.teamId,
-    slack_username: username,
-  };
-  const { error } = await createAdminClient().from("slack_link_tokens").insert(row);
-  if (error) throw error;
-  // A minted token is base64url, which needs no percent-encoding.
-  return `${origin}${ROUTES.linkSlack}?token=${token}`;
 }
 
 // ---------------------------------------------------------------- Accept
@@ -244,7 +269,7 @@ async function answerAccept(press: AcceptPress, origin: string): Promise<void> {
       { p_slack_user_id: press.caller.userId, p_offer_id: press.offerId },
     );
     if (error) {
-      if (error.code === SLACK_ADMIN_NOT_LINKED) {
+      if (error.code === SLACK_ADMIN_NOT_LINKED_SQLSTATE) {
         await respond(press.responseUrl, await linkFirstReply(origin, press.caller));
         return;
       }
@@ -269,12 +294,9 @@ async function answerAccept(press: AcceptPress, origin: string): Promise<void> {
   }
 }
 
-/** `require_slack_linked_admin`'s refusal: no admin account is linked to this Slack user. */
-const SLACK_ADMIN_NOT_LINKED = "P0034";
-
 async function linkFirstReply(origin: string, caller: SlackCaller): Promise<SlackEphemeralReply> {
   try {
-    return buildSlackLinkFirstReply(await mintLinkUrl(origin, caller));
+    return buildSlackLinkFirstReply(await mintSlackLinkUrl(origin, caller));
   } catch (error) {
     console.error("Slack link token error:", error);
     return buildSlackRefusalReply(
@@ -309,13 +331,4 @@ function slackApprovalRefusal(error: { code?: string; message?: string }): strin
     }
   }
   return ACCEPT_FAILED;
-}
-
-/** Answer through the `response_url`; a failure there has nowhere left to go but the log. */
-async function respond(responseUrl: string, reply: SlackEphemeralReply): Promise<void> {
-  try {
-    await respondViaResponseUrl(responseUrl, reply);
-  } catch (error) {
-    console.error("Slack response_url refused:", error);
-  }
 }

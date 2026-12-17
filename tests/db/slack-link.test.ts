@@ -2,14 +2,23 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import { createAdminTestClient, createAuthenticatedClient, dbTime } from "./helpers";
+import { slackLinkedAdmin } from "@/lib/slack-linked-admin.contracts";
+import {
+  createAdminTestClient,
+  createAnonTestClient,
+  createAuthenticatedClient,
+  createTestAccount,
+  dbTime,
+  uniqueSuffix,
+} from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 
 /**
  * Slack links: the Slack app's pending tokens, `consume_slack_link_token` (the
- * one writer of `slack_links`), and the read policy on the links. The copy of
- * the Discord links for admins alone — an admin links Slack so that the Accept
- * button on an offer acts as them.
+ * one writer of `slack_links`), the read policy on the links, and which admin a
+ * Slack user acts as. The copy of the Discord links for admins alone — an admin
+ * links Slack so that the Accept button on an offer, and the feedback command,
+ * act as them.
  *
  * The seeded admin does the linking; the seeded gedu, customer and gamer are
  * refused.
@@ -18,11 +27,16 @@ import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 const FORBIDDEN = "42501";
 const NOT_FOUND = "P0032";
 const EXPIRED = "P0033";
+const NOT_LINKED = "P0034";
 
 const TEAM = "TSLACKTEST1";
 const SLACK_A = { id: "USLACKTESTA", username: "office.anna" };
 const SLACK_B = { id: "USLACKTESTB", username: "office.bertil" };
 const SLACK_IDS = [SLACK_A.id, SLACK_B.id];
+
+const LINKED_EARLIER = "2020-01-01T00:00:00Z";
+const LINKED_AT = "2020-01-01T00:01:00Z";
+const LINKED_LATER = "2020-01-01T00:02:00Z";
 
 describe("slack links", () => {
   let admin: SupabaseClient<Database>;
@@ -246,6 +260,114 @@ describe("slack links", () => {
       );
       expect(await ids(customerAuth)).toEqual([]);
       expect(await ids(gamerAuth)).toEqual([]);
+    });
+  });
+
+  /**
+   * `get_admin_for_slack_user`, the feedback command's read: which admin a Slack
+   * user acts as, decided by `require_slack_linked_admin` — the same choice the
+   * Accept button acts on. A second admin is minted for the choice between two.
+   */
+  describe("which admin a Slack user acts as", () => {
+    let secondAdminId = "";
+
+    async function link(profileId: string, slackUserId: string, linkedAt: string) {
+      const { error } = await admin.from("slack_links").upsert({
+        profile_id: profileId,
+        slack_user_id: slackUserId,
+        slack_team_id: TEAM,
+        slack_username: "linked.person",
+        linked_at: linkedAt,
+      });
+      expect(error).toBeNull();
+    }
+
+    async function actingAdmin(slackUserId: string) {
+      return admin.rpc("get_admin_for_slack_user", { p_slack_user_id: slackUserId });
+    }
+
+    beforeAll(async () => {
+      secondAdminId = await createTestAccount({
+        role: "admin",
+        email: `slack-second-admin-${uniqueSuffix()}@test.local`,
+        firstName: "Toinen",
+        lastName: "Ylläpitäjä",
+      });
+    });
+
+    beforeEach(async () => {
+      await admin.from("slack_links").delete().eq("profile_id", secondAdminId);
+    });
+
+    afterAll(async () => {
+      await admin.from("slack_links").delete().eq("profile_id", secondAdminId);
+      await admin.auth.admin.deleteUser(secondAdminId);
+    });
+
+    it("answers the linked admin's id and name", async () => {
+      await link(TEST_IDS.ADMIN, SLACK_A.id, LINKED_AT);
+      const { data: profile } = await admin
+        .from("profiles")
+        .select("first_name, last_name")
+        .eq("id", TEST_IDS.ADMIN)
+        .single();
+
+      const { data, error } = await actingAdmin(SLACK_A.id);
+      expect(error).toBeNull();
+      expect(slackLinkedAdmin.parse(data)).toEqual({
+        profile_id: TEST_IDS.ADMIN,
+        first_name: profile?.first_name,
+        last_name: profile?.last_name,
+      });
+    });
+
+    it("refuses a Slack user nobody has linked", async () => {
+      const { error } = await actingAdmin(SLACK_A.id);
+      expect(error?.code).toBe(NOT_LINKED);
+      expect(error?.message).toBe("SLACK_ADMIN_NOT_LINKED");
+    });
+
+    it("refuses a Slack user linked only to an account that is not an admin", async () => {
+      await link(TEST_IDS.GEDU, SLACK_A.id, LINKED_AT);
+      const { error } = await actingAdmin(SLACK_A.id);
+      expect(error?.code).toBe(NOT_LINKED);
+    });
+
+    it("answers the admin account, not a more recently linked gedu one", async () => {
+      await link(TEST_IDS.ADMIN, SLACK_A.id, LINKED_EARLIER);
+      await link(TEST_IDS.GEDU, SLACK_A.id, LINKED_AT);
+      const { data, error } = await actingAdmin(SLACK_A.id);
+      expect(error).toBeNull();
+      expect(slackLinkedAdmin.parse(data).profile_id).toBe(TEST_IDS.ADMIN);
+    });
+
+    it("answers the most recently linked of two admin accounts", async () => {
+      await link(TEST_IDS.ADMIN, SLACK_A.id, LINKED_EARLIER);
+      await link(secondAdminId, SLACK_A.id, LINKED_AT);
+      const first = await actingAdmin(SLACK_A.id);
+      expect(slackLinkedAdmin.parse(first.data)).toEqual({
+        profile_id: secondAdminId,
+        first_name: "Toinen",
+        last_name: "Ylläpitäjä",
+      });
+
+      await link(TEST_IDS.ADMIN, SLACK_A.id, LINKED_LATER);
+      const second = await actingAdmin(SLACK_A.id);
+      expect(slackLinkedAdmin.parse(second.data).profile_id).toBe(TEST_IDS.ADMIN);
+    });
+
+    it("is closed to signed-in and anonymous callers", async () => {
+      await link(TEST_IDS.ADMIN, SLACK_A.id, LINKED_AT);
+      for (const client of [adminAuth, geduAuth, customerAuth, gamerAuth, createAnonTestClient()]) {
+        const { data, error } = await client.rpc("get_admin_for_slack_user", {
+          p_slack_user_id: SLACK_A.id,
+        });
+        // Refused at the grant: 42501 with Postgres's own message, so the
+        // body never ran.
+        expect(error?.code).toBe(FORBIDDEN);
+        expect(error?.message).toContain("permission denied for function");
+        expect(data).toBeNull();
+      }
     });
   });
 });
