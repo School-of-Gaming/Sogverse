@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Before the component imports: the picture mocks below read their module
+// bodies out of it while the component is loaded.
+import { staticImageModule } from "../../mocks/static-image";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enProductBrowse from "@/../messages/en/productBrowse.json";
@@ -29,6 +32,18 @@ const messages = {
   seatAvailability: enSeatAvailability,
   common: enCommon,
 };
+
+// The doors and panels draw the product team's pictures, which Vitest
+// would load as bare URLs with no size.
+vi.mock("@/assets/marketing/shop/clubs.jpg", () => staticImageModule("/clubs.jpg", 1200, 900));
+vi.mock("@/assets/marketing/shop/camps.jpg", () => staticImageModule("/camps.jpg", 1200, 900));
+vi.mock("@/assets/marketing/shop/events.jpg", () => staticImageModule("/events.jpg", 1200, 900));
+vi.mock("@/assets/marketing/shop/parties.jpg", () => staticImageModule("/parties.jpg", 1200, 900));
+vi.mock("@/assets/marketing/shop/gifts.jpg", () => staticImageModule("/gifts.jpg", 1200, 900));
+vi.mock("@/assets/marketing/shop/merch.jpg", () => staticImageModule("/merch.jpg", 1200, 900));
+vi.mock("@/assets/marketing/shop/trials.jpg", () => staticImageModule("/trials.jpg", 2400, 877));
+vi.mock("@/assets/marketing/shop/parties-panel.jpg", () => staticImageModule("/parties-panel.jpg", 1680, 840));
+vi.mock("@/assets/marketing/shop/gifts-panel.jpg", () => staticImageModule("/gifts-panel.jpg", 1680, 840));
 
 const mockSearch = { value: new URLSearchParams() };
 vi.mock("next/navigation", () => ({

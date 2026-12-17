@@ -13,7 +13,17 @@ import {
   Ticket,
   type LucideIcon,
 } from "lucide-react";
+import Image, { type StaticImageData } from "next/image";
 import { Heading } from "@sog/ui";
+import campsArt from "@/assets/marketing/shop/camps.jpg";
+import clubsArt from "@/assets/marketing/shop/clubs.jpg";
+import eventsArt from "@/assets/marketing/shop/events.jpg";
+import giftsPanelArt from "@/assets/marketing/shop/gifts-panel.jpg";
+import giftsArt from "@/assets/marketing/shop/gifts.jpg";
+import merchArt from "@/assets/marketing/shop/merch.jpg";
+import partiesPanelArt from "@/assets/marketing/shop/parties-panel.jpg";
+import partiesArt from "@/assets/marketing/shop/parties.jpg";
+import trialsArt from "@/assets/marketing/shop/trials.jpg";
 import { cn } from "@/lib/cn";
 import type { ShopCategory } from "./shop-categories";
 import { FINDER_BAR_ID } from "./product-browse-finder-bar";
@@ -31,49 +41,54 @@ import { useShopCategories } from "./use-shop-categories";
 // sessions door's way in. The doors' glyphs are neutral, and the product-type colours
 // are the admin's and stay there (owner rulings, 2026-12-14).
 //
-// Artwork: every door and both coming-soon panels hold a frame for a picture
-// the product team is drawing, shown as a labelled placeholder until it
-// arrives. The frames are fixed shapes, so the picture landing moves nothing.
+// Artwork: every door and both coming-soon panels hold a picture the product
+// team made for that placement, in a frame of a fixed shape, so the picture
+// landing moves nothing.
 // **A placement keeps one shape at every width, and the picture is never
 // cropped** (owner ruling, 2026-12-14): the product team delivers one picture
 // per placement, so a layout may move or resize a frame across breakpoints
 // but never change its ratio. The shape lives only in `ART_FRAME`.
 
-/** The shapes the artwork is drawn at, and the size each is delivered at. */
+/** The shapes the artwork is drawn at, and the width each is drawn at per
+ *  breakpoint, for the `srcset` pick. The tile is delivered at 1200 by 900
+ *  and the wide frame at 1680 by 840. */
 const ART_FRAME = {
-  tile: { aspect: "aspect-[4/3]", ratio: "4:3", size: "1200 × 900" },
-  wide: { aspect: "aspect-[2/1]", ratio: "2:1", size: "1680 × 840" },
+  tile: {
+    aspect: "aspect-[4/3]",
+    sizes: "(min-width: 1024px) 272px, 50vw",
+  },
+  wide: {
+    aspect: "aspect-[2/1]",
+    sizes: "(min-width: 1152px) 560px, (min-width: 768px) 50vw, 100vw",
+  },
   /** The featured door's frame: two tile frames and the 14px between them
    *  (the grid's gap and the two cards' borders), as tall as one. 2400 by 877
    *  is that shape at the full desktop width (552 by 202px), so from `lg` it
    *  lines up with the tiles beside it to within a pixel at any width; the
    *  14px is fixed while the tiles are not, so no ratio is exact everywhere
    *  (owner ruling, 2026-12-14). */
-  feature: { aspect: "aspect-[2400/877]", ratio: "≈ 30:11", size: "2400 × 877" },
+  feature: {
+    aspect: "aspect-[2400/877]",
+    sizes: "(min-width: 1024px) 552px, 100vw",
+  },
 } as const;
 
 type ArtFrame = keyof typeof ART_FRAME;
 
-/** Each placement's name on its placeholder. These are the brief the product
- *  team draws from, never shown to a family, so they are literal English and
- *  stay out of the message files. */
-const ART_PLACEMENT = {
-  clubs: "Weekly clubs",
-  camps: "Holiday camps",
-  events: "Events",
-  parties: "Birthday parties",
-  gifts: "Gift cards",
-  merch: "Merch",
-  trials: "Free sessions",
-  partiesPanel: "Birthday parties panel",
-  giftsPanel: "Gift cards panel",
-} as const;
+/** Each placement's picture, delivered at its frame's size. */
+const ART_PICTURE = {
+  clubs: clubsArt,
+  camps: campsArt,
+  events: eventsArt,
+  parties: partiesArt,
+  gifts: giftsArt,
+  merch: merchArt,
+  trials: trialsArt,
+  partiesPanel: partiesPanelArt,
+  giftsPanel: giftsPanelArt,
+} satisfies Record<string, StaticImageData>;
 
-type ArtPlacement = keyof typeof ART_PLACEMENT;
-
-/** The transparency grid: two neutrals in 10px squares. */
-const CHECKERBOARD =
-  "bg-background bg-[image:repeating-conic-gradient(var(--color-border)_0_25%,transparent_0_50%)] bg-[length:20px_20px]";
+type ArtPlacement = keyof typeof ART_PICTURE;
 
 /** Where the doors for products we do not sell yet take the reader. */
 const COMING_SOON_ANCHORS = {
@@ -265,37 +280,32 @@ function DoorGlyph({ icon: Icon, className, glyphClassName }: {
 }
 
 /**
- * The frame a placement's artwork will fill, drawn until then as a grid with
- * the placement, its shape and its delivery size on it. A frame of a fixed
- * shape, so nothing around it moves when the picture replaces it. Hidden from
- * assistive technology: the door's own title and line say what it is, and
- * the artwork will be decorative too. Rounded by the frame it sits in.
+ * A placement's artwork, in a frame of a fixed shape, so nothing around it
+ * moves when the bytes arrive. Decorative: the door's own title and line say
+ * what it is. Rounded by the frame it sits in.
  */
-function ArtPlaceholder({
+function Art({
   placement,
   frame,
+  eager = false,
   className,
 }: {
   placement: ArtPlacement;
   frame: ArtFrame;
+  /** The doors sit in the first screen, so they load at once; the panels
+   *  further down wait until they are near. */
+  eager?: boolean;
   className?: string;
 }) {
-  const { aspect, ratio, size } = ART_FRAME[frame];
-  const label = [ART_PLACEMENT[placement], ratio, size].join(" · ");
+  const { aspect, sizes } = ART_FRAME[frame];
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex w-full shrink-0 items-center justify-center p-2",
-        aspect,
-        CHECKERBOARD,
-        className,
-      )}
-    >
-      <span className="max-w-full rounded-md border border-border bg-card px-2 py-1 text-center text-[10px] leading-tight font-semibold text-balance text-foreground">
-        {label}
-      </span>
-    </span>
+    <Image
+      src={ART_PICTURE[placement]}
+      alt=""
+      sizes={sizes}
+      loading={eager ? "eager" : "lazy"}
+      className={cn("w-full shrink-0 bg-lifted", aspect, className)}
+    />
   );
 }
 
@@ -307,9 +317,10 @@ function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: stri
       {/* The art runs edge to edge across the top, so it takes the tile's
           inner radius there. The tile does not clip it instead, because the
           "Coming soon" mark rides over the tile's top edge. */}
-      <ArtPlaceholder
+      <Art
         placement={door.key}
         frame={door.featureAction === undefined ? "tile" : "feature"}
+        eager
         className="rounded-t-[calc(var(--radius-xl)-1px)]"
       />
       {/* The glyph and the title share a line, and the door's line runs
@@ -429,7 +440,7 @@ function ComingSoonPanel({
       // panel's top edge, as on the doors.
       className="relative scroll-mt-[calc(var(--header-height)+1rem)] rounded-xl border border-border bg-card"
     >
-      <ArtPlaceholder
+      <Art
         placement={art}
         frame="wide"
         className="rounded-t-[calc(var(--radius-xl)-1px)]"

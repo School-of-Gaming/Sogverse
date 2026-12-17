@@ -22,6 +22,12 @@ characters and name tags in the hero loop are test accounts, not gamers.
 | `hero-calm-{wide,close,vertical}-poster.jpg` | The first frame of the matching encode in `public/media/` |
 | `public/media/hero-calm-{wide,close,vertical}-v1.mp4` | `Sogverse - Calm - Horizontal - Wide.mov`, `… - Horizontal - Close.mov`, `… - Vertical.mov` |
 
+The shop's artwork in `shop/` is the product team's, delivered as PNGs drawn at each
+frame's size, one picture per placement. The owner cleared it on 2026-12-17: the people in
+the birthday and free sessions pictures are adults, the free sessions one a member of
+staff, and the child's face in the gift cards picture is blurred. Each is encoded at its delivered size, never resized or cropped, because the
+frame it fills has its shape.
+
 The three loop cuts are delivered framed for their shapes and are never cropped from one
 another; the hero picks one by the viewport's shape. The loop takes no game-screenshot
 window frame: it is the hero's background, under the scrim. Whether that frame
