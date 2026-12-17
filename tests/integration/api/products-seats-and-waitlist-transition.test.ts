@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { expectLogged } from "../../helpers/console";
+import { expectLogged, expectLoggedEvent } from "../../helpers/console";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 
 // The seat-offer mail signs its link with this secret and builds its origin
@@ -12,7 +12,6 @@ process.env.NEXT_PUBLIC_SITE_URL = SITE_ORIGIN;
 import { NextResponse } from "next/server";
 import { PATCH as PATCH_SEAT } from "@/app/api/admin/products/[id]/seats/[seatId]/route";
 import { PATCH as PATCH_ENTRY } from "@/app/api/admin/products/[id]/waitlist/[waitlistEntryId]/route";
-import { asString } from "../../helpers/json";
 
 // The admin waitlist actions, driven by the groups-panel drag UI: promote and
 // invite on a waitlist entry, demote on a seat. Their sibling DELETE handlers
@@ -209,12 +208,6 @@ function mockNonAdmin() {
       { status: 403 },
     ),
   );
-}
-
-/** Take the audit line a transition writes, parsed. */
-function expectTransitionLogged(): unknown {
-  const [line] = expectLogged("info", '"event":"admin_waitlist_transition"');
-  return JSON.parse(asString(line));
 }
 
 const promote = { action: "promote", groupId: GROUP_ID };
@@ -420,8 +413,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
 
     expect(response.status).toBe(400);
     expect((await response.json()).error).toContain("live Stripe subscription");
-    const [line] = expectLogged("error", '"event":"admin_demote_blocked_live_subscription"');
-    expect(JSON.parse(asString(line))).toMatchObject({
+    expect(expectLoggedEvent("error", "admin_demote_blocked_live_subscription")).toMatchObject({
       admin_id: "admin-user-id",
       product_id: PRODUCT_ID,
       seat_id: PLACE_ID,
@@ -476,7 +468,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       p_waitlist_entry_id: PLACE_ID,
       p_group_id: GROUP_ID,
     });
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "promote",
       waitlist_entry_id: PLACE_ID,
     });
@@ -506,7 +498,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       p_waitlist_entry_id: PLACE_ID,
       p_group_id: undefined,
     });
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "promote",
       waitlist_entry_id: PLACE_ID,
     });
@@ -537,7 +529,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       p_group_id: undefined,
       p_session_date: "2027-01-18",
     });
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "promote",
       waitlist_entry_id: PLACE_ID,
     });
@@ -583,7 +575,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       p_seat_id: PLACE_ID,
       p_session_date: undefined,
     });
-    expect(expectTransitionLogged()).toMatchObject({ action: "demote", seat_id: PLACE_ID });
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({ action: "demote", seat_id: PLACE_ID });
   });
 
   it("demotes a booking into the line of the date the drop names", async () => {
@@ -608,7 +600,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       p_seat_id: PLACE_ID,
       p_session_date: "2027-01-18",
     });
-    expect(expectTransitionLogged()).toMatchObject({ action: "demote", seat_id: PLACE_ID });
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({ action: "demote", seat_id: PLACE_ID });
   });
 
   it("moves a place in line to the line of the date the drop names", async () => {
@@ -635,7 +627,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
       p_waitlist_entry_id: PLACE_ID,
       p_session_date: "2027-01-18",
     });
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "move",
       waitlist_entry_id: PLACE_ID,
     });
@@ -681,7 +673,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     const response = await PATCH_ENTRY(patchRequest(promote), { params });
 
     expect(response.status).toBe(200);
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "promote",
       waitlist_entry_id: PLACE_ID,
     });
@@ -716,7 +708,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     // The deadline the RPC reported, in the product's zone.
     expect(sent.htmlContent).toContain("27 August");
     expect(sent.htmlContent).not.toContain("31 August");
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "invite",
       waitlist_entry_id: PLACE_ID,
     });
@@ -750,7 +742,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(child.htmlContent).not.toContain("/seat-offer");
     expect(child.htmlContent).not.toContain("/parent");
     expect(child.replyToEmail).toBe("help@sog.gg");
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "invite",
       waitlist_entry_id: PLACE_ID,
     });
@@ -769,7 +761,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
 
     expect(mockSendTransactionalEmail).toHaveBeenCalledTimes(1);
     expect(mockSendTransactionalEmail.mock.calls[0][0].toEmail).toBe("marja@example.com");
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "invite",
       waitlist_entry_id: PLACE_ID,
     });
@@ -793,7 +785,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(deferred).toHaveLength(0);
     await settleDeferred();
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "invite",
       waitlist_entry_id: PLACE_ID,
     });
@@ -812,7 +804,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(deferred).toHaveLength(0);
     await settleDeferred();
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "invite",
       waitlist_entry_id: PLACE_ID,
     });
@@ -833,7 +825,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "invite",
       waitlist_entry_id: PLACE_ID,
     });
@@ -897,7 +889,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
 
     await PATCH_SEAT(patchRequest(demote), { params: seatParams });
 
-    expect(expectTransitionLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_waitlist_transition")).toMatchObject({
       action: "demote",
       admin_id: "admin-user-id",
       product_id: PRODUCT_ID,

@@ -116,7 +116,10 @@ describe("POST /api/voice/instant/create", () => {
 
     const response = await POST(createRequest());
     expect(response.status).toBe(503);
-    expectLogged("error", "Could not allocate an instant voice room code after 3 attempts");
+    expectLogged(
+      "error",
+      `Could not allocate an instant voice room code after ${VOICE_CONFIG.INSTANT_ROOM_CREATE_MAX_RETRIES} attempts`,
+    );
     expect(mockCreateDailyRoom).toHaveBeenCalledTimes(
       VOICE_CONFIG.INSTANT_ROOM_CREATE_MAX_RETRIES,
     );

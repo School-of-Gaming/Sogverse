@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { expectLogged } from "../../helpers/console";
+import { expectLogged, expectLoggedEvent } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/products/[id]/seats/route";
-import { asString, getString } from "../../helpers/json";
+import { getString } from "../../helpers/json";
 
 // The admin add-gamer route is now one call: `admin_enroll_participant` on the
 // USER-bound client. The product-type gate, the parent resolution and the
@@ -51,12 +51,6 @@ const GAMER_ID = "22222222-2222-2222-2222-222222222222";
 const PARENT_ID = "33333333-3333-3333-3333-333333333333";
 const SEAT_ID = "44444444-4444-4444-4444-444444444444";
 const ENROLLMENT_ID = "55555555-5555-5555-5555-555555555555";
-
-/** Take the audit line an admin add writes, parsed. */
-function expectEnrolmentLogged(): unknown {
-  const [line] = expectLogged("info", '"event":"admin_add_participant"');
-  return JSON.parse(asString(line));
-}
 
 function createRequest(body: unknown): Request {
   return new Request("http://localhost/api/admin/products/x/seats", {
@@ -167,7 +161,7 @@ describe("POST /api/admin/products/[id]/seats", () => {
       p_product_id: PRODUCT_ID,
       p_participant_id: GAMER_ID,
     });
-    expect(expectEnrolmentLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_add_participant")).toMatchObject({
       admin_id: "admin-user-id",
       product_id: PRODUCT_ID,
       participant_id: GAMER_ID,
@@ -191,7 +185,7 @@ describe("POST /api/admin/products/[id]/seats", () => {
       p_participant_id: GAMER_ID,
       p_session_date: "2027-01-12",
     });
-    expect(expectEnrolmentLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_add_participant")).toMatchObject({
       participant_id: GAMER_ID,
       session_date: "2027-01-12",
       seat_id: SEAT_ID,

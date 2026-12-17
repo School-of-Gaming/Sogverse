@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { expectLogged } from "../../helpers/console";
+import { expectLogged, expectLoggedEvent } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/products/[id]/waitlist/route";
-import { asString, getString } from "../../helpers/json";
+import { getString } from "../../helpers/json";
 
 // The admin add to a date's line is one call: `admin_add_to_waitlist` on the
 // USER-bound client, whose rules live behind its admin guard and are covered
@@ -124,8 +124,7 @@ describe("POST /api/admin/products/[id]/waitlist", () => {
       p_participant_id: GAMER_ID,
       p_session_date: DATE,
     });
-    const [line] = expectLogged("info", '"event":"admin_add_to_waitlist"');
-    expect(JSON.parse(asString(line))).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_add_to_waitlist")).toMatchObject({
       admin_id: "admin-user-id",
       product_id: PRODUCT_ID,
       participant_id: GAMER_ID,

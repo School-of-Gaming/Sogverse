@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { expectLogged } from "../../helpers/console";
+import { expectLoggedEvent } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/products/[id]/seats/[seatId]/date/route";
-import { asString } from "../../helpers/json";
 
 // The sessions board's move of a booking to another date. The move's own rules
 // live in `admin_move_dated_seat` and are covered against a real database in
@@ -53,12 +52,6 @@ function rpcFails(code: string, message: string) {
 }
 
 const move = { sessionDate: "2027-01-19" };
-
-/** Take the audit line a move writes, parsed. */
-function expectMoveLogged(): unknown {
-  const [line] = expectLogged("info", '"event":"admin_move_dated_seat"');
-  return JSON.parse(asString(line));
-}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -148,7 +141,7 @@ describe("POST /api/admin/products/[id]/seats/[seatId]/date", () => {
       p_seat_id: SEAT_ID,
       p_session_date: "2027-01-19",
     });
-    expect(expectMoveLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_move_dated_seat")).toMatchObject({
       admin_id: "admin-user-id",
       product_id: PRODUCT_ID,
       seat_id: SEAT_ID,
@@ -167,7 +160,7 @@ describe("POST /api/admin/products/[id]/seats/[seatId]/date", () => {
     const response = await POST(postRequest(move), { params });
 
     expect(response.status).toBe(200);
-    expect(expectMoveLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_move_dated_seat")).toMatchObject({
       seat_id: SEAT_ID,
       result: { kind: "noop" },
     });

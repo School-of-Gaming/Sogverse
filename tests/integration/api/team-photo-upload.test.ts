@@ -204,8 +204,9 @@ describe("POST /api/team/profiles/[userId]/photo", () => {
 
   it("refuses an upload over the byte cap", async () => {
     mockEditor();
+    const { maxBytes } = IMAGE_PURPOSES.team_photo;
     const tooBig = new File(
-      [new Uint8Array(IMAGE_PURPOSES.team_photo.maxBytes + 1)],
+      [new Uint8Array(maxBytes + 1)],
       "huge.jpg",
       { type: "image/jpeg" },
     );
@@ -213,7 +214,7 @@ describe("POST /api/team/profiles/[userId]/photo", () => {
     const response = await call({ file: tooBig });
 
     expect(response.status).toBe(413);
-    expectLogged("error", "the upload is 2097153 bytes, over the 2097152 cap");
+    expectLogged("error", `the upload is ${maxBytes + 1} bytes, over the ${maxBytes} cap`);
     expect(mockUpload).not.toHaveBeenCalled();
   });
 

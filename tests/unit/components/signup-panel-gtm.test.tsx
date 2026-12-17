@@ -6,6 +6,7 @@ import type {
   JoinWaitlistResponse,
 } from "@/services/enrollments/enrollments.contracts";
 import { asObject } from "../../helpers/json";
+import { cancelLinkNavigation } from "../../helpers/link-navigation";
 
 /**
  * **Which signup outcomes the panel reports, and what it says about them.**
@@ -292,17 +293,6 @@ function answerWaitlist(response: JoinWaitlistResponse) {
   act(() => onSuccess(response));
 }
 
-/**
- * Click a link with the navigation it would start cancelled. jsdom follows an
- * `<a href>` on a timer after the click, which lands after the test that
- * clicked it has ended, and then cannot navigate to another document. The
- * panel's own click handler, which is what is asserted, runs either way.
- */
-function clickLink(link: HTMLElement) {
-  link.addEventListener("click", (event) => event.preventDefault(), { once: true });
-  fireEvent.click(link);
-}
-
 /** The single event the panel pushed. */
 const onlyEvent = () => pushed.mock.calls[0][0];
 
@@ -352,6 +342,9 @@ beforeEach(() => {
   href = "http://localhost/";
   navigations.length = 0;
 });
+
+// The panel's calls to action are real `<a href>`s.
+beforeEach(cancelLinkNavigation);
 
 describe("a paid signup is a checkout, not an enrolment", () => {
   it("pushes begin_checkout, and pushes it before the document is sent away", () => {
@@ -601,7 +594,7 @@ describe("the click into the flow is the checkout start", () => {
       }),
     );
 
-    clickLink(getByRole("link", { name: "ctaCreateAccount" }));
+    fireEvent.click(getByRole("link", { name: "ctaCreateAccount" }));
 
     expect(checkoutStart).toHaveBeenCalledTimes(1);
   });
@@ -616,7 +609,7 @@ describe("the click into the flow is the checkout start", () => {
         },
       }),
     );
-    clickLink(getByRole("link", { name: "ctaSignIn" }));
+    fireEvent.click(getByRole("link", { name: "ctaSignIn" }));
     unmount();
 
     const { container } = render(panel({ state: FULL }));

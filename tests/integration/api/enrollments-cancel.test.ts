@@ -34,7 +34,7 @@ vi.mock("stripe", () => ({
 }));
 
 import { POST } from "@/app/api/enrollments/cancel/route";
-import { expectLogged } from "../../helpers/console";
+import { expectLogged, expectLoggedEvent } from "../../helpers/console";
 
 const CUSTOMER_ID = "11111111-1111-1111-1111-111111111111";
 const PRODUCT_ID = "22222222-2222-2222-2222-222222222222";
@@ -189,8 +189,7 @@ describe("POST /api/enrollments/cancel", () => {
       p_comment: "Moved on to football",
     });
     expect(mockPortalCreate).not.toHaveBeenCalled();
-    const line: unknown = JSON.parse(String(expectLogged("info", "parent_cancel_enrolment")[0]));
-    expect(line).toMatchObject({
+    expect(expectLoggedEvent("info", "parent_cancel_enrolment")).toMatchObject({
       event: "parent_cancel_enrolment",
       customer_id: CUSTOMER_ID,
       product_id: PRODUCT_ID,
@@ -212,7 +211,7 @@ describe("POST /api/enrollments/cancel", () => {
       p_reason: undefined,
       p_comment: undefined,
     });
-    expectLogged("info", "parent_cancel_enrolment");
+    expectLoggedEvent("info", "parent_cancel_enrolment");
   });
 
   // -- Subscription --
@@ -326,7 +325,7 @@ describe("POST /api/enrollments/cancel", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ kind: "booking_cancelled" });
-    expectLogged("info", "parent_cancel_trial_booking");
+    expectLoggedEvent("info", "parent_cancel_trial_booking");
     expect(mockPortalCreate).not.toHaveBeenCalled();
   });
 

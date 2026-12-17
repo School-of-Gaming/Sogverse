@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MCP_TEST_ORIGIN as ORIGIN, callTool, mcpRequest, readRpc, resultText } from "../../helpers/mcp";
+import { MCP_TEST_ORIGIN as ORIGIN, callTool, resultText, rpc } from "../../helpers/mcp";
 import { expectLogged } from "../../helpers/console";
 import type { AdminGuide } from "@/services/guides/guides.contracts";
 
@@ -157,10 +157,7 @@ describe("reading", () => {
   });
 
   it("tells the AI app how a guide reaches a landing page, and offers no delete", async () => {
-    const text = await (
-      await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }))
-    ).text();
-    expectLogged("info", "[mcp] tools/list");
+    const text = JSON.stringify(await rpc(POST, "tools/list"));
     expect(text).toContain("add a guide section naming its guideId to the page with save_landing_page_structure");
     expect(text).toContain("Guides are never deleted");
     expect(text).not.toContain("delete_guide");
@@ -323,11 +320,7 @@ describe("the uploader", () => {
       .object({
         tools: z.array(z.object({ name: z.string(), _meta: z.record(z.unknown()).optional() })),
       })
-      .parse(
-        (await readRpc(await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }))))
-          .result,
-      );
-    expectLogged("info", "[mcp] tools/list");
+      .parse((await rpc(POST, "tools/list")).result);
 
     const uri = "ui://sogverse/picture-uploader-3.html";
     expect(tools.find((t) => t.name === "open_guide_uploader")?._meta).toEqual({

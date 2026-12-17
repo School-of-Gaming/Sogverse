@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 import { z } from "zod";
-import { callTool, mcpRequest, readRpc, resultText } from "../../helpers/mcp";
+import { callTool, resultText, rpc } from "../../helpers/mcp";
 import { expectLogged } from "../../helpers/console";
 
 /**
@@ -127,8 +127,7 @@ afterEach(() => {
 });
 
 async function listedTools() {
-  const body = await readRpc(await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" })));
-  expectLogged("info", "[mcp] tools/list");
+  const body = await rpc(POST, "tools/list");
   return z
     .object({
       tools: z.array(

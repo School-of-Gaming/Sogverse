@@ -8,6 +8,7 @@ import enDashboardSections from "@/../messages/en/dashboardSections.json";
 import enPin from "@/../messages/en/pin.json";
 import { AccountMenu } from "@/components/layout/account-menu";
 import { expectLogged } from "../../helpers/console";
+import { cancelLinkNavigation } from "../../helpers/link-navigation";
 import type { UserRole } from "@/lib/constants/roles";
 
 const messages = {
@@ -107,21 +108,6 @@ Object.defineProperty(Element.prototype, "scrollIntoView", {
   configurable: true,
   writable: true,
   value: scrollIntoView,
-});
-
-/**
- * Three rows here are real `<a href>`s, and jsdom answers a click on one by
- * trying to navigate the document — which it cannot do, and reports as a
- * `console.error` through its virtual console, on a timer that can fire after
- * the test has ended. React's listeners live on the render root, so by the
- * time this one runs on `document` every handler under test has already had
- * the event; cancelling here suppresses jsdom's navigation attempt and nothing
- * else.
- */
-document.addEventListener("click", (event) => {
-  if (event.target instanceof Element && event.target.closest("a[href]")) {
-    event.preventDefault();
-  }
 });
 
 const MY_SOG = messages.dashboardSections.pageTitle;
@@ -293,6 +279,9 @@ beforeEach(() => {
   scrollIntoView.mockClear();
   window.location.href = "http://localhost/";
 });
+
+// Three rows here are real `<a href>`s.
+beforeEach(cancelLinkNavigation);
 
 describe("AccountMenu — opening and closing", () => {
   it("shows nothing until the avatar is clicked, and closes again on a second click", () => {

@@ -4,9 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MCP_TEST_ORIGIN as ORIGIN,
   callTool,
-  mcpRequest,
-  readRpc,
   resultText,
+  rpc,
 } from "../../helpers/mcp";
 import { expectLogged } from "../../helpers/console";
 import type {
@@ -483,10 +482,7 @@ describe("reading", () => {
   });
 
   it("states the section rules in the write tools' descriptions, built from the registry", async () => {
-    const body = await readRpc(
-      await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
-    );
-    expectLogged("info", "[mcp] tools/list");
+    const body = await rpc(POST, "tools/list");
     const { tools } = z
       .object({ tools: z.array(z.object({ name: z.string(), description: z.string() })) })
       .parse(body.result);
@@ -536,10 +532,7 @@ describe("reading", () => {
 
 /** The tools as tools/list describes them. */
 async function listedTools() {
-  const body = await readRpc(
-    await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
-  );
-  expectLogged("info", "[mcp] tools/list");
+  const body = await rpc(POST, "tools/list");
   return z
     .object({
       tools: z.array(
@@ -1094,10 +1087,7 @@ describe("cloning", () => {
   });
 
   it("tells the AI app a clone is a structure to rewrite, never a page to publish as it is", async () => {
-    const body = await readRpc(
-      await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
-    );
-    expectLogged("info", "[mcp] tools/list");
+    const body = await rpc(POST, "tools/list");
     const { tools } = z
       .object({
         tools: z.array(
@@ -1674,11 +1664,7 @@ describe("pictures", () => {
   it("takes no destination: the opening tool has no inputs", async () => {
     const { tools } = z
       .object({ tools: z.array(z.object({ name: z.string(), inputSchema: z.object({ properties: z.record(z.string(), z.unknown()).optional() }) })) })
-      .parse(
-        (await readRpc(await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }))))
-          .result,
-      );
-    expectLogged("info", "[mcp] tools/list");
+      .parse((await rpc(POST, "tools/list")).result);
     const opening = tools.find((t) => t.name === "open_landing_image_uploader");
     expect(Object.keys(opening?.inputSchema.properties ?? {})).toEqual([]);
   });
@@ -1935,10 +1921,7 @@ describe("what a publish now would serve", () => {
   });
 
   it("says what the values are in the tool's description", async () => {
-    const body = await readRpc(
-      await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
-    );
-    expectLogged("info", "[mcp] tools/list");
+    const body = await rpc(POST, "tools/list");
     const { tools } = z
       .object({ tools: z.array(z.object({ name: z.string(), description: z.string() })) })
       .parse(body.result);
@@ -2006,10 +1989,7 @@ describe("own-site links", () => {
   });
 
   it("states how own-site links are stored in every write tool's description", async () => {
-    const body = await readRpc(
-      await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
-    );
-    expectLogged("info", "[mcp] tools/list");
+    const body = await rpc(POST, "tools/list");
     const { tools } = z
       .object({ tools: z.array(z.object({ name: z.string(), description: z.string() })) })
       .parse(body.result);
@@ -2140,10 +2120,7 @@ describe("testimonials sections", () => {
   });
 
   it("describes the arrangements, where the ids come from and that the words live in the store", async () => {
-    const body = await readRpc(
-      await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })),
-    );
-    expectLogged("info", "[mcp] tools/list");
+    const body = await rpc(POST, "tools/list");
     const { tools } = z
       .object({ tools: z.array(z.object({ name: z.string(), description: z.string() })) })
       .parse(body.result);

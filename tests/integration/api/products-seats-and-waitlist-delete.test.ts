@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { expectLogged } from "../../helpers/console";
+import { expectLogged, expectLoggedEvent } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { DELETE as DELETE_SEAT } from "@/app/api/admin/products/[id]/seats/[seatId]/route";
 import { DELETE as DELETE_WAITLIST_ENTRY } from "@/app/api/admin/products/[id]/waitlist/[waitlistEntryId]/route";
-import { asString, getBoolean, getString } from "../../helpers/json";
+import { getBoolean, getString } from "../../helpers/json";
 
 // The admin remove-gamer routes are one call each on the USER-bound client:
 // `admin_remove_seat` for a seat and `admin_remove_waitlist_entry` for a place
@@ -50,12 +50,6 @@ function rpcFails(code: string, message = "refused") {
 const PRODUCT_ID = "11111111-1111-1111-1111-111111111111";
 const SEAT_ID = "44444444-4444-4444-4444-444444444444";
 const WAITLIST_ENTRY_ID = "55555555-5555-5555-5555-555555555555";
-
-/** Take the audit line a removal writes, parsed. */
-function expectRemovalLogged(): unknown {
-  const [line] = expectLogged("info", '"event":"admin_remove_gamer"');
-  return JSON.parse(asString(line));
-}
 
 const SEAT_PATH = "/api/admin/products/x/seats/y";
 const WAITLIST_PATH = "/api/admin/products/x/waitlist/y";
@@ -149,8 +143,7 @@ describe("DELETE /api/admin/products/[id]/seats/[seatId]", () => {
     const error = getString(await response.json(), "error");
     expect(error).toContain("live Stripe subscription");
     expect(error).toContain("Cancel the subscription first");
-    const [line] = expectLogged("error", '"event":"admin_remove_gamer_blocked_live_subscription"');
-    expect(JSON.parse(asString(line))).toMatchObject({
+    expect(expectLoggedEvent("error", "admin_remove_gamer_blocked_live_subscription")).toMatchObject({
       admin_id: "admin-user-id",
       product_id: PRODUCT_ID,
       seat_id: SEAT_ID,
@@ -187,7 +180,7 @@ describe("DELETE /api/admin/products/[id]/seats/[seatId]", () => {
       p_product_id: PRODUCT_ID,
       p_seat_id: SEAT_ID,
     });
-    expect(expectRemovalLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_remove_gamer")).toMatchObject({
       admin_id: "admin-user-id",
       product_id: PRODUCT_ID,
       seat_id: SEAT_ID,
@@ -245,7 +238,7 @@ describe("DELETE /api/admin/products/[id]/waitlist/[waitlistEntryId]", () => {
       params: entryParams,
     });
     expect(response.status).toBe(200);
-    expect(expectRemovalLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_remove_gamer")).toMatchObject({
       waitlist_entry_id: WAITLIST_ENTRY_ID,
       result: { kind: "noop" },
     });
@@ -274,7 +267,7 @@ describe("DELETE /api/admin/products/[id]/waitlist/[waitlistEntryId]", () => {
       p_product_id: PRODUCT_ID,
       p_waitlist_entry_id: WAITLIST_ENTRY_ID,
     });
-    expect(expectRemovalLogged()).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_remove_gamer")).toMatchObject({
       admin_id: "admin-user-id",
       product_id: PRODUCT_ID,
       waitlist_entry_id: WAITLIST_ENTRY_ID,

@@ -13,8 +13,8 @@ import {
   POST,
 } from "@/app/api/admin/products/[id]/seats/[seatId]/switch/route";
 import { switchClubCommitResponse } from "@/services/enrollments/switch-club.contracts";
-import { asObject, asString } from "../../helpers/json";
-import { expectLogged } from "../../helpers/console";
+import { asString } from "../../helpers/json";
+import { expectLogged, expectLoggedEvent } from "../../helpers/console";
 
 /**
  * The admin club switch: one path, two handlers, and the one route on the
@@ -328,20 +328,10 @@ function commitRequest(body: unknown): Request {
   );
 }
 
-/**
- * Take the route's structured audit line for `event`, and hand back its
- * fields. Matched on the whole field, not a prefix: the attempt line written
- * before the Stripe call starts with the same prefix as the switch's own.
- */
-function expectAudit(method: "info" | "error", event: string): Record<string, unknown> {
-  const [line] = expectLogged(method, `"event":"${event}"`);
-  return asObject(JSON.parse(asString(line)));
-}
-
 /** The attempt line, then the database step's failure with the code it gave. */
 function expectSwitchDbFailed(code: string): void {
-  expectAudit("info", "admin_switch_club_attempt");
-  expect(expectAudit("error", "admin_switch_club_db_failed")).toMatchObject({
+  expectLoggedEvent("info", "admin_switch_club_attempt");
+  expect(expectLoggedEvent("error", "admin_switch_club_db_failed")).toMatchObject({
     seat_id: SEAT_ID,
     stripe_subscription_id: SUB_ID,
     code,
@@ -350,8 +340,8 @@ function expectSwitchDbFailed(code: string): void {
 
 /** The attempt line, then the switch's own: the money and the seat both moved. */
 function expectSwitched(): void {
-  expectAudit("info", "admin_switch_club_attempt");
-  expectAudit("info", "admin_switch_club");
+  expectLoggedEvent("info", "admin_switch_club_attempt");
+  expectLoggedEvent("info", "admin_switch_club");
 }
 
 const commitBody = {
@@ -798,7 +788,7 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     // money moves can satisfy it.
     let attemptBeforeStripe: Record<string, unknown> | undefined;
     mockSubscriptionUpdate.mockImplementationOnce(() => {
-      attemptBeforeStripe = expectAudit("info", "admin_switch_club_attempt");
+      attemptBeforeStripe = expectLoggedEvent("info", "admin_switch_club_attempt");
       return Promise.resolve(updatedSubscription());
     });
 
@@ -879,7 +869,7 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
       request_id: REQUEST_ID,
     });
 
-    expect(expectAudit("info", "admin_switch_club")).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_switch_club")).toMatchObject({
       event: "admin_switch_club",
       admin_id: "admin-user-id",
       source_seat_id: SEAT_ID,
@@ -1166,8 +1156,8 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     expect(asString(body.error)).toContain("Stripe did not apply");
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockSendProductConfirmationEmail).not.toHaveBeenCalled();
-    expectAudit("info", "admin_switch_club_attempt");
-    expect(expectAudit("error", "admin_switch_club_stripe_not_applied")).toMatchObject({
+    expectLoggedEvent("info", "admin_switch_club_attempt");
+    expect(expectLoggedEvent("error", "admin_switch_club_stripe_not_applied")).toMatchObject({
       seat_id: SEAT_ID,
       stripe_subscription_id: SUB_ID,
       stripe_price_id: TARGET_PRICE_ID,
@@ -1445,7 +1435,7 @@ describe("the no-subscription move", () => {
         mockSendProductConfirmationEmail.mock.invocationCallOrder[0],
       ).toBeGreaterThan(mockRpc.mock.invocationCallOrder[0]);
 
-      expect(expectAudit("info", "admin_move_seat")).toMatchObject({
+      expect(expectLoggedEvent("info", "admin_move_seat")).toMatchObject({
         event: "admin_move_seat",
         admin_id: "admin-user-id",
         source_seat_id: SEAT_ID,
@@ -1465,7 +1455,7 @@ describe("the no-subscription move", () => {
       expect(JSON.stringify(mockRpc.mock.calls[0][1])).not.toContain(
         "p_group_id",
       );
-      expectAudit("info", "admin_move_seat");
+      expectLoggedEvent("info", "admin_move_seat");
     });
 
     it.each([
@@ -1488,7 +1478,7 @@ describe("the no-subscription move", () => {
         expect(mockSendProductConfirmationEmail).toHaveBeenCalledWith(
           expect.objectContaining({ mode, currency: "eur" }),
         );
-        expectAudit("info", "admin_move_seat");
+        expectLoggedEvent("info", "admin_move_seat");
       },
     );
 
@@ -1584,7 +1574,7 @@ describe("the no-subscription move", () => {
         expect(body.stripeUpdated).toBeUndefined();
         expect(mockSendProductConfirmationEmail).not.toHaveBeenCalled();
         expectNothingTouched();
-        expect(expectAudit("error", "admin_move_seat_db_failed")).toMatchObject({
+        expect(expectLoggedEvent("error", "admin_move_seat_db_failed")).toMatchObject({
           seat_id: SEAT_ID,
           code,
           detail: message,

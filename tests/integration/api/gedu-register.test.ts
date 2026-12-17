@@ -704,7 +704,10 @@ describe("POST /api/gedu/register", () => {
       p_email: validBody.email,
     });
     expect(mockDeleteUser).not.toHaveBeenCalled();
-    expectLogged("error", "[gedu/register] createUser failed");
+    expectLogged(
+      "error",
+      /\[gedu\/register\] createUser failed[\s\S]*A user with this email address has already been registered/,
+    );
   });
 
   it("replaces a leftover sign-in holding the address with a fresh one, never adopting it", async () => {
@@ -746,6 +749,6 @@ describe("POST /api/gedu/register", () => {
     expect(response.status).toBe(500);
     expect(data.error).not.toContain("check constraint");
     expect(mockDeleteUser).toHaveBeenCalledWith(NEW_USER_ID);
-    expectLogged("error", "[gedu/register] create_gedu failed");
+    expectLogged("error", /\[gedu\/register\] create_gedu failed[\s\S]*profiles_phone_check/);
   });
 });

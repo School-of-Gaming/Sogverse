@@ -4,9 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MCP_TEST_ORIGIN as ORIGIN,
   callTool,
-  mcpRequest,
-  readRpc,
   resultText,
+  rpc,
   type McpToolResult,
 } from "../../helpers/mcp";
 import { expectLogged } from "../../helpers/console";
@@ -490,18 +489,12 @@ describe("the uploader", () => {
 });
 
 describe("the uploader as an MCP Apps view", () => {
-  const rpc = async (method: string, params: Record<string, unknown> = {}) => {
-    const body = await readRpc(await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method, params })));
-    expectLogged("info", `[mcp] ${method}`);
-    return body;
-  };
-
   it("lists the opening tool with its view, and the upload tool as callable by the view alone", async () => {
     const { tools } = z
       .object({
         tools: z.array(z.object({ name: z.string(), _meta: z.record(z.unknown()).optional() })),
       })
-      .parse((await rpc("tools/list")).result);
+      .parse((await rpc(POST, "tools/list")).result);
 
     const uri = "ui://sogverse/picture-uploader-3.html";
     expect(tools.find((t) => t.name === "open_cover_uploader")?._meta).toEqual({
@@ -519,7 +512,7 @@ describe("the uploader as an MCP Apps view", () => {
 
     const listed = z
       .object({ resources: z.array(z.object({ uri: z.string(), mimeType: z.string() })) })
-      .parse((await rpc("resources/list")).result);
+      .parse((await rpc(POST, "resources/list")).result);
     expect(listed.resources).toContainEqual(
       expect.objectContaining({ uri, mimeType: "text/html;profile=mcp-app" }),
     );
@@ -530,7 +523,7 @@ describe("the uploader as an MCP Apps view", () => {
           z.object({ uri: z.string(), mimeType: z.string(), text: z.string(), _meta: z.unknown() }),
         ),
       })
-      .parse((await rpc("resources/read", { uri })).result);
+      .parse((await rpc(POST, "resources/read", { uri })).result);
     expect(read.contents).toHaveLength(1);
     expect(read.contents[0]).toMatchObject({
       uri,

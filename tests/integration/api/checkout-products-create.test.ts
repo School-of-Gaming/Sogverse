@@ -2508,7 +2508,8 @@ describe("POST /api/checkout/products/create", () => {
       // The helper swallows its own failure, so the deferred work settles rather
       // than rejecting — which is what makes it safe to hand to `after()` at all.
       await expect(settleDeferred()).resolves.toBeUndefined();
-      expectLogged("error", "[product-confirmation email] send failed");
+      expect(mockSendTransactionalEmail).toHaveBeenCalledTimes(1);
+      expectLogged("error", /\[product-confirmation email\] send failed[\s\S]*Brevo 502/);
     });
   });
 

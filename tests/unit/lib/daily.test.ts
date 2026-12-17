@@ -313,8 +313,7 @@ describe("expected Daily responses stay out of the error log", () => {
       { status: 200, body: ROOM },
     ]);
 
-    await getOrCreateDailyRoom({ name: ROOM.name });
-
+    expect(await getOrCreateDailyRoom({ name: ROOM.name })).toEqual(ROOM);
   });
 
   it("getDailyRoom miss: no error log, returns null", async () => {
