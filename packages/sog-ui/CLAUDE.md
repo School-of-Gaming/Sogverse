@@ -96,9 +96,9 @@ is too little to say which hue a tile belongs to when the glyph inside it is six
 across. The edge is the answer the ban already allows: it draws the hue at full value,
 around a ground that stays neutral, so the colour reaches the reader twice and is diluted
 neither time. A tile whose glyph is the quiet ink has no hue to draw and keeps the plain
-lifted fill. A tile on one line with the name of what its glyph marks is the declared
-departure: the name already carries the meaning, so the edge is dropped and the glyph keeps
-the hue, declared beside the tile rule in `brand.ts`.
+lifted fill. The edge is for a tile whose hue has to be read on its own: a tile on one line
+with the name of what its glyph marks needs none, because the name already says what it is,
+and it keeps the plain fill with its glyph in the hue.
 
 **The ban is on the brand. A neutral may carry an alpha where the alpha does a job a solid
 cannot: a layer over a ground it does not know.** The greys are not the brand speaking —
@@ -186,10 +186,11 @@ world is never the colour of quiet: it does not carry safety, safeguarding or
 trust-building copy on a parent surface, where the reader is being asked to trust us with
 a child and the page should sound settled rather than energetic.
 A person's own pick, on a surface about that person, is outside the budget: `picks.ts`.
-So is a product kind's mark, or a shop offering's, its glyph in its family beside its own
-name: it names a fact rather than decorating the page, the tone grammar chooses its colour, the name carries
-the meaning without the hue, and it buys no heading, sentence or fill in that colour. The
-tone grammar says on which surfaces a kind may be coloured at all.
+**The budget counts accents, colour spent to draw the eye.** A colour that names something
+beside its own name, a status or a product kind's mark, is a label rather than an accent,
+and is not counted: the tone grammar chooses it, the name carries the meaning without the
+hue, and it buys no heading, sentence or fill in that colour. The tone grammar says on which
+surfaces a kind may be coloured at all.
 
 No lint holds this one. What a page spends is a property of the whole rendered page, and
 no class string can be asked how many colours its neighbours used; the place a check
