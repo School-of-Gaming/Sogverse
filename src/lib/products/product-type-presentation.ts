@@ -52,7 +52,7 @@ export type ProductTypeMessageKey =
   | "trial";
 
 /**
- * How a Yty family is spent on an admin surface: the glyph's ink, and the edge
+ * How a Yty family is spent on a surface: the glyph's ink, and the edge
  * of the tile the glyph sits on.
  *
  * **The tile behind the glyph is not a family's ground.** A wash of the

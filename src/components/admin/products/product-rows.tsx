@@ -27,7 +27,7 @@ import {
   type ProductScheduleSummary,
 } from "@/lib/products/format-product-schedule";
 import { productWhereLine } from "./product-where-line";
-import { PRODUCT_TYPE_PRESENTATION } from "@/components/admin/dashboard/product-type-presentation";
+import { PRODUCT_TYPE_PRESENTATION } from "@/lib/products/product-type-presentation";
 import type { AdminProductListRow } from "@/services/products/products.service";
 import type { ProductType } from "@/types";
 import { ROUTES } from "@/lib/constants/routes";

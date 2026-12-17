@@ -11,7 +11,7 @@ import type {
   ScheduleWeek,
 } from "./admin-dashboard-data";
 import { addCalendarDays, formatDayMonth } from "@/lib/calendar-date";
-import { PRODUCT_TYPE_PRESENTATION } from "./product-type-presentation";
+import { PRODUCT_TYPE_PRESENTATION } from "@/lib/products/product-type-presentation";
 
 /** The seven rows, Monday first — the order, not the names. */
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;

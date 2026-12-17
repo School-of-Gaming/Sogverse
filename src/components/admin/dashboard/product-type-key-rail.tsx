@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 import {
   PRODUCT_TYPE_ORDER,
   PRODUCT_TYPE_PRESENTATION,
-} from "./product-type-presentation";
+} from "@/lib/products/product-type-presentation";
 
 /**
  * The key to the one thing on this page that is a colour rather than a word: the

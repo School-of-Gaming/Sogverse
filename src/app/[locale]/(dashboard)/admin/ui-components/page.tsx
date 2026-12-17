@@ -167,7 +167,7 @@ import { AdminHub } from "@/components/admin/hubs/admin-hub";
 import {
   PRODUCT_TYPE_ORDER,
   PRODUCT_TYPE_PRESENTATION,
-} from "@/components/admin/dashboard/product-type-presentation";
+} from "@/lib/products/product-type-presentation";
 import { cn } from "@/lib/cn";
 
 /**

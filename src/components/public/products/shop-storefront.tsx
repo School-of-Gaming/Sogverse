@@ -21,9 +21,10 @@ import { SHOP_OFFERING_GRAMMAR, type ShopOfferingId } from "@sog/ui";
 import {
   FAMILY_CLASSES,
   PRODUCT_TYPE_PRESENTATION,
-} from "@/components/admin/dashboard/product-type-presentation";
+} from "@/lib/products/product-type-presentation";
 import { COVER_HOVER_ZOOM } from "@/components/ui/cover-hover-zoom";
 import { cn } from "@/lib/cn";
+import { scrollToAnchor } from "@/lib/navigation/scroll-to-anchor";
 import { CATEGORY_TYPE, type ShopCategory } from "./shop-categories";
 import { FINDER_BAR_ID } from "./product-browse-finder-bar";
 import { useShopCategories } from "./use-shop-categories";
@@ -174,11 +175,7 @@ function ShopDoors() {
   // the page can paint again, and lands as a jump onto content already
   // changed. Started after it, the new filters and products are what scrolls.
   const scrollTo = (id: string) => {
-    requestAnimationFrame(() => {
-      const target = document.getElementById(id);
-      if (target === null) throw new Error(`No #${id} to scroll to`);
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
+    requestAnimationFrame(() => scrollToAnchor(id));
   };
 
   // A category door shows just that category; the lit door closes again,
@@ -441,9 +438,10 @@ function ComingSoonPanel({
       aria-labelledby={`${id}-title`}
       // Scrolled to by its door, so it stops clear of the sticky site header.
       // The art runs across the top at every width, the one place a 2:1
-      // picture fills its frame on a phone and on a desktop alike. It takes the panel's inner radius at the top
-      // rather than the panel clipping it, because the badge rides over the
-      // panel's top edge, as on the doors.
+      // picture fills its frame on a phone and on a desktop alike. It takes
+      // the panel's inner radius at the top rather than the panel clipping
+      // it, because the badge rides over the panel's top edge, as on the
+      // doors.
       className="group relative scroll-mt-[calc(var(--header-height)+1rem)] rounded-xl border border-border bg-card"
     >
       <Art

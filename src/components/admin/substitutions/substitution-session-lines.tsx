@@ -8,7 +8,7 @@ import { PersonChip } from "@/components/ui/person-chip";
 import type { AppHref } from "@/lib/constants/routes";
 import { useGroupLabel } from "@/hooks/use-group-label";
 import { cn } from "@/lib/cn";
-import { PRODUCT_TYPE_PRESENTATION } from "@/components/admin/dashboard/product-type-presentation";
+import { PRODUCT_TYPE_PRESENTATION } from "@/lib/products/product-type-presentation";
 import { SubstitutionSessionFacts } from "@/components/session-substitution/SubstitutionSessionFacts";
 import type { SubstitutionSession } from "./admin-substitutions-data";
 
