@@ -123,8 +123,8 @@ export type SeatBarValue = {
  * *presence* would be the muni signal — a comment doing a type's job, and a
  * price line sitting unread behind every muni card. As a union the slot holds
  * exactly one of the two, and `ProductPriceLine` carries no external shape at
- * all: a product whose cost we do not state cannot be
- * handed to the price block, because there is no line to hand it.
+ * all: a product whose cost we do not state cannot be handed to the price
+ * block, because there is no line to hand it.
  *
  * The seat bar is the *only* seat information any browse card carries, and it
  * is deliberately confined to municipality clubs: schools are the known-scarce

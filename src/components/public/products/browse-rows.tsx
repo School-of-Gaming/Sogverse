@@ -90,13 +90,13 @@ function useEventDate(product: ProductBrowseRow) {
  * - **From `sm`**, a calendar leaf and the event's picture side by side on the
  *   left, then the time and the way in, the name, and the facts with the price
  *   at their end.
- * - **On a phone** there is no leaf: a leaf and a picture together made the
- *   left column taller than the words beside it, leaving a hole wherever one
- *   ran out. The picture stands beside the date, the time and the name, which
+ * - **On a phone** there is no leaf: a leaf and a picture together would
+ *   stand taller than the words beside them, leaving a hole wherever one ran
+ *   out. The picture stands beside the date, the time and the name, which
  *   together are about its height, and the facts and the price run the row's
  *   full width beneath both. The date and the time are two lines, not one
- *   line joined by a separator: at a phone's width the joined line always
- *   wrapped, and a separator then sat at whatever end the break left it.
+ *   line joined by a separator: joined, the line wraps at a phone's width,
+ *   and the separator sits at whichever end the break leaves it.
  *
  * The name gets the whole of its column at every width: the way in and the
  * price ride on the lines beside them rather than taking a column of their own.
