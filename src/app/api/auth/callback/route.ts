@@ -15,9 +15,8 @@ import {
   type SignUpAs,
 } from "@/lib/google-sign-in";
 import {
-  RETURN_PARAM,
   authStepUrl,
-  resolveReturnTarget,
+  readReturnTarget,
   signInTarget,
 } from "@/lib/navigation/return-target";
 import { localizeInternalPath } from "@/lib/navigation/locale-path";
@@ -64,8 +63,7 @@ export async function GET(request: Request) {
   const pagePath = (internal: string) =>
     locale ? localizeInternalPath(internal, locale) : internal;
 
-  // Caller-supplied, so read through the one reader of a return target.
-  const target = resolveReturnTarget(searchParams.get(RETURN_PARAM));
+  const target = readReturnTarget(searchParams);
 
   const toLogin = (error: OAuthLoginError) =>
     NextResponse.redirect(

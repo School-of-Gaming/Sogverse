@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * `/link-slack?token=…` — where the Slack app's link command sends an admin to
  * link the Slack account that ran it, so its Accept buttons act as them.
  *
- The proxy sends a signed-out visitor to sign in, carrying this address with
+ * The proxy sends a signed-out visitor to sign in, carrying this address with
  * its token, and lets every signed-in role through to the page, which then
  * decides, exactly as `/link-discord` does:
  *

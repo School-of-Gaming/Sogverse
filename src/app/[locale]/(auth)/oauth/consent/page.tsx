@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * `/oauth/consent?authorization_id=…` — where Supabase Auth's OAuth server sends
  * an admin whose AI app is asking to connect to the MCP endpoint.
  *
- The proxy sends a signed-out visitor to sign in, carrying this address with
+ * The proxy sends a signed-out visitor to sign in, carrying this address with
  * its `?authorization_id=`, and lets every signed-in role through to the
  * page, which then decides in this order:
  *

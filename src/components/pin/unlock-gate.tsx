@@ -3,11 +3,7 @@
 import { useState } from "react";
 import { Lock } from "lucide-react";
 import { ROUTES } from "@/lib/constants/routes";
-import {
-  RETURN_PARAM,
-  completeAuthStep,
-  resolveReturnTarget,
-} from "@/lib/navigation/return-target";
+import { completeAuthStep, readReturnTarget } from "@/lib/navigation/return-target";
 import { usePinIsSet } from "@/services/pin/pin.queries";
 import { PinUnlockFlow } from "./pin-unlock-flow";
 
@@ -34,9 +30,7 @@ export function UnlockGate({ initialPinIsSet }: { initialPinIsSet?: boolean }) {
   // client's resolved value can't mismatch.
   const [target] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
-    return resolveReturnTarget(
-      new URLSearchParams(window.location.search).get(RETURN_PARAM),
-    );
+    return readReturnTarget(new URLSearchParams(window.location.search));
   });
 
   // Normally `pinIsSet` is seeded server-side, so this never shows. It only

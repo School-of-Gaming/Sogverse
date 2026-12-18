@@ -3,6 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { localizedPageMetadata } from "@/lib/metadata/localized-page";
 import { LoginForm } from "@/components/auth";
 import { isOAuthLoginError } from "@/lib/google-sign-in";
+import { readReturnTarget } from "@/lib/navigation/return-target";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
@@ -23,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * `?redirect=` is read server-side — see the note on the register page. So is
+ * The return target is read server-side — see the note on the register page. So is
  * `?error=`, the code the Google sign-in callback bounces a failure back with;
  * only the codes that route sends are passed on, and anything else shows
  * nothing.
@@ -31,15 +32,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    redirect?: string | string[];
-    error?: string | string[];
-  }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { redirect, error } = await searchParams;
+  const query = await searchParams;
+  const { error } = query;
   return (
     <LoginForm
-      redirect={typeof redirect === "string" ? redirect : null}
+      redirect={readReturnTarget(query)}
       oauthError={isOAuthLoginError(error) ? error : null}
     />
   );

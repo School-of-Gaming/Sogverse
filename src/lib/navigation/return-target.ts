@@ -107,6 +107,22 @@ export function resolveReturnTarget(candidate: string | null | undefined): strin
 }
 
 /**
+ * The return target a query string, a posted form or a page's `searchParams`
+ * carries, resolved, or `null` when it carries none to go to. A repeated
+ * parameter, which a page's `searchParams` hands over as an array, names no
+ * single page and reads as none.
+ */
+export function readReturnTarget(
+  source: URLSearchParams | FormData | Readonly<Record<string, string | string[] | undefined>>,
+): string | null {
+  const value =
+    source instanceof URLSearchParams || source instanceof FormData
+      ? source.get(RETURN_PARAM)
+      : source[RETURN_PARAM];
+  return resolveReturnTarget(typeof value === "string" ? value : null);
+}
+
+/**
  * The place a request for `externalPathname` + `search` comes back to, or
  * `null` when it names none.
  *
@@ -116,7 +132,7 @@ export function resolveReturnTarget(candidate: string | null | undefined): strin
  */
 export function requestedTarget(externalPathname: string, search: string): string | null {
   if (isAuthStepPath(toInternalPathname(externalPathname))) {
-    return resolveReturnTarget(new URLSearchParams(search).get(RETURN_PARAM));
+    return readReturnTarget(new URLSearchParams(search));
   }
   return (
     resolveReturnTarget(`${externalPathname}${search}`) ??
@@ -157,16 +173,27 @@ export function authStepHref(
 }
 
 /**
- * Where a sign-in by `role` goes: the target, unless it is the role's own
- * dashboard root. That counts as no target, so a parent bounced off `/parent`
- * still meets the profile picker their role lands on first — the target only
- * said "somewhere in my account", which is what the picker is the way into.
+ * Where a sign-in by `role` goes: the target, unless it is one the role has no
+ * use for, which counts as no target and lands the role where a sign-in
+ * without one does.
+ *
+ * - **The role's own dashboard root.** A parent bounced off `/parent` still
+ *   meets the profile picker their role lands on first — the target only said
+ *   "somewhere in my account", which is what the picker is the way into.
+ * - **A page under another role's dashboard**, by the same path prefix the
+ *   proxy gates roles by. The proxy would only send the visitor on to their
+ *   own dashboard — for a parent, by way of the PIN — so a parent who signed
+ *   in from a gamer's club link lands on the picker, which is where that
+ *   gamer's page is reached from.
  */
 export function signInTarget(target: string | null, role: UserRole): string | null {
   if (target === null) return null;
-  return toInternalPathname(internalPathname(target)) === ROLE_DASHBOARD_PATHS[role]
-    ? null
-    : target;
+  const path = toInternalPathname(internalPathname(target));
+  if (path === ROLE_DASHBOARD_PATHS[role]) return null;
+  const anotherRoles = Object.entries(ROLE_DASHBOARD_PATHS).some(
+    ([owner, dashboard]) => owner !== role && path.startsWith(dashboard),
+  );
+  return anotherRoles ? null : target;
 }
 
 /**

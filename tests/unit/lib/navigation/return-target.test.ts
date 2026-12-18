@@ -3,6 +3,7 @@ import {
   authStepHref,
   authStepUrl,
   completeAuthStep,
+  readReturnTarget,
   requestedTarget,
   resolveReturnTarget,
   signInTarget,
@@ -44,6 +45,11 @@ describe("resolveReturnTarget", () => {
     ["//evil.example/fi/parent"],
     ["/\\evil.example"],
     ["javascript:alert(1)"],
+    // On the origin as written, but resolving to a protocol-relative path.
+    ["/.//fi/kauppa?date=1"],
+    ["/fi/..//evil.example"],
+    ["/%2e//evil.example"],
+    ["/./\\evil.example"],
     // Not a page.
     ["/api/auth/signout"],
     ["/_next/static/chunk.js"],
@@ -72,6 +78,29 @@ describe("resolveReturnTarget", () => {
   });
 });
 
+describe("readReturnTarget", () => {
+  it("reads the target a query string, a form or a page's searchParams carries", () => {
+    const target = "/fi/kauppa/abc-123?date=2026-12-26";
+    const form = new FormData();
+    form.set("redirect", target);
+    expect(readReturnTarget(new URLSearchParams({ redirect: target }))).toBe(target);
+    expect(readReturnTarget(form)).toBe(target);
+    expect(readReturnTarget({ redirect: target, error: "x" })).toBe(target);
+  });
+
+  it("resolves what it reads, refusing what the resolver refuses", () => {
+    expect(readReturnTarget(new URLSearchParams({ redirect: "//evil.example" }))).toBeNull();
+    expect(readReturnTarget({ redirect: "/.//fi/kauppa" })).toBeNull();
+    expect(readReturnTarget({ redirect: "/fi/login" })).toBeNull();
+  });
+
+  it("reads none from a missing or repeated parameter", () => {
+    expect(readReturnTarget(new URLSearchParams())).toBeNull();
+    expect(readReturnTarget({})).toBeNull();
+    expect(readReturnTarget({ redirect: ["/fi/parent", "/fi/gedu"] })).toBeNull();
+  });
+});
+
 describe("requestedTarget", () => {
   it("is the path and query the request was for", () => {
     expect(requestedTarget("/fi/gedu/invoicing", "?month=2026-11")).toBe(
@@ -90,6 +119,9 @@ describe("requestedTarget", () => {
   it("is none for an auth step carrying no target, or a refused one", () => {
     expect(requestedTarget("/fi/parent/unlock", "")).toBeNull();
     expect(requestedTarget("/fi/login", "?redirect=https%3A%2F%2Fevil.example")).toBeNull();
+    expect(
+      requestedTarget("/fi/login", "?redirect=%2F.%2F%2Ffi%2Fparent%2Fchange-pin"),
+    ).toBeNull();
   });
 
   it("is none for a request naming no page", () => {
@@ -151,9 +183,20 @@ describe("signInTarget", () => {
     expect(signInTarget("/en/gedu", "gedu")).toBeNull();
   });
 
-  it("keeps every other target, another role's dashboard included", () => {
+  it("counts a page under another role's dashboard as no target", () => {
+    expect(signInTarget("/fi/gamer/clubs/abc-123", "customer")).toBeNull();
+    expect(signInTarget("/fi/parent?tab=x", "gedu")).toBeNull();
+    expect(signInTarget("/en/admin/products/abc", "gedu")).toBeNull();
+    expect(signInTarget("/fi/gedu/invoicing?month=2026-11", "admin")).toBeNull();
+  });
+
+  it("keeps every page of the role's own and every page no role owns", () => {
     expect(signInTarget("/fi/parent/billing", "customer")).toBe("/fi/parent/billing");
-    expect(signInTarget("/fi/parent?tab=x", "gedu")).toBe("/fi/parent?tab=x");
+    expect(signInTarget("/fi/gamer/clubs/abc-123", "gamer")).toBe("/fi/gamer/clubs/abc-123");
+    expect(signInTarget("/fi/kauppa/abc-123?date=2026-12-26", "customer")).toBe(
+      "/fi/kauppa/abc-123?date=2026-12-26",
+    );
+    expect(signInTarget("/en/settings", "gedu")).toBe("/en/settings");
     expect(signInTarget(null, "admin")).toBeNull();
   });
 });

@@ -21,6 +21,8 @@
  * (→ fallback): `//evil.com`, `/\evil.com` (backslashes normalize to
  * slashes for special schemes), `https://evil.com`, `https:/evil.com`,
  * `\t//evil.com` (the parser strips tabs/newlines, then it's `//evil.com`).
+ * So is a candidate that stays on the origin but resolves to a path another
+ * parser reads off it: `/.//evil.com` resolves to `//evil.com`.
  * A genuine in-app path like `/gedu/clubs/123?x=1#h` stays on the sentinel
  * origin and is returned as `/gedu/clubs/123?x=1#h`.
  */
@@ -58,7 +60,21 @@ export function resolveInternalPath(
   // backslash, absolute-URL, and whitespace-smuggling variant.
   if (url.origin !== SENTINEL_ORIGIN) return fallback;
 
-  return `${url.pathname}${url.search}${url.hash}`;
+  // The path is what the next reader parses — a browser following a
+  // redirect, or a route handler resolving it against the request — so it
+  // has to read back as itself. A dot segment or a backslash can collapse
+  // into a pathname that opens with `//` (`/.//evil.com`, `/a/..//evil.com`,
+  // `/./\evil.com`), which stayed on the sentinel origin as the candidate
+  // was written but is a protocol-relative URL to whoever reads the result.
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  const reread = new URL(path, SENTINEL_ORIGIN);
+  if (
+    reread.origin !== SENTINEL_ORIGIN ||
+    `${reread.pathname}${reread.search}${reread.hash}` !== path
+  ) {
+    return fallback;
+  }
+  return path;
 }
 
 /**

@@ -5,12 +5,8 @@
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { NextRequest, type NextResponse } from "next/server";
+import { type NextRequest, type NextResponse } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
-
-// pin-session reads PIN_COOKIE_SECRET lazily, so setting it before importing the
-// proxy is enough for the HMAC unlock-token helpers used below.
-process.env.PIN_COOKIE_SECRET = "test-pin-cookie-secret";
 
 import { config, proxy } from "@/proxy";
 import { PIN_COOKIE_NAME, pinTokenFor } from "@/lib/pin-session";
@@ -26,131 +22,32 @@ import {
   normalizeExternalPath,
   toInternalPathname,
 } from "@/lib/navigation/locale-path";
+import {
+  SESSION_COOKIE,
+  TEST_SESSION_ID,
+  TEST_USER_ID,
+  cookieHandlers,
+  createBareRequest,
+  createNextRequest,
+  getRedirectUrl,
+  mockGetClaims,
+  mockNoUser,
+  mockProfileQuery,
+  mockSessionWithoutProfile,
+  mockSignOut,
+  mockUser,
+  resetProxySession,
+  unlockedCustomerRequest,
+} from "../mocks/proxy-session";
 
-const TEST_USER_ID = "test-user-id";
-const TEST_SESSION_ID = "test-session-id";
-
-// --- Mocks ---
-
-const mockGetClaims = vi.fn();
-const mockProfileQuery = vi.fn();
-let capturedCookieHandlers: {
-  getAll: () => { name: string; value: string }[];
-  setAll: (
-    cookies: { name: string; value: string; options?: Record<string, unknown> }[]
-  ) => void;
-} | null = null;
-
-/** The session cookie a signed-in request carries, as Supabase names it. */
-const SESSION_COOKIE = "sb-test-auth-token";
-
-// Signing out through the cookie-bound client writes the session cookie's
-// removal through the handler, as `@supabase/ssr` does.
-const mockSignOut = vi.fn(async () => {
-  capturedCookieHandlers!.setAll([
-    { name: SESSION_COOKIE, value: "", options: { path: "/", maxAge: 0 } },
-  ]);
-  return { error: null };
-});
-
-vi.mock("@supabase/ssr", () => ({
-  createServerClient: vi.fn(
-    (_url: string, _key: string, options: { cookies: typeof capturedCookieHandlers }) => {
-      capturedCookieHandlers = options.cookies;
-      return {
-        auth: { getClaims: mockGetClaims, signOut: mockSignOut },
-        from: vi.fn(() => ({
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              maybeSingle: mockProfileQuery,
-            })),
-          })),
-        })),
-      };
-    }
-  ),
-}));
-
-// --- Helpers ---
-
-/** A request for exactly the URL given — no locale prefix added. */
-function createBareRequest(
-  pathname: string,
-  cookie?: string,
-  extraHeaders?: Record<string, string>,
-): NextRequest {
-  const headers = { ...(cookie ? { cookie } : {}), ...extraHeaders };
-  return new NextRequest(new URL(pathname, "http://localhost:3000"), {
-    headers: Object.keys(headers).length > 0 ? headers : undefined,
-  });
-}
-
-/**
- * A request for a page, as a browser inside the app makes it: locale-prefixed.
- *
- * Every page URL carries its locale now, so the prefix is applied here rather
- * than restated in a hundred cases — what those cases are about is the gate,
- * not the language. A path that already carries a prefix is left alone, and so
- * is `/api/*`, which is outside the intl system entirely. Tests about the
- * ladder itself use `createBareRequest`, because a bare path is exactly their
- * subject.
- */
-function createNextRequest(
-  pathname: string,
-  cookie?: string,
-  extraHeaders?: Record<string, string>,
-): NextRequest {
-  const [path, search] = pathname.split("?");
-  const url =
-    path.startsWith("/api/") || normalizeExternalPath(path).locale !== null
-      ? pathname
-      : localizeInternalPath(path, "en") + (search ? `?${search}` : "");
-  return createBareRequest(url, cookie, extraHeaders);
-}
-
-function mockUser(role: string) {
-  mockGetClaims.mockResolvedValue({
-    data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
-    error: null,
-  });
-  mockProfileQuery.mockResolvedValue({ data: { role }, error: null });
-}
-
-// A session whose auth row has no profile behind it: no account exists.
-function mockSessionWithoutProfile() {
-  mockGetClaims.mockResolvedValue({
-    data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
-    error: null,
-  });
-  mockProfileQuery.mockResolvedValue({ data: null, error: null });
-}
-
-// A request carrying a valid parent-PIN unlock cookie for the test customer —
-// i.e. an UNLOCKED customer session (the normal state after entering the PIN).
-async function unlockedCustomerRequest(pathname: string): Promise<NextRequest> {
-  const token = await pinTokenFor(TEST_USER_ID, TEST_SESSION_ID);
-  return createNextRequest(pathname, `${PIN_COOKIE_NAME}=${token}`);
-}
-
-function mockNoUser() {
-  mockGetClaims.mockResolvedValue({
-    data: null,
-    error: null,
-  });
-}
-
-function getRedirectUrl(response: Response): URL {
-  const location = response.headers.get("location");
-  if (!location) throw new Error("No Location header on response");
-  return new URL(location);
-}
+vi.mock("@supabase/ssr", () => import("../mocks/proxy-session"));
 
 // --- Tests ---
 
 describe("proxy", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    capturedCookieHandlers = null;
+    resetProxySession();
   });
 
   // --- Public routes ---
@@ -1394,7 +1291,7 @@ describe("proxy", () => {
 
     it("survives a session refresh recreating the response", async () => {
       mockGetClaims.mockImplementation(async () => {
-        capturedCookieHandlers?.setAll([
+        cookieHandlers().setAll([
           { name: "sb-token", value: "refreshed", options: { path: "/" } },
         ]);
         return { data: null, error: null };
@@ -1495,7 +1392,7 @@ describe("proxy", () => {
       // Simulate Supabase SSR refreshing tokens during getClaims — its internal
       // getSession() refreshes a near-expiry token and writes new cookies.
       mockGetClaims.mockImplementation(async () => {
-        capturedCookieHandlers!.setAll([
+        cookieHandlers().setAll([
           { name: "sb-access-token", value: "new-access", options: { path: "/" } },
           { name: "sb-refresh-token", value: "new-refresh", options: { path: "/" } },
         ]);
@@ -2259,7 +2156,7 @@ describe("proxy", () => {
 
     function refreshOnClaims() {
       mockGetClaims.mockImplementation(async () => {
-        capturedCookieHandlers!.setAll([REFRESHED]);
+        cookieHandlers().setAll([REFRESHED]);
         return { data: null, error: null };
       });
     }

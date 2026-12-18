@@ -12,13 +12,14 @@ import {
  * The return target of a sign-in form, and the navigation that ends it
  * (e.g. a visitor opens a gated page → login or register → that page).
  *
- * **The raw `?redirect=` is passed in, not read here.** Reading it with
+ * **The target is passed in, not read here.** Reading it with
  * `useSearchParams()` would make every auth form a search-params consumer, and
  * in the App Router that forces the form under a `<Suspense>` boundary whose
  * *fallback* is what the server prerenders — so the page shipped a grey
  * placeholder and only built the real form after hydration. The pages read the
  * param server-side from their own `searchParams` and hand it down, which costs
- * one prop and buys a fully server-rendered form.
+ * one prop and buys a fully server-rendered form. What is handed in is a
+ * prop like any other caller-supplied value, so it is resolved here again.
  *
  * Returns:
  * - `target`: the page to return to, resolved, or null

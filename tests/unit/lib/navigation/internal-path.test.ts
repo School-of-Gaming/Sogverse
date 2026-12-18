@@ -58,6 +58,27 @@ describe("resolveInternalPath", () => {
       ).toBe(FALLBACK);
     });
 
+    it.each([
+      ["/.//fi/kauppa?date=1"],
+      ["/.//evil.com"],
+      ["/a/..//evil.com"],
+      ["/..//evil.com"],
+      ["/%2e//evil.com"],
+      ["/%2E%2E//evil.com"],
+      ["/./\\evil.com"],
+      ["/.\\/evil.com"],
+      ["/./\\\\evil.com"],
+    ])("rejects %s, which resolves to a protocol-relative path", (candidate) => {
+      // Each stays on the sentinel origin as written, but resolves to a path
+      // opening with `//` that a browser, or `new URL(path, request.url)`,
+      // reads as a host.
+      expect(resolveInternalPath(candidate, FALLBACK)).toBe(FALLBACK);
+    });
+
+    it("keeps an encoded slash inside a segment, which no parser reads as a separator", () => {
+      expect(resolveInternalPath("/fi/%2F%2Fevil.com", FALLBACK)).toBe("/fi/%2F%2Fevil.com");
+    });
+
     it("collapses .. traversal to the normalized same-origin path", () => {
       // The parser normalizes `..` during construction, so the returned path
       // is the one the browser would actually navigate to — callers that match

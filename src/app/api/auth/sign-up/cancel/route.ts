@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 import { isSupportedLocale } from "@/lib/constants/locales";
-import {
-  RETURN_PARAM,
-  authStepUrl,
-  resolveReturnTarget,
-} from "@/lib/navigation/return-target";
+import { authStepUrl, readReturnTarget } from "@/lib/navigation/return-target";
 import {
   PENDING_SIGN_UP_COOKIE_NAME,
   pendingSignUpCookieOptions,
@@ -48,10 +44,9 @@ async function readForm(request: Request) {
   try {
     const form = await request.formData();
     const locale = form.get("locale");
-    const target = form.get(RETURN_PARAM);
     return {
       locale: isSupportedLocale(locale) ? locale : null,
-      target: resolveReturnTarget(typeof target === "string" ? target : null),
+      target: readReturnTarget(form),
     };
   } catch {
     return { locale: null, target: null };

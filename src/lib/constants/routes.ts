@@ -472,19 +472,8 @@ export const ROUTES = {
    *
    * Nothing happens on the GET; cancelling is a POST behind a button.
    */
-  cancelEnrollment: (enrollmentId: string) =>
-    ({ pathname: "/cancel/[id]", params: { id: enrollmentId } }) as const,
-  /** The string form, for the absolute URL synced to Klaviyo. */
   cancelEnrollmentPath: (enrollmentId: string) => `/cancel/${enrollmentId}`,
   selectProfile: "/select-profile",
-  /**
-   * Where Supabase Auth's OAuth server sends an admin to approve an AI app
-   * connecting to the MCP endpoint, carrying `?authorization_id=`. The path is
-   * fixed by `[auth.oauth_server]` in `supabase/config.toml` (and the hosted
-   * projects' Auth settings), so it is not translated. Signed-in only; the page
-   * refuses anyone but an admin.
-   */
-  oauthConsent: "/oauth/consent",
   /**
    * Where the Discord bot's `/link` reply sends a Gedu or an admin to link
    * their Discord account, carrying the one-time `?token=`. Signed-in only; the

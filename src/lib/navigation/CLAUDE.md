@@ -1,0 +1,45 @@
+# Navigation: redirect targets and the return target
+
+**`internal-path.ts` resolves a caller-supplied redirect target to a path on our own
+site.** `resolveInternalPath()` parses the candidate against a fixed sentinel origin and
+refuses one that leaves it (`//host`, `/\host`, an absolute URL, a smuggled tab). It also
+re-reads the path it would return and refuses one that does not read back as itself on
+the same origin: a dot segment or a backslash can resolve to a path opening with `//`
+(`/.//host`, `/a/..//host`, `/./\host`), which a browser or `new URL(path, request.url)`
+reads as a host.
+
+**`return-target.ts` carries the page a visitor was on through every auth step** —
+sign-in by password or Google, provider sign-up, registration and the parent-PIN unlock.
+A target is the raw, locale-prefixed path and query the visitor asked for, travelling in
+the `redirect` query parameter.
+
+- **The proxy builds it from the request, for every page**, and every bounce it makes to
+  login or to the unlock page carries it. A request for an auth step carries on the target
+  it already holds rather than naming the step. The same target is stamped on the request
+  for `redirectToSignIn()` (`return-target.server.ts`), the bounce a server page makes
+  when it finds no session, since a server component cannot read its own URL.
+- **`readReturnTarget()` reads one** from a query string, a posted form or a page's
+  `searchParams`, and resolves it through `resolveReturnTarget()`. The resolver refuses
+  what `resolveInternalPath()` refuses, a path matching no page, an auth step, a target
+  whose own query carries a target, and one over the length cap; anything else comes back
+  exactly as it came. A repeated parameter reads as none.
+- **Every auth step ends in a full-page navigation to the target**, and the proxy then
+  decides whether another step stands in the way, so no step chains to another: sign-in
+  lands on the target, the proxy sends a locked parent from it to the unlock page with the
+  same target, and the unlock lands on it.
+- **A sign-in lands where the role can use it.** `signInTarget()` counts as no target the
+  role's own dashboard root, so a parent bounced off `/parent` still meets the profile
+  picker, and a page under another role's dashboard prefix, which the proxy would only
+  send the role away from — a parent signing in from a gamer's club link lands on the
+  picker, where that gamer's page is reached from.
+
+**Rule: a page that needs a signed-in visitor leaves the bounce to the proxy, or calls `redirectToSignIn()` where a server page must check for itself; a sign-in step reads its return target with `readReturnTarget()`.** They are the only code that carries the target and checks it stays on our own site, so a hand-built sign-in link drops the target and a hand-read parameter skips that check.
+
+**`tests/integration/page-access.test.ts` holds the round trip for every page.** It reads
+every `page.tsx` under `src/app/[locale]/` off disk, fills each template's dynamic
+segments with a sample id, and requests it in Finnish with a probe query through the
+proxy, signed out and as a locked parent. Whenever the proxy sends the request to login
+or to the unlock page, the bounce must carry the exact address requested, which the
+resolver must hand back unchanged; off an auth step's own page it carries none. It never
+says which pages are public or whose they are, and it checks that some page took each
+branch, so it cannot pass over no pages or a proxy that bounced nobody.

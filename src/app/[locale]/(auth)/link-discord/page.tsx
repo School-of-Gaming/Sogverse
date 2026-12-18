@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * `/link-discord?token=…` — where the Discord bot's `/link` reply sends a Gedu
  * or an admin to link the Discord account that ran it.
  *
- The proxy sends a signed-out visitor to sign in, carrying this address with
+ * The proxy sends a signed-out visitor to sign in, carrying this address with
  * its token, and lets every signed-in role through to the page, which then
  * decides:
  *

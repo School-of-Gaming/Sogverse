@@ -53,16 +53,21 @@ export default async function VoiceGroupSessionPage({
   const { id } = await params;
   const sp = await searchParams;
 
+  // The proxy lets only a signed-in visitor this far, so no session here means
+  // it ended between the proxy and this render; sign-in brings them back.
   const result = await getUserWithProfile();
-  const role = result?.profile?.role;
-
-  // `!role` only fires if the profile fetch failed under an authenticated
-  // session (proxy already gated unauthenticated visitors). Signing in again,
-  // back to this room, is the defensible fallback there. Every resolved role is
-  // allowed through — the token route decides who actually gets into the room.
-  if (!role) {
+  if (result === null) {
     return redirectToSignIn();
   }
+
+  // A failed profile read under a live session is thrown to the error
+  // boundary, where a reload retries it. Sending it to sign-in would loop: the
+  // proxy sends a signed-in visitor straight back here. Every resolved role is
+  // allowed through — the token route decides who actually gets into the room.
+  if (result.profile === null) {
+    throw new Error("The voice room could not read the signed-in profile");
+  }
+  const { role } = result.profile;
 
   const backHref = resolveInternalPath(sp.back, ROLE_DASHBOARD_PATHS[role]);
 
