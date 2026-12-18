@@ -441,8 +441,12 @@ belong in one call — and prefer the script wherever one exists.
    1. Stop whatever launched it (retires the wrapper; nothing more).
    2. Find the real server: `Get-NetTCPConnection -State Listen -LocalPort
       <port>` → the owning PID.
-   3. Confirm that PID listens on **only** that port — the user runs servers of
-      their own, and the paranoia is aimed at never killing theirs.
+   3. Confirm that PID is this session's server: `<port>` is the only port it
+      listens on beyond loopback. It also holds one random port on
+      `127.0.0.1`, which Turbopack opens for the child process that runs
+      PostCSS (the child's command line names the port; observed 2026-12-18),
+      so that one is expected — the user runs servers of their own, and the
+      paranoia is aimed at never killing theirs.
    4. `taskkill /F /T /PID <pid>` — `/T` is the load-bearing flag: it takes the
       whole process tree (route workers included), where `Stop-Process` has no
       tree mode and can leave grandchildren behind.
