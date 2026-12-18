@@ -500,3 +500,18 @@ through our Stripe account.
   and the refusal copy the page already has (`trialRefusal.*`). **Then, on staging, confirm the
   ad events a family booking fires:** `StartTrial` arrives in Meta's and Reddit's event
   managers, and `start_trial` shows in GA4 so it can be starred as a key event.
+
+## Cards nest three deep on a phone
+
+- [ ] **A gedu's session editor is a card inside a card inside a card, and on a phone the
+  nesting uses up the width.** A session is a card in the feed, its report and note
+  sections are cards inside that, and each text editor is a bordered box inside those.
+  At 375px in Finnish, three layers of borders and padding leave the report box too
+  narrow: its long placeholder runs out of the box onto the help text below, and the
+  toolbar's last button (numbered list) sticks out past the toolbar's edge. The same
+  nesting runs through what parents and gamers see, since the session feed is shared
+  between them and gedus (`src/components/session-feed/`). A phone has less width than a
+  desktop, so its layout ought to be different, not the desktop's cards squeezed narrower.
+  **Start with `/ux-walkthrough`** on the session feed as a gedu, a parent and a gamer at
+  phone width, find every place the nesting costs width or clarity, and decide the phone
+  layout from what that finds.
