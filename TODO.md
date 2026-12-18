@@ -501,17 +501,27 @@ through our Stripe account.
   ad events a family booking fires:** `StartTrial` arrives in Meta's and Reddit's event
   managers, and `start_trial` shows in GA4 so it can be starred as a key event.
 
-## Cards nest three deep on a phone
+## Cards keep nesting inside cards, and a written rule has not stopped it
 
-- [ ] **A gedu's session editor is a card inside a card inside a card, and on a phone the
-  nesting uses up the width.** A session is a card in the feed, its report and note
-  sections are cards inside that, and each text editor is a bordered box inside those.
-  At 375px in Finnish, three layers of borders and padding leave the report box too
-  narrow: its long placeholder runs out of the box onto the help text below, and the
-  toolbar's last button (numbered list) sticks out past the toolbar's edge. The same
-  nesting runs through what parents and gamers see, since the session feed is shared
-  between them and gedus (`src/components/session-feed/`). A phone has less width than a
-  desktop, so its layout ought to be different, not the desktop's cards squeezed narrower.
-  **Start with `/ux-walkthrough`** on the session feed as a gedu, a parent and a gamer at
-  phone width, find every place the nesting costs width or clarity, and decide the phone
-  layout from what that finds.
+- [ ] **A gedu's session editor puts a card inside a card, and on a phone the nesting uses
+  up the width.** A session is a card in the feed, its report section is a bordered card
+  inside that, and the text editor is a bordered box inside the report section. At 375px
+  in Finnish, the stacked borders and padding leave the report box too narrow: its long
+  placeholder runs out of the box onto the help text below, and the toolbar's last button
+  (numbered list) sticks out past the toolbar's edge. The same feed is shared with parents
+  and gamers (`src/components/session-feed/`), so they see the same nesting. A phone has
+  less width than a desktop, so its layout ought to be different, not the desktop's cards
+  squeezed narrower. **Start with `/ux-walkthrough`** on the session feed as a gedu, a
+  parent and a gamer at phone width, find every place the nesting costs width or clarity,
+  and decide the phone layout from what that finds.
+- [ ] **Work out how to catch the pattern, because the rule alone keeps losing.**
+  `src/CLAUDE.md` ("Cards") already says a card does not contain a card, and lists the
+  boxes that may sit inside one: an overlay, an audience boundary, a state message, a
+  boxed control, framed content, a dragged object. Nested cards keep arriving anyway,
+  one reasonable-looking step at a time, and the rule is prose that a session building a
+  page has to remember. Nothing checks it: SOG-UI has no card construct yet, and the
+  reviewer agent does not look for it. The question is how much of the rule can be
+  decided without judgment. If each allowed kind of inner box has its own component, a
+  plain card inside a card becomes something a check can find, and the root `CLAUDE.md`'s
+  correctness-by-mechanism rule applies. Whatever still takes a reading belongs to the
+  session writing the change and the reviewer reading it.
