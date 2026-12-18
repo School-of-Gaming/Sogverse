@@ -41,7 +41,7 @@ What to read, in order:
 
 | Date | Commit | Deployment | Stuck check (GitHub job) | Gating began | Check completed | Gap | Way out |
 |---|---|---|---|---|---|---|---|
-| 2026-12-18 | `99aea04ef`, the release merge | `dpl_6YB1mhvfvd9nB8aNyLf5ab7yqxrQ` | Lint & Type Check (`155108674631`) | 11:41:08Z | 11:41:23Z | 15 s | Promoted by hand at 12:00:57Z, 20 minutes after the deploy was ready |
+| 2026-12-18 | `99aea04ef`, the release merge | `dpl_6YB1mhvfvd9nB8aNyLf5ab7yqxrQ` | Lint & Type Check (`155108674631`) | 11:41:08Z | 11:41:23Z | 15 s | Promoted by hand at 12:00:57Z, 20 minutes after the deploy was ready. A redeploy at 13:09Z stuck on the same job. |
 
 In the same deployment, Build & Smoke completed 24 s after gating began and was recorded.
 In the previous release, which promoted normally, the first check completed 57 s after
@@ -57,26 +57,44 @@ gating began.
 - **An outage.** Neither githubstatus.com nor vercel-status.com posted an incident near
   the window.
 
-## Leading hypothesis
+## What the stuck state is
 
-**A race inside Vercel.** The stuck check finished seconds after Vercel switched the
-deployment to "Running Checks". Vercel read it as still running when gating began, and it
-either missed the completion or overwrote it with that stale read. The evidence is one
-occurrence. The pattern to watch is whether the stuck check is always one that finishes
-within seconds of `ready`. A stuck check that finished long after `ready` would rule the
-hypothesis out.
+**Vercel's own record of one GitHub job is stuck at "running", and every deployment of
+the commit reads that record.** A production redeploy of the same commit
+(`dpl_8gecSfaG7D9DNmmLJ6ENtyBPY6un`, ready at 13:13:22Z, 92 minutes after every check had
+finished) stuck the same way. Its other four checks resolved within a second, so Vercel
+read their finished state. Lint & Type Check showed as running again, linked to the same
+job, `155108674631`. So the stale state belongs to Vercel's record of that job, not to
+one deployment's gate, and a redeploy can't clear it.
 
-The manual promote assigns the domains but doesn't clear the gate. After the promote,
-the deployment's `deployment-alias` check still read `pending`.
+That rules out a race inside one deployment's gating. How the record went stale is
+still unknown. The only distinguishing fact is that this job finished 15 s after the first
+deployment started gating, the shortest gap of any check that day. The pattern to watch
+is whether a stuck job is always one that finished within seconds of a deployment's
+`ready`.
+
+What the stuck record does and doesn't affect:
+
+- **A manual promote assigns the domains but never clears the gate.** After the promote,
+  the deployment's `deployment-alias` check still read `pending`, and its page went on
+  showing "Running Checks" as the current production deployment, for at least an hour.
+- **GitHub's commit status is separate.** Vercel's status on the commit turned to
+  "Deployment has completed" at 12:10:27Z, about ten minutes after the promote, while the
+  gate stayed pending.
+- **Vercel documents no timeout for Deployment Checks**, and the dashboard and the API
+  offer no way to cancel or skip one.
 
 ## What would settle it
 
-Only Vercel can see the deliveries GitHub made to its app. A support ticket needs the
-deployment id, the GitHub job id and the timestamps from the table.
+Only Vercel can see the deliveries GitHub made to its app and its own stored state for
+the job. A support ticket needs both deployment ids, the GitHub job id and the timestamps
+above. It should ask why the record never took the completion, and whether Vercel can
+clear it.
 
 ## Getting out
 
 Promote the staged build: `vercel promote <deployment url> --scope school-of-gaming`. The
-checks passed for this build, and promoting only assigns its domains. Don't re-run the
-stuck job instead: GitHub re-runs the jobs that depend on it too, and "Deploy to
-Production" pushes to the production database.
+checks passed for this build, and promoting only assigns its domains. A redeploy of the
+same commit doesn't help: it reads the same stuck record and stays staged too. Don't
+re-run the stuck job without deciding to: "Deploy to Production" depends on every check
+job, so GitHub re-runs it as well, and it pushes to the production database.
