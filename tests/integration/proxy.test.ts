@@ -760,25 +760,17 @@ describe("proxy", () => {
       },
     );
 
-    // The password pages are exempt for a sharper reason than "not trapped":
-    // the unlock bounce carries `?redirect=<pathname>`, and a pathname has no
-    // query string, so gating /reset-password would silently drop the
-    // single-use token_hash — the parent would enter their PIN and arrive at
-    // a bare reset page that could only tell them the link had expired. The
-    // it.each above pins the exemption itself; this pins its premise, on a
-    // path that IS still gated: the bounce really does lose the query. If
-    // this fails because the bounce learned to carry the search string, the
-    // exemption is no longer what protects the token — revisit the comment on
-    // isPinExemptPath rather than just updating the assertion.
-    it("drops the query string when bouncing a gated path to the unlock gate", async () => {
+    // The bounce returns the parent to the page as they had it: a trial date
+    // picked in the shop before signing in rides the product URL's `?date=`,
+    // and entering the PIN must land them on that date, not the first one.
+    it("carries the path and its query to the unlock gate (a shop trial's ?date=)", async () => {
       mockUser("customer");
-      const response = await proxy(
-        createNextRequest("/parent?token_hash=abc123&type=recovery"),
-      );
+      const product = "/fi/kauppa/5b0f1c2e-8d4a-4f6b-9c3e-2a7d1e0b4f58?date=2026-12-26";
+      const response = await proxy(createNextRequest(product));
       expect(response.status).toBe(307);
       const redirect = getRedirectUrl(response);
-      expect(redirect.pathname).toBe("/en/parent/unlock");
-      expect(redirect.searchParams.get("redirect")).toBe("/en/parent");
+      expect(redirect.pathname).toBe("/fi/parent/unlock");
+      expect(redirect.searchParams.get("redirect")).toBe(product);
     });
 
     it("treats a cookie bound to a different session as locked (stale after switch/re-login)", async () => {

@@ -26,6 +26,17 @@ describe("resolveUnlockDestination", () => {
     }
   });
 
+  it("keeps the query the parent had, such as a shop trial's date", () => {
+    const product = "/fi/kauppa/5b0f1c2e-8d4a-4f6b-9c3e-2a7d1e0b4f58?date=2026-12-26";
+    expect(resolveUnlockDestination(product)).toBe(product);
+  });
+
+  it("drops the gate when it carries a query of its own", () => {
+    expect(
+      resolveUnlockDestination("/fi/parent/unlock?redirect=%2Ffi%2Fkauppa"),
+    ).toBe(ROUTES.customer.dashboard);
+  });
+
   it("drops the gate on its bare path too", () => {
     expect(resolveUnlockDestination(ROUTES.customer.unlock)).toBe(
       ROUTES.customer.dashboard,

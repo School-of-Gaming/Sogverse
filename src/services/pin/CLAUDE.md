@@ -384,6 +384,3 @@ server-side defense-in-depth.
 - Attempt throttling on `verify_my_pin` (see the no-rate-limiting rule above).
 - Explicit unlock TTL (today re-lock is driven by `session_id` change and
   browser-quit only).
-- Preserve the query string on the unlock redirect — the proxy redirects with
-  `?redirect=<pathname>` and drops the original query string. Currently moot (no
-  `/parent` route reads query params); revisit if one starts to.

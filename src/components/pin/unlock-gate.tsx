@@ -8,6 +8,9 @@ import { toInternalPathname } from "@/lib/navigation/locale-path";
 import { usePinIsSet } from "@/services/pin/pin.queries";
 import { PinUnlockFlow } from "./pin-unlock-flow";
 
+/** Any absolute base: the value has already been resolved to an internal path. */
+const PARSE_BASE = "https://internal.invalid";
+
 /**
  * Where entering the PIN sends the parent: the `?redirect=` target the proxy's
  * bounce carried, minus this gate itself.
@@ -20,13 +23,15 @@ import { PinUnlockFlow } from "./pin-unlock-flow";
  * twin.
  *
  * The loop guard is the one place that must *not* use it raw: matching a value
- * against a route shape means normalizing it first, or `/fi/parent/unlock`
- * fails to equal `ROUTES.customer.unlock` and unlocking navigates straight back
- * to the gate it just left.
+ * against a route shape means taking its pathname alone — the target keeps the
+ * query the parent had, such as a shop product's `?date=` — and normalizing
+ * that, or `/fi/parent/unlock` fails to equal `ROUTES.customer.unlock` and
+ * unlocking navigates straight back to the gate it just left.
  */
 export function resolveUnlockDestination(target: string | null): string {
   const safe = resolveInternalPath(target, ROUTES.customer.dashboard);
-  return toInternalPathname(safe) === ROUTES.customer.unlock
+  return toInternalPathname(new URL(safe, PARSE_BASE).pathname) ===
+    ROUTES.customer.unlock
     ? ROUTES.customer.dashboard
     : safe;
 }

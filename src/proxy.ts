@@ -95,22 +95,19 @@ function isNonPagePath(pathname: string): boolean {
 // an emailed link points at. `verifyEmail` is exempt for the same reason
 // `resetPin` is: the signed token in the URL is the authorization, the page
 // grants nothing a parent's session would have granted, and bouncing a parent
-// who opened their inbox on a locked device to the PIN pad would just lose the
-// link.
+// who opened their inbox on a locked device to the PIN pad would stand a PIN
+// between them and a link that needs none — for `resetPin`, the very PIN they
+// have forgotten.
 //
-// `resetPassword` and `forgotPassword` are exempt on exactly that reasoning,
-// and the "lose the link" half is literal rather than figurative here: the
-// bounce below redirects to the unlock gate carrying `?redirect=<pathname>`,
-// and a pathname has no query string — so `?token_hash=…` is dropped on the
-// way, and entering the PIN then lands the parent on a bare /reset-password
-// that can only tell them their link expired. The gate buys nothing in return.
+// `resetPassword` and `forgotPassword` are exempt on exactly that reasoning.
 // Both pages are public, so a signed-out visitor walks onto them regardless,
 // and the reset is authorized by possession of the mailbox, not by the parent
 // session — a locked session reaching them is no more than a locked one
-// could already do by signing out first. The settings-page flow makes this the common
-// case rather than the edge one: the parent presses the button while unlocked,
-// then opens the mail an hour later, or on their phone, where the session has
-// re-locked or never existed.
+// could already do by signing out first, so the gate would cost the parent a
+// PIN on the way to a new password and buy nothing. The settings-page flow
+// makes this the common case rather than the edge one: the parent presses the
+// button while unlocked, then opens the mail an hour later, or on their phone,
+// where the session has re-locked or never existed.
 function isPinExemptPath(pathname: string, isAuthRoute: boolean): boolean {
   if (isNonPagePath(pathname) || isAuthRoute) return true;
   const exempt = [
@@ -486,9 +483,9 @@ export async function proxy(request: NextRequest) {
       : null;
 
   // The URL as the visitor typed it: locale-prefixed, with that locale's slug.
-  // Only two things use it — the bare-path ladder below, and the `?redirect=`
-  // values a bounce carries, which must return the reader to the localized page
-  // they were actually on rather than to its English internal twin.
+  // The `?redirect=` value a bounce carries starts from it, so the reader
+  // returns to the localized page they were actually on rather than to its
+  // English internal twin.
   const externalPathname = request.nextUrl.pathname;
 
   // **A pathname this proxy cannot read is refused, not guessed at.** Next
@@ -557,8 +554,9 @@ export async function proxy(request: NextRequest) {
   // Helper: keep the landing link's tag on the response actually being
   // returned. `setAll` above replaces `supabaseResponse`, so it is set here, on
   // the final response, and `redirect` and `proceed` both call this: a bounce
-  // such as the home page's or the PIN gate's drops the query, and this is the
-  // tag's only chance to be kept. The two responses that skip it serve no page.
+  // such as the home page's drops the query, the PIN gate's carries it only
+  // inside `?redirect=` where no next hop reads a tag, and this is the tag's
+  // only chance to be kept. The two responses that skip it serve no page.
   //
   // **Never for a signed-in gamer, nor for a session whose role is not known**,
   // the same doubt the advertising gates resolve the same way. A redirect ahead
@@ -740,11 +738,16 @@ export async function proxy(request: NextRequest) {
         // public-route early return. The boundary is the session's state, not the
         // route. API routes are gated separately in requireRole().
         const unlockUrl = localizedUrl(ROUTES.customer.unlock);
-        // The **raw external** path — what was in the address bar — so a parent
-        // bounced off `/fi/kauppa` returns to `/fi/kauppa`, not to English
-        // `/shop`. Consumers that match this value against route shapes
-        // normalize it themselves.
-        unlockUrl.searchParams.set("redirect", externalPathname);
+        // The **raw external** path and its query — what was in the address
+        // bar — so a parent bounced off `/fi/kauppa` returns to `/fi/kauppa`,
+        // not to English `/shop`, and a trial date picked in the shop before
+        // signing in (`?date=`) is still picked after the PIN. Consumers
+        // resolve it through `resolveInternalPath()`, and those that match it
+        // against route shapes take its pathname and normalize that.
+        unlockUrl.searchParams.set(
+          "redirect",
+          externalPathname + request.nextUrl.search,
+        );
         return redirect(unlockUrl);
       }
     }
