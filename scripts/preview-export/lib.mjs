@@ -567,7 +567,7 @@ export function localesOf(entry, preset, known) {
  * admin testing page, and neither of the others can show it whole or alone.
  * Returned as the mode's name, `"frame"`; `frameOf` gives its target.
  */
-export const CAPTURE_MODES = ["viewport", "page", "frame"];
+const STRING_CAPTURE_MODES = ["viewport", "page"];
 
 export function captureOf(entry) {
   const capture = entry.capture ?? "viewport";
@@ -575,7 +575,7 @@ export function captureOf(entry) {
     parseTarget(capture.frame, `Entry "${entry.slug}" capture's frame`);
     return "frame";
   }
-  if (typeof capture !== "string" || !CAPTURE_MODES.slice(0, 2).includes(capture)) {
+  if (typeof capture !== "string" || !STRING_CAPTURE_MODES.includes(capture)) {
     throw new Error(
       `Entry "${entry.slug}" sets capture ${show(entry.capture)}; expected ` +
         `"viewport" (the default: the screen as the device shows it), "page" ` +

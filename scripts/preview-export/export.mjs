@@ -564,6 +564,7 @@ async function shoot(page, shot, base) {
 
   let focus = null;
   let frameDocument = null;
+  let png;
   try {
     // An error page is not the page the caption names. There is no opt-in: a
     // picture of a 404 or a 500 is a finding, reported as one.
@@ -599,13 +600,14 @@ async function shoot(page, shot, base) {
     // navigation (or the proxy's bounce) has happened, and every check above
     // can still have seen the page it started on.
     assertLanded(page, shot, base);
+    if (frameDocument) {
+      png = await shootDocument(page.context().browser(), frameDocument, shot);
+    }
   } catch (error) {
     throw await withFailureShot(page, error);
   }
 
-  const png = frameDocument
-    ? await shootDocument(page.context().browser(), frameDocument, shot)
-    : await page.screenshot({ fullPage: shot.capture === "page" });
+  png ??= await page.screenshot({ fullPage: shot.capture === "page" });
   // Measured off the image rather than off the viewport: a full-page shot is
   // as tall as the document, which is the number the sheet has to lay out
   // with, and only the PNG knows it.

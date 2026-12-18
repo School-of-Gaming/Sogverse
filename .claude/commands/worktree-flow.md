@@ -184,9 +184,10 @@ through an in-app preview or browser pane, whatever the harness offers.
 adds a migration, and it runs without asking: a stack is free, owner-less and
 per-checkout, exactly like this dev server. A remote database holds whatever was
 last left in it, so the same screen differs from one run to the next, and a
-difference between two screenshots could be the data. It repoints this worktree's `.env.local` at the stack — the three values the
-app reads, nothing else — so the server has to start after it, and a server already
-running has to be restarted to see it. A schema change with nothing to look at gets
+difference between two screenshots could be the data. It repoints this worktree's
+`.env.local` at the stack — the three values the app reads, nothing else — so the
+server has to start after it, and a server already running has to be restarted to
+see it. A schema change with nothing to look at gets
 no stack: `npm run db -- generate` is all that kind of branch needs.
 
 - **Sign in as the rich seed's accounts.** `up` builds the stack on
@@ -216,7 +217,7 @@ unreviewed.
   screen sends nothing.
 - **A changed mail is a piece, sent as an image of the whole mail** at phone
   width and at desktop width: the mail itself, rendered by the admin testing
-  page with its form untouched, once per variant the change reaches. A mail has
+  page, once per variant the change reaches. A mail has
   no page of its own, so a session listing screens leaves it out, and it is the
   surface the owner can least check alone: seeing it otherwise means filling a
   form and sending a test.
@@ -236,9 +237,10 @@ unreviewed.
   before, and an addition to a screen that is otherwise as it was shows itself;
   those go alone, because a pair spends half the image on a screen that tells
   the owner nothing. The test: could the owner say what changed from the after
-  shot alone? The before is shot from a second worktree on `dev` with a stack
-  of its own, set up for the pair and torn down once it is sent, so both halves
-  show the same seed and differ only by the change (the steps are below).
+  shot alone? The before is shot from a second worktree at the commit the
+  branch was cut from, with a stack of its own, set up for the pair and torn
+  down once it is sent, so both halves show the same seed and differ only by
+  the change (the steps are below).
 - **A piece that could not be shot is named in the reply, with the reason.** A
   gap nobody mentions reads as full coverage.
 - **An agent takes them and the session sends them.** One `opus` agent is given
@@ -255,21 +257,27 @@ unreviewed.
   only it.** The owner's ruling stands on the image they saw, and a full
   re-send buries the one that moved.
 
-**The before worktree, when a pair is called for.** The session set it up, so it
-moves between the two by `EnterWorktree` with `path`; an agent launched for the
-shots stays in the branch's worktree and needs only the two origins.
+**The before worktree, when a pair is called for.** The session moves between the
+two worktrees itself, always by `EnterWorktree` with `path` (Phase 1, step 2 has
+why); an agent launched for the shots stays in the branch's worktree and needs
+only the two origins.
 
-1. `ExitWorktree` with `keep`, then from the main checkout
-   `.claude\scripts\worktree-setup.ps1 -Name <short-name>-before`. Its base is
-   the latest `dev`, which is what the before has to show.
-2. `EnterWorktree` into it, `npm run db -- up`, and start its server on a second
+1. In the branch's worktree, `git merge-base origin/dev HEAD` — the commit the
+   branch was cut from. The latest `dev` is the wrong before: it may hold work
+   that landed since, which the pair would show as this branch's change.
+2. `ExitWorktree` with `keep`, then from the main checkout
+   `.claude\scripts\worktree-setup.ps1 -Name <short-name>-before -Base <that commit> -SkipFetch`.
+3. `EnterWorktree` into it, `npm run db -- up`, and start its server on a second
    free port, backgrounded.
-3. `EnterWorktree` back into the branch's worktree and run the shots with
+4. `EnterWorktree` back into the branch's worktree and run the shots with
    `--before-after <before origin> <branch origin>`.
-4. Once the pairs are sent, stop the before server by port (Phase 5, step 3),
+5. Once the pairs are sent, stop the before server by port (Phase 5, step 3,
+   sub-steps 1 to 5: the teardown removes the stack, so it is not parked),
    `ExitWorktree` with `keep`,
    `.claude\scripts\worktree-teardown.ps1 -Worktree <short-name>-before`, and
-   `EnterWorktree` back into the branch's worktree.
+   `EnterWorktree` back into the branch's worktree. The teardown deletes the
+   `-before` branch with the worktree; this run made it, so it is this run's to
+   delete.
 
 ---
 
