@@ -87,7 +87,7 @@ describe("SignUpPage", () => {
       email: "new@example.test",
       initialFirstName: "Aino Maria",
       initialLastName: "Virtanen",
-      redirect: "/fi/kauppa/abc-123",
+      resolvedTarget: "/fi/kauppa/abc-123",
     });
   });
 

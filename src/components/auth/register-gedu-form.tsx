@@ -26,16 +26,17 @@ import { NameFields, useNameSchemaFields } from "./name-fields";
 const MIN_PASSWORD_LENGTH = 8;
 
 export function RegisterGeduForm({
-  redirect,
+  resolvedTarget: target,
   phoneField,
 }: {
-  redirect: string | null;
+  /** The return target, already resolved: the page reads it with `readReturnTarget()`. */
+  resolvedTarget: string | null;
   phoneField: PhoneFieldSetup;
 }) {
   const t = useTranslations("auth");
   const c = useTranslations("common");
   const locale = resolveLocale(useLocale());
-  const { target, status, completeSignIn } = useAuthRedirect(redirect);
+  const { status, completeSignIn } = useAuthRedirect(target);
   const { freezeUntilNavigation, unfreezeAuthState } = useAuth();
 
   const [firstName, setFirstName] = useState("");

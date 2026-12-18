@@ -39,7 +39,7 @@ export default async function RegisterPage({
   const [query, phoneField] = await Promise.all([searchParams, readPhoneFieldSetup()]);
   return (
     <RegisterForm
-      redirect={readReturnTarget(query)}
+      resolvedTarget={readReturnTarget(query)}
       phoneField={phoneField}
     />
   );

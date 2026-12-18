@@ -65,16 +65,17 @@ async function refusalKey(
 }
 
 export function RegisterForm({
-  redirect: redirectParam,
+  resolvedTarget: target,
   phoneField,
 }: {
-  redirect: string | null;
+  /** The return target, already resolved: the page reads it with `readReturnTarget()`. */
+  resolvedTarget: string | null;
   phoneField: PhoneFieldSetup;
 }) {
   const t = useTranslations('auth');
   const c = useTranslations('common');
   const locale = resolveLocale(useLocale());
-  const { target, status, completeSignIn } = useAuthRedirect(redirectParam);
+  const { status, completeSignIn } = useAuthRedirect(target);
   const { freezeUntilNavigation, unfreezeAuthState } = useAuth();
   const adEvents = useAdEventPush();
   const [email, setEmail] = useState("");

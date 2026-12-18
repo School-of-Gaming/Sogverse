@@ -47,7 +47,6 @@ vi.mock("@/providers", () => ({
 
 vi.mock("@/hooks/use-auth-redirect", () => ({
   useAuthRedirect: () => ({
-    target: null,
     status: null,
     completeSignIn: vi.fn(),
   }),
@@ -91,7 +90,7 @@ const mockFetch = vi.fn();
 
 /** A rendered form with every required answer already given. */
 function renderForm({ acceptTerms = true }: { acceptTerms?: boolean } = {}) {
-  const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+  const view = render(<RegisterForm resolvedTarget={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
   function fill(id: string, value: string) {
     const input = view.container.querySelector<HTMLInputElement>(`#${id}`);

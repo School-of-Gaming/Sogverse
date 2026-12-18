@@ -27,16 +27,14 @@ vi.mock("next-intl", () => ({
   useLocale: () => "fi",
 }));
 
-// The hook's own job (reading the target, then the navigation) is not this
-// file's; what is, is which target the form hands it and which role it
-// completes the sign-in as.
-const mockUseAuthRedirect = vi.fn<(redirect: string | null) => void>();
+// The hook's own job, the navigation, is not this file's; what is, is which
+// target the form hands it and which role it completes the sign-in as.
+const mockUseAuthRedirect = vi.fn<(resolvedTarget: string | null) => void>();
 const mockCompleteSignIn = vi.fn();
 vi.mock("@/hooks/use-auth-redirect", () => ({
-  useAuthRedirect: (redirect: string | null) => {
-    mockUseAuthRedirect(redirect);
+  useAuthRedirect: (resolvedTarget: string | null) => {
+    mockUseAuthRedirect(resolvedTarget);
     return {
-      target: redirect,
       status: null,
       completeSignIn: (...args: unknown[]) => mockCompleteSignIn(...args),
     };
@@ -120,7 +118,7 @@ function renderForm(
       email="parent@example.test"
       initialFirstName="Marja"
       initialLastName="Virtanen"
-      redirect={redirect}
+      resolvedTarget={redirect}
       phoneField={NO_COUNTRY_PHONE_FIELD}
     />,
   );

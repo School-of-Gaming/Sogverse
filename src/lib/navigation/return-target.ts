@@ -167,13 +167,16 @@ export function authStepHref(
 }
 
 /**
- * Where a sign-in by `role` goes: the target, unless it is one the role has no
- * use for, which counts as no target and lands the role where a sign-in
- * without one does.
+ * The target a sign-in by `role` goes to, or `null` when it has none the role
+ * can use; the caller then sends the role to its fallback. A fresh sign-in
+ * falls back to the role's post-sign-in landing, and the proxy, judging a
+ * signed-in visitor who arrives on a sign-in page the same way, to the role's
+ * dashboard. Counted as no target:
  *
- * - **The role's own dashboard root.** A parent bounced off `/parent` still
- *   meets the profile picker their role lands on first — the target only said
- *   "somewhere in my account", which is what the picker is the way into.
+ * - **The role's own dashboard root.** A parent bounced off `/parent` who
+ *   signs in still meets the profile picker their role lands on first — the
+ *   target only said "somewhere in my account", which is what the picker is
+ *   the way into.
  * - **A page under another role's dashboard**, by the same path prefix the
  *   proxy gates roles by. The proxy would only send the visitor on to their
  *   own dashboard — for a parent, by way of the PIN — so a parent who signed

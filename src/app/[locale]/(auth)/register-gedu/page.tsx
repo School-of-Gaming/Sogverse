@@ -30,7 +30,7 @@ export default async function RegisterGeduPage({
 
   return (
     <RegisterGeduForm
-      redirect={readReturnTarget(query)}
+      resolvedTarget={readReturnTarget(query)}
       phoneField={phoneField}
     />
   );

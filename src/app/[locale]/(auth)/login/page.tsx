@@ -39,7 +39,7 @@ export default async function LoginPage({
   const { error } = query;
   return (
     <LoginForm
-      redirect={readReturnTarget(query)}
+      resolvedTarget={readReturnTarget(query)}
       oauthError={isOAuthLoginError(error) ? error : null}
     />
   );

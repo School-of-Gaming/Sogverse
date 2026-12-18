@@ -49,8 +49,7 @@ vi.mock("@/providers", () => ({
 // this file is about is that the form asks for it, once, as the right role.
 const mockCompleteSignIn = vi.fn();
 vi.mock("@/hooks/use-auth-redirect", () => ({
-  useAuthRedirect: (redirect: string | null) => ({
-    target: redirect,
+  useAuthRedirect: () => ({
     status: null,
     completeSignIn: (...args: unknown[]) => mockCompleteSignIn(...args),
   }),
@@ -80,7 +79,7 @@ const mockFetch = vi.fn();
  * it is not about.
  */
 function renderForm({ acceptTerms = true }: { acceptTerms?: boolean } = {}) {
-  const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+  const view = render(<RegisterForm resolvedTarget={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
   function fill(id: string, value: string) {
     const input = view.container.querySelector<HTMLInputElement>(`#${id}`);
@@ -426,7 +425,7 @@ describe("the parent register page's Google button", () => {
   // path; the Google button comes directly after it and before any field, then
   // the "or" divider, then the fields, then the submit at the bottom.
   it("sits under the parent-account alert, above the divider, the fields and the submit", () => {
-    const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+    const view = render(<RegisterForm resolvedTarget={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
     const alert = view.getByText("register.parentAccountAlertTitle");
     const google = view.getByRole("button", { name: "continue" });
@@ -450,7 +449,7 @@ describe("the parent register page's Google button", () => {
       data: { provider: "google", url: "https://accounts.google.test" },
       error: null,
     });
-    const view = render(<RegisterForm redirect={redirect} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+    const view = render(<RegisterForm resolvedTarget={redirect} phoneField={NO_COUNTRY_PHONE_FIELD} />);
     const button = [...view.container.querySelectorAll("button")].find(
       (candidate) => candidate.textContent.includes("continue"),
     );

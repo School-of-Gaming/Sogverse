@@ -58,9 +58,9 @@ afterAll(() => {
   });
 });
 
-async function signInWith(redirect: string | null, role: string) {
+async function signInWith(resolvedTarget: string | null, role: string) {
   profileRow.data = { role, locale: "fi" };
-  const view = render(<LoginForm redirect={redirect} />);
+  const view = render(<LoginForm resolvedTarget={resolvedTarget} />);
   const fill = (id: string, value: string) => {
     const input = view.container.querySelector<HTMLInputElement>(`#${id}`);
     if (!input) throw new Error(`no field #${id}`);
@@ -102,11 +102,4 @@ describe("where the login form lands", () => {
   it("sends a parent whose target is their dashboard to the family selector", async () => {
     expect(await signInWith("/fi/parent", "customer")).toBe("/select-profile");
   });
-
-  it.each(["https://evil.example/fi/parent/billing", "/fi/parent/unlock"])(
-    "ignores %s, which is not a page to return to",
-    async (redirect) => {
-      expect(await signInWith(redirect, "customer")).toBe("/select-profile");
-    },
-  );
 });

@@ -37,17 +37,18 @@ const OAUTH_ERROR_KEYS = {
 } as const satisfies Record<OAuthLoginError, string>;
 
 export function LoginForm({
-  redirect: redirectParam,
+  resolvedTarget: target,
   oauthError = null,
 }: {
-  redirect: string | null;
+  /** The return target, already resolved: the page reads it with `readReturnTarget()`. */
+  resolvedTarget: string | null;
   /** A failed Google sign-in the callback bounced here, already validated. */
   oauthError?: OAuthLoginError | null;
 }) {
   const t = useTranslations('auth');
   const c = useTranslations('common');
   const locale = resolveLocale(useLocale());
-  const { target, status, completeSignIn } = useAuthRedirect(redirectParam);
+  const { status, completeSignIn } = useAuthRedirect(target);
   const { freezeUntilNavigation, unfreezeAuthState } = useAuth();
 
   // One field for two kinds of value. An adult types an address; a child in

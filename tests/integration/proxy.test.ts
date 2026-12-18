@@ -322,6 +322,37 @@ describe("proxy", () => {
     });
   });
 
+  // --- A path that only resembles a sign-in page ---
+  //
+  // A sign-in page is matched exactly. A path beneath one, or one only
+  // beginning with its name, names no page at all, and must not borrow the
+  // sign-in page's treatment: served to a signed-out visitor, sent on from by
+  // a signed-in one, exempt from the PIN.
+
+  describe("a path that only resembles a sign-in page", () => {
+    const lookalikes = ["/fi/login/anything", "/fi/loginx"];
+
+    it.each(lookalikes)("bounces a signed-out visitor from %s to login", async (path) => {
+      mockNoUser();
+      const response = await proxy(createNextRequest(path));
+      expect(response.status).toBe(307);
+      expect(getRedirectUrl(response).pathname).toBe("/fi/login");
+    });
+
+    it.each(lookalikes)("lets a signed-in gedu through %s", async (path) => {
+      mockUser("gedu");
+      const response = await proxy(createNextRequest(path));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
+    });
+
+    it.each(lookalikes)("sends a locked parent from %s to the unlock page", async (path) => {
+      mockUser("customer");
+      const response = await proxy(createNextRequest(path));
+      expect(getRedirectUrl(response).pathname).toBe("/fi/parent/unlock");
+    });
+  });
+
   // --- Forgot password (public in BOTH auth states) ---
   //
   // /forgot-password is a PUBLIC route, not an auth route, and the distinction

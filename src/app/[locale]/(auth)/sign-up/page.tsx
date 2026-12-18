@@ -73,7 +73,7 @@ export default async function SignUpPage({
       email={state.email}
       initialFirstName={firstName}
       initialLastName={lastName}
-      redirect={state.pending.redirect}
+      resolvedTarget={state.pending.redirect}
       phoneField={phoneField}
     />
   );

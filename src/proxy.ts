@@ -24,7 +24,6 @@ import {
   RETURN_TARGET_HEADER,
   SIGN_IN_PATHS,
   authStepUrl,
-  readReturnTarget,
   requestedTarget,
   signInTarget,
   type AuthStep,
@@ -132,9 +131,6 @@ function isPinExemptPath(pathname: string, isAuthRoute: boolean): boolean {
   ];
   return exempt.some((route) => pathname === route || pathname.startsWith(`${route}/`));
 }
-
-// Routes for authentication (login, register, etc.)
-const AUTH_ROUTES = SIGN_IN_PATHS;
 
 // The crawlers that fetch a pasted link to draw its preview card, matched on the
 // token each one's User-Agent carries: Slack, WhatsApp, Discord, Telegram, Meta's
@@ -638,8 +634,11 @@ export async function proxy(request: NextRequest) {
   // owns its own auth; a `/_vercel/*` or `/.well-known/*` file has none).
   const isPublicRoute = isNonPagePath(pathname) || isPublicPage(pathname, template);
 
-  // Check if route is for authentication
-  const isAuthRoute = AUTH_ROUTES.some((route) => pathname.startsWith(route));
+  // Whether this is a page that signs a visitor in. Matched exactly: a path
+  // beneath one, or one only beginning with its name (`/login/x`, `/loginx`),
+  // is no sign-in page, and so gets neither the PIN exemption nor the
+  // signed-in visitor's send-on below.
+  const isAuthRoute = SIGN_IN_PATHS.includes(pathname);
 
   // Resolve the caller's role once (when authenticated) and reuse it for every
   // routing decision below. A valid PIN-unlock cookie is itself proof of a
@@ -728,13 +727,14 @@ export async function proxy(request: NextRequest) {
     request.headers.set(AD_SCRIPTS_HEADER, "1");
   }
 
-  // A signed-in visitor on an auth route has nothing to sign in to: they go on
-  // to the target it carries, or to their dashboard, by the same judgement a
-  // fresh sign-in makes of the target — their own dashboard root or a page
-  // under another role's counts as none. Whatever stands between them and the
-  // target, such as the PIN, is the next request's to decide.
+  // A signed-in visitor on an auth route has nothing to sign in to. The target
+  // it carries is judged as a fresh sign-in judges one — their own dashboard
+  // root or a page under another role's counts as none — and they go on to it,
+  // or, without a usable one, to their dashboard. Whatever stands between them
+  // and the target, such as the PIN, is the next request's to decide. On a
+  // sign-in page the request's own return target is the one its query carries.
   if (userId && isAuthRoute && userRole) {
-    const target = signInTarget(readReturnTarget(request.nextUrl.searchParams), userRole);
+    const target = signInTarget(returnTarget, userRole);
     return redirect(
       target === null
         ? localizedUrl(ROLE_DASHBOARD_PATHS[userRole])

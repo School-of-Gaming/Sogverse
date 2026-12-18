@@ -19,7 +19,7 @@ the `redirect` query parameter.
   for `redirectToSignIn()` (`return-target.server.ts`), the bounce a server page makes
   when it finds no session, since a server component cannot read its own URL.
 - **`readReturnTarget()` reads one** from a query string, a posted form or a page's
-  `searchParams`, and resolves it through `resolveReturnTarget()`. The resolver refuses
+  `searchParams`, and resolves it through the module's one resolver. The resolver refuses
   what `resolveInternalPath()` refuses, a path matching no page, an auth step, a target
   whose own query carries a target, and one over the length cap; anything else comes back
   as the URL parser normalises it, with dot segments resolved (`/fi/login/../parent` is
@@ -29,20 +29,22 @@ the `redirect` query parameter.
   decides whether another step stands in the way, so no step chains to another: sign-in
   lands on the target, the proxy sends a locked parent from it to the unlock page with the
   same target, and the unlock lands on it.
-- **A sign-in lands where the role can use it.** `signInTarget()` counts as no target the
-  role's own dashboard root, so a parent bounced off `/parent` still meets the profile
-  picker, and a page under another role's dashboard prefix, which the proxy would only
-  send the role away from — a parent signing in from a gamer's club link lands on the
-  picker, where that gamer's page is reached from. The proxy judges a signed-in visitor
-  arriving on a sign-in page the same way, so they land where that sign-in would have.
+- **A sign-in lands where the role can use it.** The function that judges a sign-in's
+  target counts as no target the role's own dashboard root, so a parent bounced off
+  `/parent` still meets the profile picker, and a page under another role's dashboard
+  prefix, which the proxy would only send the role away from — a parent signing in from a
+  gamer's club link lands on the picker, where that gamer's page is reached from. The
+  proxy judges the target a signed-in visitor brings to a sign-in page the same way;
+  without a usable one it sends them to their dashboard. A sign-in page is matched
+  exactly, so a path beneath one or only beginning with its name is not one.
 
 **A link or a redirect to an auth step is built by `authStepHref()` or `authStepUrl()`,
 or is `redirectToSignIn()`, and each takes the target it carries — `null` where it
 deliberately carries none.** The steps' paths are written only in `auth-steps.ts` (and
-the routing map, where every page's path is a key). `ROUTES` does not carry them, so the
+the routing map, where every page's path is a key). The route constants do not carry them, so the
 compiler refuses a link built from a route constant; and an ESLint rule refuses the path
 written as a string anywhere else under `src/` — a literal, a JSX attribute or any piece
-of a template, with or without a query after it. The config reads the rule's list out of
+of a template, with or without a trailing slash, a query or a fragment after it. The config reads the rule's list out of
 `auth-steps.ts` with the TypeScript parser, so a new step is banned with no second edit,
 and it fails to load if that file stops being an object of string literals. Its unit test
 runs every step's path through the rule. `AUTH_STEP_PAGES` names a step's page for a use
@@ -51,7 +53,7 @@ What neither check reaches: a link built from `AUTH_STEP_PAGES`, a path assemble
 pieces that are not each a step's path, a locale-prefixed path written out (`/fi/login`),
 and code outside `src/`.
 
-**Rule: a page that needs a signed-in visitor leaves the bounce to the proxy, or calls `redirectToSignIn()` where a server page must check for itself; a sign-in step reads its return target with `readReturnTarget()`.** They are the only code that carries the target and checks it stays on our own site, so a hand-built sign-in link drops the target and a hand-read parameter skips that check.
+**Rule: a page that needs a signed-in visitor leaves the bounce to the proxy, or calls `redirectToSignIn()` where a server page must check for itself; a sign-in step reads its return target with `readReturnTarget()`.** The proxy and `redirectToSignIn()` are what know the page the visitor asked for, and `readReturnTarget()` is the only reader that checks a target stays on our own site, so a page's own bounce loses the target and a hand-read parameter skips that check.
 
 **`tests/integration/page-access.test.ts` holds the proxy's bounces for every page; the
 return leg is held by the sign-in forms' and the callback's own tests.** It reads every

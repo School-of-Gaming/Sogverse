@@ -55,9 +55,10 @@ export interface ProviderSignUpFormProps {
   /**
    * The page the sign-in set out for, to land on once the account exists in
    * place of the variant's own landing, and to carry to login on every way
-   * out. It is resolved as a return target before anything navigates to it.
+   * out. Already resolved: the callback read it with `readReturnTarget()`
+   * before the signed pending sign-up cookie carried it here.
    */
-  redirect: string | null;
+  resolvedTarget: string | null;
   /** The phone field's starting country and country names, from the page. */
   phoneField: PhoneFieldSetup;
 }
@@ -336,12 +337,12 @@ function ParentSignUp({
   email,
   initialFirstName,
   initialLastName,
-  redirect,
+  resolvedTarget: target,
   phoneField,
 }: ProviderSignUpFormProps) {
   const t = useTranslations("auth");
   const locale = resolveLocale(useLocale());
-  const { target, completeSignIn } = useAuthRedirect(redirect);
+  const { completeSignIn } = useAuthRedirect(target);
   const adEvents = useAdEventPush();
   const [firstName, setFirstName] = useState(initialFirstName);
   const [lastName, setLastName] = useState(initialLastName);
@@ -435,13 +436,13 @@ function GeduSignUp({
   email,
   initialFirstName,
   initialLastName,
-  redirect,
+  resolvedTarget: target,
   phoneField,
 }: ProviderSignUpFormProps) {
   const t = useTranslations("auth");
   const c = useTranslations("common");
   const locale = resolveLocale(useLocale());
-  const { target, completeSignIn } = useAuthRedirect(redirect);
+  const { completeSignIn } = useAuthRedirect(target);
   const [firstName, setFirstName] = useState(initialFirstName);
   const [lastName, setLastName] = useState(initialLastName);
   const profile = useGeduProfileFields();
