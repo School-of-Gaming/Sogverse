@@ -96,6 +96,7 @@ then any capture that failed and why. The run exits non-zero if any failed.
     "label": "…",           // the caption's first part (default: the slug)
     "route": "/parent",     // the internal path, starting with "/"; the /{locale}/ prefix is added
     "capture": "viewport",  // "viewport" (default: what the device shows) | "page" (the whole document)
+                            //   | { "frame": target } (that frame's document, whole and by itself — see below)
     "banner": "rejected",   // signed out only: "rejected" (default) | "up"
     "viewer": "admin",      // signed in only: "admin" (default) | "parent" | "gedu"
                             //   | "gamer" (the parent's first) | "gamer:<first name>"
@@ -135,7 +136,7 @@ that narrowing leaves with nothing to shoot is named in one line saying why.
 
 ### Targets
 
-Steps and `focus` name elements with one grammar. A target is exactly one of:
+Steps, `focus` and a frame capture name elements with one grammar. A target is exactly one of:
 
 - `{ "selector": "css" }` — handed to Playwright's `page.locator`
 - `{ "text": T }` — the element whose text is exactly `T`
@@ -163,8 +164,12 @@ cookie banner is answered — and before `focus` and the capture:
 - `{ "press": "Escape", "on"?: target }` — any key Playwright's
   `keyboard.press` accepts; `on` focuses that element first
 - `{ "waitFor": target, "state"?: "visible" | "hidden" }` — `visible` by default
+- `{ "select": target, "option": "…" }` — chooses an option of a native
+  `<select>`, matched by its value or its visible label (in a module, a function
+  `(locale) => string`). A native select's open list is drawn by the browser,
+  outside the page, so no click can choose from it.
 
-**A step does what it says.** A click clicks and a key is pressed; nothing is
+**A step does what it says.** A click clicks, a key is pressed and an option is chosen; nothing is
 judged on the way. Which clicks are safe on which server is the judgement of
 whoever writes the entry. A field a step's kind does not take is refused by
 name.
@@ -185,9 +190,33 @@ sticky header stays in the picture, as it does on the device, and the section
 starts under it. The pinned height is measured on the page (every `fixed` or
 `sticky` element stacked down from the top edge), not assumed, and the scroll is
 `scrollIntoView`, which also scrolls an inner container if the page scrolls one.
-Lazy images now in view are waited for. `focus` is refused on a `"page"`
-capture, which has no viewport to scroll, and on a banner-up shot, which is the
-first screen.
+Lazy images now in view are waited for. `focus` is refused on a `"page"` or a
+frame capture, which have no viewport to scroll, and on a banner-up shot, which
+is the first screen.
+
+### A frame by itself
+
+`"capture": { "frame": target }` photographs one frame's document whole, with
+nothing of the page around it. It is how a mail is shot: the app renders a mail
+only inside the preview dialog's frame on `/admin/testing`, which clips it to a
+box and scrolls it inside, so neither other capture shows the whole mail, or the
+mail alone. The entry navigates and runs its steps as any other does (opening
+the preview); the target must then match exactly one visible element, and that
+element must be a frame, or the shot fails by name. The frame's document, as it
+stands once loaded, is loaded again in a fresh context of the same browser —
+no session, no storage, as a mail client fetching a mail's pictures is — at the
+URL it resolved against in the frame, so relative addresses resolve as they did
+there; its fonts and images are waited for, and it is shot whole.
+
+**The capture's viewport is the width the document is laid out at**, its media
+queries included, so one entry at both widths gives the mail as a phone and as
+a desktop show it. **The page holding the frame is always driven at the
+desktop size**, whatever the capture's viewport, because the page it exists for
+is an admin tool built for a desk, whose form need not work at a phone's width;
+a `--failed.png` for a frame capture is that desktop page as it stood.
+`--before-after`, locales and `--composite` work as for any capture. A frame
+capture's locale is the page's: what language a mail is composed in is the
+testing form's own select, chosen by a `select` step.
 
 ## Presets
 
@@ -339,9 +368,17 @@ production, a Vercel preview deployment, a local server.
 `--pages` loader (checking that the title defaults to the file's name), then
 serves a stand-in page from two servers on 127.0.0.1 (a sticky header, a section
 far down whose heading comes from the real catalogue, a sheet that slides in
-from script, a form, the cookie banner) and drives the real `run()` against
-them, signed out. It checks that focus lands just under the measured header in
-every locale and width, that the sheet is fully open in the capture, that
+from script, a form, the cookie banner) and a stand-in mail preview (a template
+select, a Preview button shown only at a desktop width, a dialog holding a
+sandboxed `srcdoc` frame whose mail is far taller than the frame, carries a
+late picture and changes ground below its breakpoint), and drives the real
+`run()` against them, signed out. It checks that focus lands just under the
+measured header in every locale and width, that the sheet is fully open in the
+capture, that a frame capture at each width is the mail alone and whole — the
+document's height at the capture's width, the mail's own ground for that width
+from the first pixel, its picture painted — after a `select` step and a host
+driven at a desktop, that a frame target naming something that is not a frame
+fails its shot, that
 per-entry `locales` narrowed one entry and not another, that a click on the
 submit button and Enter in the form both submit it, that a target matching
 several elements fails its shot and leaves a failure picture whose strip has its
@@ -349,9 +386,10 @@ second line, that a page answering 404 fails its shot by its status, that every
 delivered PNG is its bare screen's exact pixels under a
 strip of the strip colour at least a line tall, that `index.json` is in
 directory order and `raw/` holds one bare screen per PNG, that composites exist
-only with `--composite`, and that a before/after pair is the two widths and a
+only with `--composite`, and that a before/after pair, a frame capture's
+included, is the two widths and a
 solid black bar under a two-row strip. Then, each in a process of its own, it checks that an entry with
-an unknown key, an entry-level `waitFor`, `--only` with an unknown slug and
+an unknown key, an entry-level `waitFor`, `focus` on a frame capture, `--only` with an unknown slug and
 `--viewports` with an unknown width are refused in words naming the problem,
 leaving no output folder. It exits non-zero on any failed check. The signed-in
 path is the one part it cannot reach. With `--out` it clears only the `run/`,
