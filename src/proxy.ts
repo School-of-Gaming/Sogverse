@@ -20,12 +20,11 @@ import {
   normalizeExternalPath,
 } from "@/lib/navigation/locale-path";
 import {
-  RETURN_PARAM,
   RETURN_TARGET_HEADER,
   SIGN_IN_PATHS,
   authStepUrl,
+  readReturnTarget,
   requestedTarget,
-  resolveReturnTarget,
   type AuthStep,
 } from "@/lib/navigation/return-target";
 import { isAdminOnlySurface, isPublicPage } from "@/lib/navigation/public-pages";
@@ -731,7 +730,7 @@ export async function proxy(request: NextRequest) {
   // to the target it carries, or to their dashboard. Whatever stands between
   // them and the target — the PIN, the role — is the next request's to decide.
   if (userId && isAuthRoute && userRole) {
-    const target = resolveReturnTarget(request.nextUrl.searchParams.get(RETURN_PARAM));
+    const target = readReturnTarget(request.nextUrl.searchParams);
     return redirect(
       target === null
         ? localizedUrl(ROLE_DASHBOARD_PATHS[userRole])

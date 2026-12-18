@@ -123,6 +123,15 @@ export function mockSessionWithoutProfile(): void {
   mockProfileQuery.mockResolvedValue({ data: null, error: null });
 }
 
+/** A signed-in session whose profile read fails, so its role is not known. */
+export function mockProfileReadFailure(): void {
+  mockGetClaims.mockResolvedValue({
+    data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
+    error: null,
+  });
+  mockProfileQuery.mockResolvedValue({ data: null, error: { message: "down" } });
+}
+
 export function mockNoUser(): void {
   mockGetClaims.mockResolvedValue({ data: null, error: null });
 }

@@ -3,8 +3,9 @@ import { join, relative } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { proxy } from "@/proxy";
+import { ROLE_DASHBOARD_PATHS } from "@/lib/constants/roles";
 import { ROUTES } from "@/lib/constants/routes";
-import { localizeInternalPath, toInternalPathname } from "@/lib/navigation/locale-path";
+import { localizeInternalPath } from "@/lib/navigation/locale-path";
 import {
   RETURN_PARAM,
   isAuthStepPath,
@@ -13,6 +14,7 @@ import {
 import {
   createNextRequest,
   mockNoUser,
+  mockProfileReadFailure,
   mockUser,
   resetProxySession,
 } from "../mocks/proxy-session";
@@ -24,13 +26,17 @@ vi.mock("@supabase/ssr", () => import("../mocks/proxy-session"));
  * it.**
  *
  * Every page template is read off disk on each run and requested through the
- * proxy twice: signed out, and as a parent whose session is locked behind the
- * PIN. Nothing here says which pages are public or whose they are — that is
- * the proxy's to decide. What this holds is the property every decision has to
- * keep: **when** the proxy sends the visitor to the login page or to the
- * unlock page, the bounce carries the exact address they asked for, path and
- * query, and that address is one the return-target resolver hands back
- * unchanged. A page added later is covered the moment its `page.tsx` exists.
+ * proxy once per session the proxy bounces: signed out, a parent whose session
+ * is locked behind the PIN, and a session whose role cannot be read. Nothing
+ * here says which pages are public or whose they are — that is the proxy's to
+ * decide. What this holds is that every page meets an outcome its session
+ * names: the page is served, or the visitor is sent to the session's auth step
+ * carrying the exact address they asked for, path and query, which the
+ * return-target resolver hands back unchanged. Off an auth step's own page,
+ * which is never a return target, the visitor is sent on carrying nothing.
+ * Any other outcome fails with its template, and every outcome a session names
+ * must be met by some page, so the names state what the proxy does. A page
+ * added later is covered the moment its `page.tsx` exists.
  */
 
 const PAGES_DIR = join(process.cwd(), "src", "app", "[locale]");
@@ -80,10 +86,16 @@ function sampleUrl(template: string): string {
 
 const LOGIN_PATH = localizeInternalPath(ROUTES.login, LOCALE);
 const UNLOCK_PATH = localizeInternalPath(ROUTES.customer.unlock, LOCALE);
+const PARENT_DASHBOARD_PATH = localizeInternalPath(ROLE_DASHBOARD_PATHS.customer, LOCALE);
 
+/**
+ * What the proxy did with a request. A response with no `Location` is the
+ * request passed on to the page; whether the page then finds anything for the
+ * sample id is the page's own business, past the proxy.
+ */
 type Outcome =
   | { kind: "served" }
-  | { kind: "bounced"; pathname: string; target: string | null }
+  | { kind: "bounced"; status: number; pathname: string; search: string }
   | { kind: "other"; status: number };
 
 async function request(url: string): Promise<Outcome> {
@@ -94,85 +106,115 @@ async function request(url: string): Promise<Outcome> {
     return response.status === 200 ? { kind: "served" } : { kind: "other", status: response.status };
   }
   const next = new URL(location);
-  return {
-    kind: "bounced",
-    pathname: next.pathname,
-    target: next.searchParams.get(RETURN_PARAM),
-  };
+  return { kind: "bounced", status: response.status, pathname: next.pathname, search: next.search };
 }
 
-function bouncedTo(outcome: Outcome, pathname: string): outcome is Extract<Outcome, { kind: "bounced" }> {
-  return outcome.kind === "bounced" && outcome.pathname === pathname;
+/**
+ * Whether `outcome` is a redirect to `pathname` whose query is the target
+ * alone, or empty when `target` is `null`. A carried target must also be one
+ * the resolver hands back unchanged.
+ */
+function sentTo(outcome: Outcome, pathname: string, target: string | null): boolean {
+  if (outcome.kind !== "bounced" || outcome.pathname !== pathname) return false;
+  const query = new URLSearchParams(outcome.search);
+  if (target === null) return query.size === 0;
+  return (
+    query.size === 1 &&
+    query.get(RETURN_PARAM) === target &&
+    resolveReturnTarget(target) === target
+  );
 }
 
-const signedOut = new Map<string, Outcome>();
-const lockedParent = new Map<string, Outcome>();
+/** An outcome a session may meet, named, as a test of one template's outcome. */
+type Accepted = Readonly<Record<string, (template: string, outcome: Outcome) => boolean>>;
+
+const served = (_template: string, outcome: Outcome) => outcome.kind === "served";
+
+/** Sent to `pathname` carrying the address, from any page but an auth step. */
+const carryingTheAddress = (pathname: string) => (template: string, outcome: Outcome) =>
+  !isAuthStepPath(template) && sentTo(outcome, pathname, sampleUrl(template));
+
+/** Sent to `pathname` from an auth step's own page, carrying nothing. */
+const fromAnAuthStepCarryingNothing = (pathname: string) => (template: string, outcome: Outcome) =>
+  isAuthStepPath(template) && sentTo(outcome, pathname, null);
+
+interface Session {
+  begin: () => void;
+  accepted: Accepted;
+}
+
+const SESSIONS: Readonly<Record<string, Session>> = {
+  "signed out": {
+    begin: mockNoUser,
+    accepted: {
+      served,
+      "sent to login carrying the address": carryingTheAddress(LOGIN_PATH),
+      "sent to login from an auth step, carrying nothing": fromAnAuthStepCarryingNothing(LOGIN_PATH),
+    },
+  },
+  // Signed in already, a locked parent on a sign-in page has nothing to sign
+  // in to, so is sent on to the target the page carries or, as the probe
+  // carries none, to the dashboard. The PIN gate stands in front of that on
+  // the next request.
+  "a locked parent": {
+    begin: () => mockUser("customer"),
+    accepted: {
+      served,
+      "sent to unlock carrying the address": carryingTheAddress(UNLOCK_PATH),
+      "sent on from an auth step to the dashboard": fromAnAuthStepCarryingNothing(
+        PARENT_DASHBOARD_PATH,
+      ),
+    },
+  },
+  "a session whose role cannot be read": {
+    begin: mockProfileReadFailure,
+    accepted: {
+      served,
+      "sent to login carrying the address": carryingTheAddress(LOGIN_PATH),
+      "sent to login from an auth step, carrying nothing": fromAnAuthStepCarryingNothing(LOGIN_PATH),
+    },
+  },
+};
+
+/** The outcome of each request, keyed by session name and template. */
+const outcomes = new Map<string, Outcome>();
+const outcomeKey = (name: string, template: string) => `${name}: ${template}`;
 
 beforeAll(async () => {
   for (const template of TEMPLATES) {
-    mockNoUser();
-    signedOut.set(template, await request(sampleUrl(template)));
-    mockUser("customer");
-    lockedParent.set(template, await request(sampleUrl(template)));
+    for (const [name, session] of Object.entries(SESSIONS)) {
+      session.begin();
+      outcomes.set(outcomeKey(name, template), await request(sampleUrl(template)));
+    }
   }
 });
 
-/**
- * What a bounce off `template` must carry: the address itself, or — off an
- * auth step's own page, which is never a return target — nothing, since the
- * probe address names no target of its own.
- */
-function expectedTarget(template: string): string | null {
-  const url = sampleUrl(template);
-  return isAuthStepPath(toInternalPathname(url.split("?")[0])) ? null : url;
+/** The name of the accepted outcome `outcome` is, or `null` for none. */
+function classify(session: Session, template: string, outcome: Outcome): string | null {
+  const match = Object.entries(session.accepted).find(([, accepts]) => accepts(template, outcome));
+  return match === undefined ? null : match[0];
 }
 
-describe("a bounce to an auth step comes back to the page", () => {
-  it.each(TEMPLATES)("%s: a signed-out visitor sent to login carries the address", (template) => {
-    const outcome = signedOut.get(template);
-    if (outcome === undefined || !bouncedTo(outcome, LOGIN_PATH)) return;
-    const expected = expectedTarget(template);
-    expect(outcome.target).toBe(expected);
-    if (expected !== null) expect(resolveReturnTarget(outcome.target)).toBe(expected);
-  });
+function outcomeOf(name: string, template: string): Outcome {
+  const outcome = outcomes.get(outcomeKey(name, template));
+  if (outcome === undefined) throw new Error(`no request was made for ${outcomeKey(name, template)}`);
+  return outcome;
+}
 
-  it.each(TEMPLATES)("%s: a locked parent sent to unlock carries the address", (template) => {
-    const outcome = lockedParent.get(template);
-    if (outcome === undefined || !bouncedTo(outcome, UNLOCK_PATH)) return;
-    const expected = expectedTarget(template);
-    expect(outcome.target).toBe(expected);
-    if (expected !== null) expect(resolveReturnTarget(outcome.target)).toBe(expected);
-  });
-});
-
-// The property above is conditional, so it would hold just as well over no
-// pages, or over a proxy that bounced nobody. These keep it from passing
-// vacuously.
-describe("the walk exercises every branch", () => {
-  const count = (outcomes: Map<string, Outcome>, test: (outcome: Outcome) => boolean) =>
-    [...outcomes.values()].filter(test).length;
-
-  it("found the pages on disk", () => {
-    expect(TEMPLATES.length).toBeGreaterThan(0);
-  });
-
-  it("sent some signed-out visitor to login with a target", () => {
+describe.each(Object.entries(SESSIONS))("%s", (name, session) => {
+  it.each(TEMPLATES)("%s meets an outcome the session names", (template) => {
+    const outcome = outcomeOf(name, template);
     expect(
-      count(signedOut, (outcome) => bouncedTo(outcome, LOGIN_PATH) && outcome.target !== null),
-    ).toBeGreaterThan(0);
+      classify(session, template, outcome),
+      `${template} met ${JSON.stringify(outcome)}`,
+    ).not.toBeNull();
   });
 
-  it("served some page to a signed-out visitor", () => {
-    expect(count(signedOut, (outcome) => outcome.kind === "served")).toBeGreaterThan(0);
-  });
-
-  it("sent some locked parent to unlock with a target", () => {
+  // Each accepted outcome is one the proxy really gives some page, so the
+  // list above says what the proxy does rather than what it might.
+  it.each(Object.keys(session.accepted))("some page is %s", (accepted) => {
     expect(
-      count(lockedParent, (outcome) => bouncedTo(outcome, UNLOCK_PATH) && outcome.target !== null),
-    ).toBeGreaterThan(0);
-  });
-
-  it("served some page to a locked parent", () => {
-    expect(count(lockedParent, (outcome) => outcome.kind === "served")).toBeGreaterThan(0);
+      TEMPLATES.some((template) => classify(session, template, outcomeOf(name, template)) === accepted),
+    ).toBe(true);
   });
 });

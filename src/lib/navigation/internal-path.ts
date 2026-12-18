@@ -1,9 +1,10 @@
 /**
  * Safe resolution of a caller-supplied redirect target to an *internal*
  * path. The recurring problem this solves: we frequently want to bounce a
- * user to a destination carried in a query param (`?back=`, `?next=`,
- * `?redirect=`) — but only ever to a page inside our own app, never to an
- * attacker-controlled external origin (open-redirect → phishing).
+ * user to a destination carried in a query param (`?redirect=`, `?back=`)
+ * or a form field (the sign-out form's `next`) — but only ever to a page
+ * inside our own app, never to an attacker-controlled external origin
+ * (open-redirect → phishing).
  *
  * The robust approach is NOT string pattern-matching (`startsWith("//")`
  * and friends always lose to a variant you didn't think of — `/\evil.com`,

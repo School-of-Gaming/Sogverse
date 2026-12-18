@@ -24,7 +24,6 @@ import {
 } from "@/lib/navigation/locale-path";
 import {
   SESSION_COOKIE,
-  TEST_SESSION_ID,
   TEST_USER_ID,
   cookieHandlers,
   createBareRequest,
@@ -33,6 +32,7 @@ import {
   mockGetClaims,
   mockNoUser,
   mockProfileQuery,
+  mockProfileReadFailure,
   mockSessionWithoutProfile,
   mockSignOut,
   mockUser,
@@ -265,6 +265,15 @@ describe("proxy", () => {
       );
       const url = getRedirectUrl(response);
       expect(url.origin).toBe("http://localhost:3000");
+      expect(`${url.pathname}${url.search}`).toBe("/fi/gedu");
+    });
+
+    it("sends a signed-in visitor to their dashboard for a repeated target", async () => {
+      mockUser("gedu");
+      const response = await proxy(
+        createNextRequest("/fi/login?redirect=%2Ffi%2Fgedu%2Fclubs%2Fa&redirect=%2Ffi%2Fgedu%2Fclubs%2Fb"),
+      );
+      const url = getRedirectUrl(response);
       expect(`${url.pathname}${url.search}`).toBe("/fi/gedu");
     });
 
@@ -946,11 +955,7 @@ describe("proxy", () => {
     });
 
     it("is not a failed read, which keeps its session", async () => {
-      mockGetClaims.mockResolvedValue({
-        data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
-        error: null,
-      });
-      mockProfileQuery.mockResolvedValue({ data: null, error: { message: "down" } });
+      mockProfileReadFailure();
       const response = await proxy(signedInRequest("/parent"));
       expect(response.status).toBe(307);
       expect(getRedirectUrl(response).pathname).toBe("/en/login");
@@ -1311,11 +1316,7 @@ describe("proxy", () => {
     });
 
     it("is not written for a session whose role could not be read", async () => {
-      mockGetClaims.mockResolvedValue({
-        data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
-        error: null,
-      });
-      mockProfileQuery.mockResolvedValue({ data: null, error: { message: "down" } });
+      mockProfileReadFailure();
       const response = await proxy(createNextRequest(TAGGED, GRANTED));
       expect(keptBy(response)).toBeUndefined();
     });
@@ -1358,15 +1359,7 @@ describe("proxy", () => {
 
   describe("edge cases", () => {
     it("redirects to /login when authenticated but the profile read fails", async () => {
-      mockGetClaims.mockResolvedValue({
-        data: { claims: { sub: "test-user-id" } },
-        error: null,
-      });
-      mockProfileQuery.mockResolvedValue({
-        data: null,
-        error: { message: "Not found" },
-      });
-
+      mockProfileReadFailure();
       const response = await proxy(createNextRequest("/fi/gedu/invoicing?month=2026-11"));
       expect(response.status).toBe(307);
       const url = getRedirectUrl(response);
@@ -1375,15 +1368,7 @@ describe("proxy", () => {
     });
 
     it("passes through auth route when authenticated but profile query fails", async () => {
-      mockGetClaims.mockResolvedValue({
-        data: { claims: { sub: "test-user-id" } },
-        error: null,
-      });
-      mockProfileQuery.mockResolvedValue({
-        data: null,
-        error: { message: "DB error" },
-      });
-
+      mockProfileReadFailure();
       const response = await proxy(createNextRequest("/login"));
       expect(response.status).toBe(200);
     });
@@ -1853,11 +1838,7 @@ describe("proxy", () => {
     );
 
     it("stays strict for a signed-in session whose role cannot be read", async () => {
-      mockGetClaims.mockResolvedValue({
-        data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
-        error: null,
-      });
-      mockProfileQuery.mockResolvedValue({ data: null, error: { message: "down" } });
+      mockProfileReadFailure();
       const shape = await shapeOf(createNextRequest("/shop"));
       expect(shape.response.status).toBe(200);
       expectStrict(shape);

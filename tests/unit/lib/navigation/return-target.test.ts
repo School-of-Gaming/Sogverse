@@ -61,6 +61,8 @@ describe("resolveReturnTarget", () => {
     ["/fi/register-gedu"],
     ["/fi/sign-up?as=gedu"],
     ["/fi/parent/unlock"],
+    ["/sv/parent/unlock"],
+    ["/fi/parent/unlock?redirect=%2Ffi%2Fkauppa"],
     ["/parent/unlock"],
     // A target carrying a target of its own.
     ["/fi/gedu/clubs/abc-123?redirect=%2Ffi%2Fadmin"],
@@ -94,10 +96,22 @@ describe("readReturnTarget", () => {
     expect(readReturnTarget({ redirect: "/fi/login" })).toBeNull();
   });
 
-  it("reads none from a missing or repeated parameter", () => {
+  it("reads none from a missing parameter", () => {
     expect(readReturnTarget(new URLSearchParams())).toBeNull();
+    expect(readReturnTarget(new FormData())).toBeNull();
     expect(readReturnTarget({})).toBeNull();
-    expect(readReturnTarget({ redirect: ["/fi/parent", "/fi/gedu"] })).toBeNull();
+  });
+
+  it("reads none from a repeated parameter, in every form", () => {
+    const repeated = [
+      ["redirect", "/fi/parent/billing"],
+      ["redirect", "/fi/kauppa"],
+    ];
+    const form = new FormData();
+    for (const [name, value] of repeated) form.append(name, value);
+    expect(readReturnTarget(new URLSearchParams(repeated))).toBeNull();
+    expect(readReturnTarget(form)).toBeNull();
+    expect(readReturnTarget({ redirect: ["/fi/parent/billing", "/fi/kauppa"] })).toBeNull();
   });
 });
 

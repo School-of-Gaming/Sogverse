@@ -22,7 +22,9 @@ the `redirect` query parameter.
   `searchParams`, and resolves it through `resolveReturnTarget()`. The resolver refuses
   what `resolveInternalPath()` refuses, a path matching no page, an auth step, a target
   whose own query carries a target, and one over the length cap; anything else comes back
-  exactly as it came. A repeated parameter reads as none.
+  as the URL parser normalises it, with dot segments resolved (`/fi/login/../parent` is
+  `/fi/parent`, and is judged as that page) and its locale, slug and query kept. A
+  parameter given more than once reads as none, in every form.
 - **Every auth step ends in a full-page navigation to the target**, and the proxy then
   decides whether another step stands in the way, so no step chains to another: sign-in
   lands on the target, the proxy sends a locked parent from it to the unlock page with the
@@ -35,11 +37,15 @@ the `redirect` query parameter.
 
 **Rule: a page that needs a signed-in visitor leaves the bounce to the proxy, or calls `redirectToSignIn()` where a server page must check for itself; a sign-in step reads its return target with `readReturnTarget()`.** They are the only code that carries the target and checks it stays on our own site, so a hand-built sign-in link drops the target and a hand-read parameter skips that check.
 
-**`tests/integration/page-access.test.ts` holds the round trip for every page.** It reads
-every `page.tsx` under `src/app/[locale]/` off disk, fills each template's dynamic
-segments with a sample id, and requests it in Finnish with a probe query through the
-proxy, signed out and as a locked parent. Whenever the proxy sends the request to login
-or to the unlock page, the bounce must carry the exact address requested, which the
-resolver must hand back unchanged; off an auth step's own page it carries none. It never
-says which pages are public or whose they are, and it checks that some page took each
-branch, so it cannot pass over no pages or a proxy that bounced nobody.
+**`tests/integration/page-access.test.ts` holds the proxy's bounces for every page; the
+return leg is held by the sign-in forms' and the callback's own tests.** It reads every
+`page.tsx` under `src/app/[locale]/` off disk, fills each template's dynamic segments
+with a sample id, and requests it in Finnish with a probe query through the proxy, in
+every session the proxy bounces: signed out, as a locked parent, and with a session whose
+role cannot be read. Every outcome must be one the session names: the page served, or a
+bounce to the session's auth step carrying the exact address requested, which the
+resolver must hand back unchanged. Off an auth step's own page the bounce carries none,
+and a locked parent on a sign-in page is sent on to the dashboard. Anything else fails
+with its template. It never says which pages are public or whose they are, and it checks
+that some page met each named outcome, so the names say what the proxy does and it cannot
+pass over no pages.

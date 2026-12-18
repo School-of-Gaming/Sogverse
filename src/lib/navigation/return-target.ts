@@ -51,32 +51,6 @@ export const RETURN_TARGET_HEADER = "x-return-target";
  */
 const RETURN_TARGET_MAX_LENGTH = 1500;
 
-/**
- * The pages that sign a visitor in. The proxy treats them as auth routes: a
- * signed-out visitor may open them, and a signed-in one is sent on.
- */
-export const SIGN_IN_PATHS = [
-  ROUTES.login,
-  ROUTES.register,
-  ROUTES.registerGedu,
-  ROUTES.signUp,
-] as const;
-
-/**
- * Every auth step: the sign-in pages and the parent-PIN unlock. None is ever a
- * return target — landing on one after finishing it would start it over, and
- * a target inside a target is how bounces nest.
- */
-const AUTH_STEP_PATHS: readonly string[] = [...SIGN_IN_PATHS, ROUTES.customer.unlock];
-
-/**
- * Whether an internal path (locale stripped, slug untranslated) is an auth
- * step's page.
- */
-export function isAuthStepPath(internalPathname: string | null): boolean {
-  return internalPathname !== null && AUTH_STEP_PATHS.includes(internalPathname);
-}
-
 /** The auth steps a link or a bounce sends a visitor to with a target. */
 const AUTH_STEP_ROUTES = {
   login: ROUTES.login,
@@ -88,14 +62,41 @@ const AUTH_STEP_ROUTES = {
 export type AuthStep = keyof typeof AUTH_STEP_ROUTES;
 
 /**
+ * Every auth step's page: the steps above, and the provider sign-up page,
+ * which a visitor reaches from the provider's callback rather than by a link,
+ * carrying their target in the pending sign-up cookie. None is ever a return
+ * target — landing on one after finishing it would start it over, and a
+ * target inside a target is how bounces nest.
+ */
+const AUTH_STEP_PATHS: readonly string[] = [...Object.values(AUTH_STEP_ROUTES), ROUTES.signUp];
+
+/**
+ * The pages that sign a visitor in: every auth step's page but the unlock,
+ * which a signed-in parent opens. The proxy treats them as auth routes: a
+ * signed-out visitor may open them, and a signed-in one is sent on.
+ */
+export const SIGN_IN_PATHS: readonly string[] = AUTH_STEP_PATHS.filter(
+  (path) => path !== AUTH_STEP_ROUTES.unlock,
+);
+
+/**
+ * Whether an internal path (locale stripped, slug untranslated) is an auth
+ * step's page.
+ */
+export function isAuthStepPath(internalPathname: string | null): boolean {
+  return internalPathname !== null && AUTH_STEP_PATHS.includes(internalPathname);
+}
+
+/**
  * A caller-supplied return target, or `null` when there is none to go to. The
  * only reader of a return target, wherever one arrives.
  *
  * Refused: anything `resolveInternalPath()` refuses (every off-origin variant);
  * a path matching no page (`/api/*`, `/_next/*`, a file, a typo); an auth step;
  * a target whose own query carries a target; and one over the length cap.
- * Anything else comes back exactly as it came, locale and translated slug
- * kept.
+ * Anything else comes back as the URL parser normalises it — dot segments
+ * resolved (`/fi/login/../parent` is `/fi/parent`), and so judged as the page
+ * it really names — with its locale, translated slug and query kept.
  */
 export function resolveReturnTarget(candidate: string | null | undefined): string | null {
   const path = resolveInternalPath(candidate, "");
@@ -108,18 +109,19 @@ export function resolveReturnTarget(candidate: string | null | undefined): strin
 
 /**
  * The return target a query string, a posted form or a page's `searchParams`
- * carries, resolved, or `null` when it carries none to go to. A repeated
- * parameter, which a page's `searchParams` hands over as an array, names no
- * single page and reads as none.
+ * carries, resolved, or `null` when it carries none to go to. A parameter
+ * given more than once names no single page, so it reads as none in every
+ * form.
  */
 export function readReturnTarget(
   source: URLSearchParams | FormData | Readonly<Record<string, string | string[] | undefined>>,
 ): string | null {
-  const value =
+  const values =
     source instanceof URLSearchParams || source instanceof FormData
-      ? source.get(RETURN_PARAM)
-      : source[RETURN_PARAM];
-  return resolveReturnTarget(typeof value === "string" ? value : null);
+      ? source.getAll(RETURN_PARAM)
+      : [source[RETURN_PARAM] ?? []].flat();
+  const [value] = values;
+  return values.length === 1 && typeof value === "string" ? resolveReturnTarget(value) : null;
 }
 
 /**
