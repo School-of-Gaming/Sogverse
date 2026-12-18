@@ -561,20 +561,35 @@ export function localesOf(entry, preset, known) {
 /**
  * `"viewport"` — the screen as the device shows it, the default because it is
  * what a reader of the picture is being asked about; `"page"` — the whole
- * document, top to bottom, which is what a Slack sheet of a long page wants.
+ * document, top to bottom, which is what a Slack sheet of a long page wants;
+ * `{ "frame": target }` — the named frame's own document, whole and by itself,
+ * which is how a mail is seen: the app renders one only inside a frame on the
+ * admin testing page, and neither of the others can show it whole or alone.
+ * Returned as the mode's name, `"frame"`; `frameOf` gives its target.
  */
-export const CAPTURE_MODES = ["viewport", "page"];
+export const CAPTURE_MODES = ["viewport", "page", "frame"];
 
 export function captureOf(entry) {
   const capture = entry.capture ?? "viewport";
-  if (!CAPTURE_MODES.includes(capture)) {
+  if (isRecord(capture) && Object.keys(capture).length === 1 && "frame" in capture) {
+    parseTarget(capture.frame, `Entry "${entry.slug}" capture's frame`);
+    return "frame";
+  }
+  if (typeof capture !== "string" || !CAPTURE_MODES.slice(0, 2).includes(capture)) {
     throw new Error(
       `Entry "${entry.slug}" sets capture ${show(entry.capture)}; expected ` +
-        `"viewport" (the default: the screen as the device shows it) or "page" ` +
-        `(the whole document).`,
+        `"viewport" (the default: the screen as the device shows it), "page" ` +
+        `(the whole document) or { "frame": target } (that frame's document, by itself).`,
     );
   }
   return capture;
+}
+
+/** The frame a `{ "frame": target }` capture photographs, or `null` for any other capture. */
+export function frameOf(entry) {
+  return captureOf(entry) === "frame"
+    ? parseTarget(entry.capture.frame, `Entry "${entry.slug}" capture's frame`)
+    : null;
 }
 
 const show = (value) =>
@@ -750,14 +765,19 @@ export function describeTarget(target) {
 /**
  * An entry's `focus` target, or `null`. Focus scrolls the viewport so a
  * section sits under the pinned header, so it means nothing on a whole-page
- * capture, and nothing on a banner-up shot, which is the first screen.
+ * capture or a frame capture (also a whole document), and nothing on a
+ * banner-up shot, which is the first screen.
  */
 export function focusOf(entry, capture, banner) {
   if (entry.focus === undefined) return null;
   if (capture !== "viewport") {
     throw new Error(
       `Entry "${entry.slug}" sets focus on a "${capture}" capture. Focus scrolls ` +
-        `the viewport to a section; a whole-page capture has no viewport to scroll.`,
+        `the viewport to a section; ${
+          capture === "frame"
+            ? "a frame capture photographs the frame's whole document by itself, with no viewport to scroll"
+            : "a whole-page capture has no viewport to scroll"
+        }.`,
     );
   }
   if (banner === "up") {
@@ -769,7 +789,7 @@ export function focusOf(entry, capture, banner) {
   return parseTarget(entry.focus, `Entry "${entry.slug}" focus`);
 }
 
-export const STEP_KINDS = ["click", "press", "waitFor"];
+export const STEP_KINDS = ["click", "press", "waitFor", "select"];
 export const WAIT_STATES = ["visible", "hidden"];
 
 /** The fields each kind of step takes; any other is refused by name. */
@@ -777,14 +797,21 @@ const STEP_FIELDS = {
   click: ["click"],
   press: ["press", "on"],
   waitFor: ["waitFor", "state"],
+  select: ["select", "option"],
 };
 
 /**
  * An entry's `steps`, checked for shape before any browser starts. Steps are
  * numbered from 1 in every message, as a reader counts them in the preset.
  *
- * A step does what it says — a click clicks, a key is pressed. What is safe to
- * click is the judgement of whoever writes the entry, not of the tool.
+ * A step does what it says — a click clicks, a key is pressed, an option is
+ * chosen. What is safe to click is the judgement of whoever writes the entry,
+ * not of the tool.
+ *
+ * `select` exists because a native `<select>` cannot be driven by clicks: its
+ * open list is drawn by the browser, outside the page. Its `option` names one
+ * option by value or by visible label, as a string or, in a module, a function
+ * `(locale) => string`.
  */
 export function stepsOf(entry) {
   if (entry.steps === undefined) return [];
@@ -794,7 +821,7 @@ export function stepsOf(entry) {
   return entry.steps.map((raw, i) => {
     const where = `Entry "${entry.slug}" step ${i + 1}`;
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
-      throw new Error(`${where} is ${show(raw)}; expected { click }, { press } or { waitFor }.`);
+      throw new Error(`${where} is ${show(raw)}; expected { click }, { press }, { waitFor } or { select }.`);
     }
     const kinds = Object.keys(raw).filter((k) => STEP_KINDS.includes(k));
     if (kinds.length !== 1) {
@@ -820,6 +847,16 @@ export function stepsOf(entry) {
         key: raw.press,
         on: raw.on === undefined ? null : parseTarget(raw.on, `${where}'s on`),
       };
+    }
+    if (kind === "select") {
+      const option = raw.option;
+      if (typeof option !== "function" && (typeof option !== "string" || option === "")) {
+        throw new Error(
+          `${where}: option ${show(option)}; expected an option's value or label, ` +
+            `or in a module a function (locale) => string.`,
+        );
+      }
+      return { kind, target: parseTarget(raw.select, `${where}'s select`), option };
     }
     const state = raw.state ?? "visible";
     if (!WAIT_STATES.includes(state)) {

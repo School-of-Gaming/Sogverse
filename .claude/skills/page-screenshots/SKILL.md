@@ -85,6 +85,20 @@ first screen with it showing.
   nothing the owner will review, however a run's widths are set. The tool does not
   enforce this — it cannot tell an admin-only surface from any other — so it is on the
   entry.
+- **A mail is shot from `/admin/testing`'s preview with `"capture": { "frame": … }`**, at
+  both widths: the app renders a mail only inside that dialog's frame, and this capture
+  photographs the frame's document alone and whole, at the capture's width, while the
+  tool drives the admin page itself at desktop size. The phone-width rule above does not
+  bar it, because the picture is the mail, read on phones, not the admin page. Steps: a
+  `select` of the template (`#template`, by its registry key or its label), then a click
+  on the Preview button (`admin.testing.preview`); the frame is
+  `{ "selector": "[role=dialog] iframe" }`. Leave the rest of the form untouched, so
+  every shot of a mail composes the same mail, except a select the change is about — a
+  variant (the staff or child copy), or the session report's photos, which default to
+  none — chosen by another `select` on its `#param-<key>`. The header's mark loads from
+  `NEXT_PUBLIC_SITE_URL`, which `.env.local` sets to port 3000, so start the server that
+  serves the mail with `NEXT_PUBLIC_SITE_URL=http://localhost:<port>` in its environment,
+  or the mark is a broken image.
 
 ## Comparing and sharing
 

@@ -48,9 +48,12 @@ import {
   checkListed,
   checkPagesShape,
   credentialsFor,
+  describeTarget,
   focusOf,
+  frameOf,
   localesOf,
   resolveBase,
+  resolveText,
   resolveTarget,
   runModeOf,
   runOrderPrefix,
@@ -302,6 +305,7 @@ function planShots(preset, { signedOut, locales, viewports, only, pair }) {
       const banner = bannerFor(entry, signedOut, capture);
       const viewer = guarded(() => viewerOf(entry, preset));
       const focus = guarded(() => focusOf(entry, capture, banner));
+      const frame = guarded(() => frameOf(entry));
       const steps = guarded(() => stepsOf(entry));
       // An entry may narrow the run's widths and locales — an admin-only page
       // beside family pages is shot at desktop alone, in English — but never
@@ -343,6 +347,11 @@ function planShots(preset, { signedOut, locales, viewports, only, pair }) {
           ...step,
           target: resolve(step.target, `step ${i + 1}`),
           on: resolve(step.on, `step ${i + 1}`),
+          ...(step.kind === "select" && {
+            option: guarded(() =>
+              resolveText(step.option, locale, readNamespace, `Entry "${entry.slug}" step ${i + 1}`),
+            ),
+          }),
         }));
         const route =
           typeof entry.route === "function" ? entry.route(locale) : entry.route;
@@ -355,9 +364,16 @@ function planShots(preset, { signedOut, locales, viewports, only, pair }) {
             banner,
             viewer,
             focus: resolve(focus, "focus"),
+            frame: resolve(frame, "capture's frame"),
             steps: resolvedSteps,
             locale,
             viewport: viewport.name,
+            // The viewport the page itself is driven at. A frame capture's
+            // `viewport` is the width the frame's document is photographed at,
+            // and the page holding the frame is always a desktop: the one page
+            // it exists for, the admin testing page, is built for a desk and
+            // need not work at a phone's width.
+            host: capture === "frame" ? "desktop" : viewport.name,
             device: viewport.device,
             scale: viewport.deviceScaleFactor,
             path: pagePath(locale, route),
@@ -391,6 +407,19 @@ async function runSteps(page, shot) {
       const target = await resolveOne(page, step.target, what);
       await whenHydrated(target, what);
       await target.click();
+      continue;
+    }
+    if (step.kind === "select") {
+      const target = await resolveOne(page, step.target, what);
+      await whenHydrated(target, what);
+      // Playwright matches the string against each option's value and its
+      // label, and fires the input and change events a person's choice does.
+      await target.selectOption(step.option, { timeout: 10_000 }).catch((error) => {
+        throw new Error(
+          `${what}: could not choose "${step.option}" in ${describeTarget(step.target)} — ` +
+            String(error.message ?? error).split("\n")[0],
+        );
+      });
       continue;
     }
     if (step.on) {
@@ -534,6 +563,7 @@ async function shoot(page, shot, base) {
   const response = await page.goto(base + shot.path, { waitUntil: "domcontentloaded" });
 
   let focus = null;
+  let frameDocument = null;
   try {
     // An error page is not the page the caption names. There is no opt-in: a
     // picture of a 404 or a 500 is a finding, reported as one.
@@ -561,6 +591,7 @@ async function shoot(page, shot, base) {
     if (shot.focus) focus = await focusOn(page, shot);
 
     if (shot.capture === "page") await revealLazyContent(page);
+    else if (shot.capture === "frame") frameDocument = await frameDocumentOf(page, shot);
     else await imagesLoaded(page);
 
     // And once more against the URL the picture is actually of: a click that
@@ -572,7 +603,9 @@ async function shoot(page, shot, base) {
     throw await withFailureShot(page, error);
   }
 
-  const png = await page.screenshot({ fullPage: shot.capture === "page" });
+  const png = frameDocument
+    ? await shootDocument(page.context().browser(), frameDocument, shot)
+    : await page.screenshot({ fullPage: shot.capture === "page" });
   // Measured off the image rather than off the viewport: a full-page shot is
   // as tall as the document, which is the number the sheet has to lay out
   // with, and only the PNG knows it.
@@ -680,6 +713,62 @@ async function revealLazyContent(page) {
   });
   await page.waitForLoadState("networkidle").catch(() => {});
   await imagesLoaded(page, true);
+}
+
+/**
+ * The document of the frame a `{ "frame": target }` capture names, as HTML,
+ * with the URL it resolves its relative addresses against.
+ *
+ * The target must name exactly one visible element, like every target, and
+ * that element must be a frame: anything else fails the shot by name rather
+ * than photographing whatever document the page itself is. The HTML is the
+ * frame's DOM as it stands, read once it has loaded, so a `srcdoc` frame and
+ * one with a `src` are taken the same way.
+ */
+async function frameDocumentOf(page, shot) {
+  const element = await resolveOne(page, shot.frame, "capture's frame");
+  const frame = await (await element.elementHandle()).contentFrame();
+  if (!frame) {
+    const tag = await element.evaluate((el) => el.tagName.toLowerCase());
+    throw new Error(
+      `capture's frame: ${describeTarget(shot.frame)} is a <${tag}>, not a frame`,
+    );
+  }
+  await frame.waitForLoadState("load");
+  const url = new URL(await frame.evaluate(() => document.baseURI));
+  url.hash = "";
+  return { html: await frame.content(), url: url.href };
+}
+
+/**
+ * Photograph a frame's document by itself: loaded in a fresh context of the
+ * same browser at the capture's own viewport, waited on for its fonts and
+ * images, and shot whole.
+ *
+ * Inside its frame the document is clipped to the frame's box and scrolls
+ * within it, and the page around it is in the picture; on its own page it is
+ * laid out at the width a reader's device gives it — the mail's own breakpoint
+ * included — and is as tall as it is. It is served at the URL it resolved
+ * against in the frame (fulfilled here, never fetched), so a relative address
+ * in it resolves as it did there. The context is a stranger's: no session, no
+ * storage, as a mail client fetching a mail's pictures is.
+ */
+async function shootDocument(browser, { html, url }, shot) {
+  const context = await browser.newContext(contextOptions(viewportNamed(shot.viewport)));
+  try {
+    const page = await context.newPage();
+    await page.route(
+      (u) => u.href === url,
+      (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
+      { times: 1 },
+    );
+    await page.goto(url, { waitUntil: "load" });
+    await page.evaluate(() => document.fonts.ready).catch(() => {});
+    await revealLazyContent(page);
+    return await page.screenshot({ fullPage: true });
+  } finally {
+    await context.close();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1286,7 +1375,7 @@ async function prepareContext(context, base, { storeRefusal }) {
  */
 async function shootSignedOut(browser, shot, base) {
   const context = await browser.newContext(
-    contextOptions(viewportNamed(shot.viewport), { locale: shot.locale }),
+    contextOptions(viewportNamed(shot.host), { locale: shot.locale }),
   );
   try {
     await prepareContext(context, base, { storeRefusal: false });
@@ -1392,17 +1481,22 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
   // sessions for no reason, and the login form is not what this tool is
   // exercising. Every viewer signs in before the first shot, so a refused one
   // stops the run before it has spent minutes on the others.
+  // The widths a page is driven at are the run's, plus the desktop that holds
+  // a frame capture's frame when the run itself has none.
   const pageKey = (viewerKey, viewport) => `${viewerKey}|${viewport}`;
+  const hosts = ALL_VIEWPORTS.filter(
+    (v) => viewports.includes(v) || planned.some((shot) => shot.host === v.name),
+  );
   for (const side of sides) {
     for (const { viewer, credentials } of side.viewers.values()) {
-      const first = await browser.newContext(contextOptions(viewports[0]));
+      const first = await browser.newContext(contextOptions(hosts[0]));
       await prepareContext(first, side.origin, { storeRefusal: true });
       await signIn(first, side.origin, viewer, credentials).catch((e) => fail(e.message));
       const storageState = await first.storageState();
 
       side.contexts.push(first);
-      side.pages.set(pageKey(viewer.key, viewports[0].name), await first.newPage());
-      for (const viewport of viewports.slice(1)) {
+      side.pages.set(pageKey(viewer.key, hosts[0].name), await first.newPage());
+      for (const viewport of hosts.slice(1)) {
         const context = await browser.newContext(
           contextOptions(viewport, { storageState }),
         );
@@ -1420,7 +1514,7 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
   const shootOn = (side, shot) =>
     signedOut
       ? shootSignedOut(browser, shot, side.origin)
-      : shoot(side.pages.get(pageKey(shot.viewer.key, shot.viewport)), shot, side.origin);
+      : shoot(side.pages.get(pageKey(shot.viewer.key, shot.host)), shot, side.origin);
 
   // Every capture is written twice: bare under `raw/`, which a composite is
   // built from, and under its caption strip as the picture delivered.
@@ -1481,9 +1575,11 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
       const failurePng = error.failurePng ?? error.cause?.failurePng;
       if (failurePng) {
         const failed = dest.replace(/\.png$/, "--failed.png");
+        // The page as it stood is the page's own viewport, which for a frame
+        // capture is the desktop holding the frame, so its strip is sized to it.
         await writeCaptioned(
           failurePng,
-          shot.scale,
+          viewportNamed(shot.host).deviceScaleFactor,
           [captionLine(shot.caption), failureLine(message)],
           failed,
         );
@@ -1603,9 +1699,88 @@ function standInPage(locale, variant) {
 </script></body></html>`;
 }
 
+/**
+ * The stand-in mail: a fixed-height document far taller than the frame that
+ * shows it, a picture that arrives late at a relative address, and a ground
+ * that changes colour below the mail's breakpoint, as the real shell's does.
+ */
+const STAND_IN_MAIL = {
+  height: 1800,
+  breakpoint: 560,
+  wide: "#1e6e8c",
+  narrow: "#8c1e6e",
+  mark: "#33cc33",
+};
+
+const standInMail = `<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; box-sizing: border-box; height: ${STAND_IN_MAIL.height}px; padding-top: 40px; background: ${STAND_IN_MAIL.wide}; }
+  @media (max-width: ${STAND_IN_MAIL.breakpoint}px) { body { background: ${STAND_IN_MAIL.narrow}; } }
+  img { display: block; margin: 0 auto; }
+</style></head><body><img src="mark.svg" width="100" height="100" alt=""></body></html>`;
+
+/**
+ * The stand-in for the admin testing page: a native template select, a
+ * Preview button shown only at a desktop width, as an admin tool's form need
+ * not work on a phone, and a dialog that opens a beat after the click holding
+ * a small sandboxed `srcdoc` frame — the shape the app's mail preview has.
+ */
+function standInMailHost(locale) {
+  const { heading, rejectAll } = bannerStringsFor(locale);
+  return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: ${COLORS.background}; color: ${COLORS.foreground}; }
+  #preview { display: none; }
+  @media (min-width: 768px) { #preview { display: inline-block; } }
+  iframe { width: 300px; height: 200px; border: 4px solid #f5c518; }
+  #consent { position: fixed; left: 0; right: 0; bottom: 0; padding: 16px; background: #333; }
+</style></head><body>
+<h1>Mail testing</h1>
+<select id="template"><option value="reference">Reference</option><option value="report">Session report</option></select>
+<button type="button" id="preview">Preview</button>
+<p id="note">Not a frame</p>
+<div role="dialog" id="dialog" hidden></div>
+<section id="consent" aria-labelledby="consent-heading">
+  <h2 id="consent-heading">${esc(heading)}</h2>
+  <button type="button" id="reject">${esc(rejectAll)}</button>
+</section>
+<script>
+  document.getElementById("reject").onclick = () => document.getElementById("consent").remove();
+  // Only the template a select step chose has a mail to preview.
+  document.getElementById("preview").onclick = () => setTimeout(() => {
+    if (document.getElementById("template").value !== "report") return;
+    const dialog = document.getElementById("dialog");
+    const frame = document.createElement("iframe");
+    frame.title = "Preview";
+    frame.setAttribute("sandbox", "allow-same-origin");
+    frame.srcdoc = ${JSON.stringify(standInMail)};
+    dialog.append(frame);
+    dialog.hidden = false;
+  }, 300);
+</script></body></html>`;
+}
+
 function serveStandIn(variant) {
   const server = http.createServer((request, response) => {
     const { pathname } = new URL(request.url, "http://x");
+    if (pathname.endsWith("/mail-host")) {
+      const locale = pathname.split("/")[1];
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(standInMailHost(KNOWN_LOCALES.includes(locale) ? locale : "en"));
+      return;
+    }
+    // The mail's picture, late, so a shot that does not wait for it shows a hole.
+    if (pathname.endsWith("/mark.svg")) {
+      setTimeout(() => {
+        response.writeHead(200, { "content-type": "image/svg+xml" });
+        response.end(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="${STAND_IN_MAIL.mark}"/></svg>`,
+        );
+      }, 500);
+      return;
+    }
     // One path that does not exist, answered as an app answers a missing page.
     if (pathname.endsWith("/missing")) {
       response.writeHead(404, { "content-type": "text/html; charset=utf-8" });
@@ -1696,6 +1871,31 @@ const SELFTEST_PAGES = {
         },
       ],
     },
+    {
+      label: "Frames",
+      entries: [
+        {
+          // The host's Preview button exists only at a desktop width, so the
+          // phone capture passes only if the host is driven at a desktop.
+          slug: "mail",
+          label: "Mail by itself",
+          route: "/mail-host",
+          locales: ["en"],
+          capture: { frame: { selector: "[role=dialog] iframe" } },
+          steps: [
+            { select: { selector: "#template" }, option: "Session report" },
+            { click: { role: "button", name: "Preview" } },
+          ],
+        },
+        {
+          slug: "not-a-frame",
+          route: "/mail-host",
+          locales: ["en"],
+          viewports: ["desktop"],
+          capture: { frame: { text: "Not a frame" } },
+        },
+      ],
+    },
   ],
 };
 
@@ -1703,6 +1903,7 @@ const SELFTEST_PAGES = {
 const EXPECTED_FAILURES = {
   ambiguous: /step 1: role button matched \d+ visible elements, not one/,
   missing: /\/en\/missing answered HTTP 404/,
+  "not-a-frame": /capture's frame: text "Not a frame" is a <p>, not a frame/,
 };
 
 /**
@@ -1720,6 +1921,14 @@ const EXPECTED_REFUSALS = [
     what: "an entry-level waitFor",
     pages: { signedOut: true, groups: [{ label: "x", entries: [{ slug: "old", route: "/long", waitFor: "main" }] }] },
     refusal: /Entry "old" has waitFor.*first step/,
+  },
+  {
+    what: "focus on a frame capture",
+    pages: {
+      signedOut: true,
+      groups: [{ label: "x", entries: [{ slug: "framed", route: "/mail-host", capture: { frame: { selector: "iframe" } }, focus: { selector: "img" } }] }],
+    },
+    refusal: /Entry "framed" sets focus on a "frame" capture/,
   },
   {
     what: "--only naming a slug the file does not have",
@@ -1741,8 +1950,10 @@ const EXPECTED_REFUSALS = [
  * It exercises what a run does that a unit test cannot: a `.json` pages file
  * loaded from disk, focus landing under a measured sticky header, a sheet
  * photographed after its animation, per-entry locales narrowing the run, steps
- * that click and press what they are told, a failed step leaving its picture,
- * a page answering 404 failing its shot, the output layout with and without
+ * that click, press and choose what they are told, a frame's document shot
+ * alone and whole at each width from a host driven at a desktop, a frame
+ * target that is not a frame failing its shot, a failed step leaving its
+ * picture, a page answering 404 failing its shot, the output layout with and without
  * `--composite`, a before/after join, and the refusals a bad pages file or
  * flag meets before anything starts.
  * It drives the same `run()` a real run does, signed out, so it needs no
@@ -1821,6 +2032,31 @@ async function selftest(dir) {
       );
     }
 
+    // A frame capture is the frame's document alone, whole, at the capture's
+    // width: as tall as the document rather than the frame's box, its ground
+    // the mail's (its narrow one below the breakpoint) from the first pixel,
+    // and its late picture painted.
+    const pixel = async (file, left, top) =>
+      [...(await sharp(file).extract({ left, top, width: 1, height: 1 }).removeAlpha().raw().toBuffer())];
+    const hex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+    for (const r of bySlug("mail")) {
+      check(r.state === "ok", `mail ${r.viewport} failed: ${r.error}`);
+      if (r.state !== "ok") continue;
+      const file = path.join(main.out, r.raw);
+      const { width, height } = await sharp(file).metadata();
+      const viewport = viewportNamed(r.viewport);
+      check(
+        width === viewport.width * r.scale && height === STAND_IN_MAIL.height * r.scale,
+        `mail ${r.viewport}: ${width}×${height}, expected the whole document at the ` +
+          `${viewport.width}px width, ${viewport.width * r.scale}×${STAND_IN_MAIL.height * r.scale}`,
+      );
+      const ground = viewport.width > STAND_IN_MAIL.breakpoint ? STAND_IN_MAIL.wide : STAND_IN_MAIL.narrow;
+      const corner = hex(await pixel(file, 0, 0));
+      check(corner === ground, `mail ${r.viewport}: the corner is ${corner}, not the mail's ground ${ground}`);
+      const mark = hex(await pixel(file, Math.floor(width / 2), 90 * r.scale));
+      check(mark === STAND_IN_MAIL.mark, `mail ${r.viewport}: the picture's centre is ${mark}, not ${STAND_IN_MAIL.mark}`);
+    }
+
     // Steps do what they are told: the submit button and Enter both submit.
     for (const slug of ["submit-click", "submit-key"]) {
       const [r] = bySlug(slug);
@@ -1883,8 +2119,9 @@ async function selftest(dir) {
       const file = r.file.replace(/\.png$/, "--failed.png");
       if (!failureShots.includes(file)) continue;
       const { height } = await sharp(path.join(main.out, file)).metadata();
-      const strip = height - viewportNamed(r.viewport).height * r.scale;
-      const minStrip = Math.round((2 * STRIP.pad + STRIP.gap + 2 * STRIP.line) * r.scale);
+      const host = viewportNamed(r.host);
+      const strip = height - host.height * host.deviceScaleFactor;
+      const minStrip = Math.round((2 * STRIP.pad + STRIP.gap + 2 * STRIP.line) * host.deviceScaleFactor);
       check(strip >= minStrip, `${file}: a ${strip}px strip, expected the caption and the failure (≥ ${minStrip}px)`);
     }
     const index = JSON.parse(readFileSync(path.join(main.out, "index.json"), "utf8"));
@@ -1902,22 +2139,23 @@ async function selftest(dir) {
     );
     const jpgs = files.filter((f) => f.endsWith(".jpg"));
     check(
-      COMPOSITE ? jpgs.length === 2 : jpgs.length === 0,
+      COMPOSITE ? jpgs.length === 3 : jpgs.length === 0,
       `${jpgs.length} composites with --composite ${COMPOSITE ? "on" : "off"}`,
     );
 
-    // Before/after: every capture on both servers, joined under one strip.
+    // Before/after: every capture on both servers, joined under one strip — a
+    // frame capture's pair too.
     const ba = await run({
       preset,
       presetName: "selftest",
       origins: [before.origin, after.origin],
       locales: ["en"],
       viewports: ALL_VIEWPORTS,
-      only: ["focus"],
+      only: ["focus", "mail"],
       composite: false,
       out: path.join(dir, "before-after"),
     });
-    check(ba.results.length === 2, `before/after made ${ba.results.length} pairs, expected 2`);
+    check(ba.results.length === 4, `before/after made ${ba.results.length} pairs, expected 4`);
     for (const r of ba.results) {
       check(r.state === "ok", `before/after ${r.viewport} failed: ${r.error}`);
       if (r.state !== "ok") continue;
