@@ -11,7 +11,10 @@ reads as a host.
 **`return-target.ts` carries the page a visitor was on through every auth step** —
 sign-in by password or Google, provider sign-up, registration and the parent-PIN unlock.
 A target is the raw, locale-prefixed path and query the visitor asked for, travelling in
-the `redirect` query parameter.
+the `redirect` query parameter. Account recovery by email — a forgotten password or PIN —
+is not an auth step and carries no target: it ends at the sign-in page, because the
+emailed link is often opened later or on another device, and what the reader expects
+from it is their account back, not the page they set out for.
 
 - **The proxy builds it from the request, for every page**, and every bounce it makes to
   login or to the unlock page carries it. A request for an auth step carries on the target
