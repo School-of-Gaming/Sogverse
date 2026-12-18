@@ -13,7 +13,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/co
 import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { GTM_EVENTS } from "@/lib/gtm-events";
 import { gtmSignUpProduct } from "@/lib/gtm-sign-up";
-import { ROUTES } from "@/lib/constants/routes";
 import type { OAuthLoginError } from "@/lib/google-sign-in";
 import { readApiError } from "@/lib/api/json-response";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
@@ -26,6 +25,7 @@ import {
   type ProviderSignUpRequest,
 } from "@/services/users/provider-sign-up.contracts";
 import { resolveLocale, type SupportedLocale } from "@/lib/constants/locales";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import {
   RETURN_PARAM,
   authStepHref,
@@ -143,7 +143,7 @@ function VariantSwitch() {
       {t.rich("switchToParent", {
         link: (chunks) => (
           <Link
-            href={{ pathname: ROUTES.signUp, query: { as: "parent" } }}
+            href={authStepHref("signUp", null, { as: "parent" })}
             className="text-act hover:underline"
           >
             {chunks}
@@ -390,7 +390,7 @@ function ParentSignUp({
           event: GTM_EVENTS.accountCreated,
           event_id: eventId,
           ecommerce: await signUpProduct,
-          page_path: ROUTES.register,
+          page_path: AUTH_STEP_PAGES.register,
         });
         // Full-page: the response signed this browser in, and the browser's
         // Supabase client only learns that from a fresh document.

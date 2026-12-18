@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
-import { ROUTES } from "@/lib/constants/routes";
+import { authStepHref } from "@/lib/navigation/return-target";
 
 export function ForgotPasswordForm() {
   const t = useTranslations('auth');
@@ -68,7 +68,7 @@ export function ForgotPasswordForm() {
         </CardHeader>
         <CardFooter className="flex flex-col space-y-4">
           <Link
-            href={ROUTES.login}
+            href={authStepHref("login", null)}
             className={buttonVariants({ variant: "outline", className: "w-full" })}
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
@@ -111,7 +111,7 @@ export function ForgotPasswordForm() {
             {isLoading ? c('sending') : t('forgotPassword.sendResetLink')}
           </Button>
           <Link
-            href="/login"
+            href={authStepHref("login", null)}
             className="flex items-center justify-center text-sm text-muted-foreground hover:text-act"
           >
             <ArrowLeft className="mr-2 h-4 w-4" />

@@ -13,6 +13,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import { getClient } from "@/lib/supabase/client";
 import { ROUTES } from "@/lib/constants/routes";
+import { authStepHref, authStepUrl } from "@/lib/navigation/return-target";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -185,7 +186,7 @@ export function ResetPasswordForm() {
         <CardFooter>
           <Button
             className="w-full"
-            onClick={() => { window.location.href = ROUTES.login; }}
+            onClick={() => { window.location.href = authStepUrl("login", null); }}
           >
             {c('continue')}
           </Button>
@@ -213,7 +214,7 @@ export function ResetPasswordForm() {
             {t('resetPassword.requestNewLink')}
           </Button>
           <Link
-            href="/login"
+            href={authStepHref("login", null)}
             className="flex items-center justify-center text-sm text-muted-foreground hover:text-act"
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
@@ -279,7 +280,7 @@ export function ResetPasswordForm() {
             {committing ? t('resetPassword.updating') : t('resetPassword.resetButton')}
           </Button>
           <Link
-            href="/login"
+            href={authStepHref("login", null)}
             className="flex items-center justify-center text-sm text-muted-foreground hover:text-act"
           >
             <ArrowLeft className="mr-2 h-4 w-4" />

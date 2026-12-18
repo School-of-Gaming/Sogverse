@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { SENDER_NAME } from "@/lib/constants/brand";
 import { ROLE_DASHBOARD_PATHS, type UserRole } from "@/lib/constants/roles";
 import { ROUTES } from "@/lib/constants/routes";
+import { authStepHref } from "@/lib/navigation/return-target";
 import { AccountMenu } from "@/components/layout/account-menu";
 import { LocalePicker } from "@/components/layout/locale-picker";
 import {
@@ -198,7 +199,7 @@ export function Header({ navRole }: HeaderProps) {
       />
     ) : (
       <Link
-        href={ROUTES.login}
+        href={authStepHref("login", null)}
         // Not "Sign in": this reader already is. The label names what the trip
         // actually does for them — the login route bounces a signed-in visitor
         // onward to their own account — and it stays role-agnostic, because the
@@ -213,7 +214,7 @@ export function Header({ navRole }: HeaderProps) {
     )
   ) : (
     <Link
-      href={ROUTES.login}
+      href={authStepHref("login", null)}
       aria-label={c("signIn")}
       className="rounded-md focus:outline-none focus:ring-2 focus:ring-act"
     >

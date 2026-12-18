@@ -6,6 +6,7 @@ import { getTranslations } from "next-intl/server";
 import { RequestPasswordLinkButton } from "@/components/auth";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/lib/constants/routes";
+import { authStepHref } from "@/lib/navigation/return-target";
 import { redeemEmailVerificationToken } from "@/lib/email-verification.server";
 import { Heading } from "@sog/ui";
 
@@ -107,7 +108,7 @@ export default async function VerifyEmailPage({
             push it down the moment the mail went out. */}
         <RequestPasswordLinkButton email={email}>
           <Link
-            href={ROUTES.login}
+            href={authStepHref("login", null)}
             className="text-sm text-muted-foreground hover:text-act"
           >
             {c("signIn")}
@@ -133,7 +134,7 @@ export default async function VerifyEmailPage({
         </p>
       </div>
       <Link
-        href={verified ? ROUTES.login : ROUTES.settings}
+        href={verified ? authStepHref("login", null) : ROUTES.settings}
         className={buttonVariants()}
       >
         {verified ? t("goToDashboard") : t("goToSettings")}

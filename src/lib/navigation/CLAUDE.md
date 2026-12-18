@@ -33,7 +33,23 @@ the `redirect` query parameter.
   role's own dashboard root, so a parent bounced off `/parent` still meets the profile
   picker, and a page under another role's dashboard prefix, which the proxy would only
   send the role away from — a parent signing in from a gamer's club link lands on the
-  picker, where that gamer's page is reached from.
+  picker, where that gamer's page is reached from. The proxy judges a signed-in visitor
+  arriving on a sign-in page the same way, so they land where that sign-in would have.
+
+**A link or a redirect to an auth step is built by `authStepHref()` or `authStepUrl()`,
+or is `redirectToSignIn()`, and each takes the target it carries — `null` where it
+deliberately carries none.** The steps' paths are written only in `auth-steps.ts` (and
+the routing map, where every page's path is a key). `ROUTES` does not carry them, so the
+compiler refuses a link built from a route constant; and an ESLint rule refuses the path
+written as a string anywhere else under `src/` — a literal, a JSX attribute or any piece
+of a template, with or without a query after it. The config reads the rule's list out of
+`auth-steps.ts` with the TypeScript parser, so a new step is banned with no second edit,
+and it fails to load if that file stops being an object of string literals. Its unit test
+runs every step's path through the rule. `AUTH_STEP_PAGES` names a step's page for a use
+that sends nobody there — a list of pages, a page's own metadata, an analytics page path.
+What neither check reaches: a link built from `AUTH_STEP_PAGES`, a path assembled from
+pieces that are not each a step's path, a locale-prefixed path written out (`/fi/login`),
+and code outside `src/`.
 
 **Rule: a page that needs a signed-in visitor leaves the bounce to the proxy, or calls `redirectToSignIn()` where a server page must check for itself; a sign-in step reads its return target with `readReturnTarget()`.** They are the only code that carries the target and checks it stays on our own site, so a hand-built sign-in link drops the target and a hand-read parameter skips that check.
 

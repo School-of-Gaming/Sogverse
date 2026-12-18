@@ -293,6 +293,33 @@ describe("proxy", () => {
       expect(unlock.pathname).toBe("/fi/parent/unlock");
       expect(unlock.searchParams.get("redirect")).toBe(target);
     });
+
+    // The same judgement a fresh sign-in makes: a page under another role's
+    // dashboard is one the proxy would only send this role away from.
+    it("sends a signed-in parent to their dashboard for a gamer's page, where the PIN gate applies", async () => {
+      mockUser("customer");
+      const target = "/fi/gamer/clubs/7c1e4b2a-9d3f-4e8a-b6c5-1f0a2d3e4b5c";
+      const onLogin = await proxy(
+        createNextRequest(`/fi/login?redirect=${encodeURIComponent(target)}`),
+      );
+      const next = getRedirectUrl(onLogin);
+      expect(`${next.pathname}${next.search}`).toBe("/fi/parent");
+
+      const onDashboard = await proxy(createNextRequest(next.pathname));
+      expect(getRedirectUrl(onDashboard).pathname).toBe("/fi/parent/unlock");
+    });
+
+    it.each([
+      ["their own role's page", "/fi/parent/gamers/7c1e4b2a-9d3f-4e8a-b6c5-1f0a2d3e4b5c?tab=sessions"],
+      ["a shop page", "/fi/kauppa/5b0f1c2e-8d4a-4f6b-9c3e-2a7d1e0b4f58?date=2026-12-26"],
+    ])("sends a signed-in parent on to %s", async (_kind, target) => {
+      mockUser("customer");
+      const response = await proxy(
+        createNextRequest(`/fi/login?redirect=${encodeURIComponent(target)}`),
+      );
+      const url = getRedirectUrl(response);
+      expect(`${url.pathname}${url.search}`).toBe(target);
+    });
   });
 
   // --- Forgot password (public in BOTH auth states) ---

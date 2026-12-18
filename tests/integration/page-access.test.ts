@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { proxy } from "@/proxy";
 import { ROLE_DASHBOARD_PATHS } from "@/lib/constants/roles";
-import { ROUTES } from "@/lib/constants/routes";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { localizeInternalPath } from "@/lib/navigation/locale-path";
 import {
   RETURN_PARAM,
@@ -84,8 +84,8 @@ function sampleUrl(template: string): string {
   return `${localizeInternalPath(path, LOCALE)}${PROBE_QUERY}`;
 }
 
-const LOGIN_PATH = localizeInternalPath(ROUTES.login, LOCALE);
-const UNLOCK_PATH = localizeInternalPath(ROUTES.customer.unlock, LOCALE);
+const LOGIN_PATH = localizeInternalPath(AUTH_STEP_PAGES.login, LOCALE);
+const UNLOCK_PATH = localizeInternalPath(AUTH_STEP_PAGES.unlock, LOCALE);
 const PARENT_DASHBOARD_PATH = localizeInternalPath(ROLE_DASHBOARD_PATHS.customer, LOCALE);
 
 /**

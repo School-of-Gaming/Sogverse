@@ -16,7 +16,7 @@ import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { GTM_EVENTS } from "@/lib/gtm-events";
 import { gtmSignUpProduct } from "@/lib/gtm-sign-up";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
-import { ROUTES } from "@/lib/constants/routes";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { authStepHref } from "@/lib/navigation/return-target";
 import { resolveLocale } from "@/lib/constants/locales";
 import { REGISTER_WEAK_PASSWORD } from "@/services/users/parent-registration.contracts";
@@ -186,7 +186,7 @@ export function RegisterForm({
         event: GTM_EVENTS.accountCreated,
         event_id: eventId,
         ecommerce: await signUpProduct,
-        page_path: ROUTES.register,
+        page_path: AUTH_STEP_PAGES.register,
       });
 
       // The account exists but this browser is not signed in — the route used

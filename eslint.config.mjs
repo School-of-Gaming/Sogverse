@@ -7,6 +7,7 @@ import nextTs from "eslint-config-next/typescript";
 import security from "eslint-plugin-security";
 import i18next from "eslint-plugin-i18next";
 import eslintComments from "@eslint-community/eslint-plugin-eslint-comments";
+import ts from "typescript";
 
 /**
  * `.ts`/`.tsx` in a relative import specifier, banned in Sogverse's own source.
@@ -895,6 +896,86 @@ const sogverseColourBans = [
   ...noAbsentBorderColour,
 ];
 
+/**
+ * The auth steps' paths (`/login`, `/parent/unlock`, …), read from
+ * `src/lib/navigation/auth-steps.ts`, the one list of them.
+ *
+ * A link to an auth step goes through the navigation module's helpers, which
+ * make it state the return target it carries; `ROUTES` does not name the steps,
+ * so the compiler holds every link built from a route constant, and this list
+ * holds the other way in — the path written as a string. Read from the source
+ * rather than restated here, so a step added there is banned here with no
+ * second edit.
+ *
+ * The file is parsed with the TypeScript compiler, never imported: Node can
+ * load a `.ts` module only by type stripping, which warns on every lint run in
+ * a package with no module type. A list that changed shape would otherwise ban
+ * nothing while reading as a rule that holds, so anything but an object of
+ * string literals under that name fails the config.
+ */
+const AUTH_STEP_PATHS = (() => {
+  const file = join(dirname(fileURLToPath(import.meta.url)), "src", "lib", "navigation", "auth-steps.ts");
+  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+  let pages;
+  const find = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "AUTH_STEP_PAGES") {
+      pages = node.initializer;
+    } else {
+      ts.forEachChild(node, find);
+    }
+  };
+  find(source);
+  while (pages && (ts.isSatisfiesExpression(pages) || ts.isAsExpression(pages))) pages = pages.expression;
+  const paths = pages && ts.isObjectLiteralExpression(pages)
+    ? pages.properties.map((property) =>
+        ts.isPropertyAssignment(property) && ts.isStringLiteral(property.initializer)
+          ? property.initializer.text
+          : null)
+    : [];
+  if (paths.length === 0 || paths.includes(null)) {
+    throw new Error(`${file}: AUTH_STEP_PAGES must be an object of string literals for the auth-step link ban to read.`);
+  }
+  return paths;
+})();
+
+/**
+ * Sogverse's own lint rules, the ones no selector can express.
+ *
+ * `auth-step-link` reports a string naming an auth step's path — a literal, a
+ * JSX attribute, any piece of a template — with or without a query or a
+ * fragment after it. Such a string is a link or a redirect built by hand, and
+ * it drops the return target the visitor set out for.
+ *
+ * @type {import("eslint").ESLint.Plugin}
+ */
+const sogverseRules = {
+  rules: {
+    "auth-step-link": {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          spelled:
+            "An auth step is reached through authStepHref(), authStepUrl() or redirectToSignIn() from @/lib/navigation/return-target, which carry the return target: pass null where the link deliberately carries none. Code that names the step's page without sending anybody there uses AUTH_STEP_PAGES from @/lib/navigation/auth-steps.",
+        },
+      },
+      create(context) {
+        const check = (node, text) => {
+          if (AUTH_STEP_PATHS.includes(text.split(/[?#]/)[0])) {
+            context.report({ node, messageId: "spelled" });
+          }
+        };
+        return {
+          Literal: (node) => {
+            if (typeof node.value === "string") check(node, node.value);
+          },
+          TemplateElement: (node) => check(node, node.value.cooked ?? node.value.raw),
+        };
+      },
+    },
+  },
+};
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -976,6 +1057,17 @@ const eslintConfig = defineConfig([
         patterns: [...noTsExtensionImports, ...noNextFontOutsideLayout, ...noZodV4OutsideMcp, ...noServiceBarrelImports, ...noConstantsBarrelImports, ...noUtilsHubImports],
       }],
     },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    plugins: { sogverse: sogverseRules },
+    rules: { "sogverse/auth-step-link": "error" },
+  },
+  {
+    // The two files that must write the auth steps' paths: the one list of
+    // them, and the routing map, where every page's path is a key.
+    files: ["src/lib/navigation/auth-steps.ts", "src/i18n/pathnames.ts"],
+    rules: { "sogverse/auth-step-link": "off" },
   },
   {
     // Files directly under src/lib/, which also name the hub as `./utils`. The
@@ -1557,4 +1649,4 @@ export default eslintConfig;
  * the day a test goes red rather than the day a colour quietly stops being
  * enforced.
  */
-export { noAbsentBorderColour, noRawHeadingElements, noUnregisteredColourToken };
+export { noAbsentBorderColour, noRawHeadingElements, noUnregisteredColourToken, sogverseRules };

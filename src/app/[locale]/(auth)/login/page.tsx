@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { localizedPageMetadata } from "@/lib/metadata/localized-page";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { LoginForm } from "@/components/auth";
 import { isOAuthLoginError } from "@/lib/google-sign-in";
 import { readReturnTarget } from "@/lib/navigation/return-target";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
-  const shared = await localizedPageMetadata("/login", await getLocale());
+  const shared = await localizedPageMetadata(AUTH_STEP_PAGES.login, await getLocale());
   return {
     ...shared,
     title: t("pages.signIn"),

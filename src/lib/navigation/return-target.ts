@@ -1,5 +1,6 @@
 import { ROLE_DASHBOARD_PATHS, type UserRole } from "@/lib/constants/roles";
-import { ROUTES, type AppHrefObject } from "@/lib/constants/routes";
+import type { AppHrefObject } from "@/lib/constants/routes";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import {
   internalPathname,
@@ -51,24 +52,15 @@ export const RETURN_TARGET_HEADER = "x-return-target";
  */
 const RETURN_TARGET_MAX_LENGTH = 1500;
 
-/** The auth steps a link or a bounce sends a visitor to with a target. */
-const AUTH_STEP_ROUTES = {
-  login: ROUTES.login,
-  register: ROUTES.register,
-  registerGedu: ROUTES.registerGedu,
-  unlock: ROUTES.customer.unlock,
-} as const;
-
-export type AuthStep = keyof typeof AUTH_STEP_ROUTES;
+/** An auth step, by the name its page has in `AUTH_STEP_PAGES`. */
+export type AuthStep = keyof typeof AUTH_STEP_PAGES;
 
 /**
- * Every auth step's page: the steps above, and the provider sign-up page,
- * which a visitor reaches from the provider's callback rather than by a link,
- * carrying their target in the pending sign-up cookie. None is ever a return
- * target — landing on one after finishing it would start it over, and a
- * target inside a target is how bounces nest.
+ * Every auth step's page. None is ever a return target — landing on one after
+ * finishing it would start it over, and a target inside a target is how
+ * bounces nest.
  */
-const AUTH_STEP_PATHS: readonly string[] = [...Object.values(AUTH_STEP_ROUTES), ROUTES.signUp];
+const AUTH_STEP_PATHS: readonly string[] = Object.values(AUTH_STEP_PAGES);
 
 /**
  * The pages that sign a visitor in: every auth step's page but the unlock,
@@ -76,7 +68,7 @@ const AUTH_STEP_PATHS: readonly string[] = [...Object.values(AUTH_STEP_ROUTES), 
  * signed-out visitor may open them, and a signed-in one is sent on.
  */
 export const SIGN_IN_PATHS: readonly string[] = AUTH_STEP_PATHS.filter(
-  (path) => path !== AUTH_STEP_ROUTES.unlock,
+  (path) => path !== AUTH_STEP_PAGES.unlock,
 );
 
 /**
@@ -160,7 +152,7 @@ export function authStepUrl(
   target: string | null,
   { locale, query = {} }: { locale?: SupportedLocale; query?: Record<string, string> } = {},
 ): string {
-  const path = AUTH_STEP_ROUTES[step];
+  const path = AUTH_STEP_PAGES[step];
   const search = new URLSearchParams(stepQuery(target, query)).toString();
   return `${locale ? localizeInternalPath(path, locale) : path}${search ? `?${search}` : ""}`;
 }
@@ -171,7 +163,7 @@ export function authStepHref(
   target: string | null,
   query: Record<string, string> = {},
 ): AppHrefObject {
-  return { pathname: AUTH_STEP_ROUTES[step], query: stepQuery(target, query) };
+  return { pathname: AUTH_STEP_PAGES[step], query: stepQuery(target, query) };
 }
 
 /**

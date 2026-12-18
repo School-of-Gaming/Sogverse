@@ -422,16 +422,9 @@ export const ROUTES = {
   /** "Back to listing" URL — `/shop` with the type's category pre-selected. */
   shopBrowse: shopBrowseHref,
   docs: "/docs",
-  login: "/login",
-  register: "/register",
-  /** Public gedu self-registration page (the gedu analogue of /register). */
-  registerGedu: "/register-gedu",
-  /**
-   * Where a provider sign-in that found no account creates one, signed out:
-   * the OAuth callback hands it the pending sign-up cookie instead of a
-   * session. An auth route, so a signed-in visitor is sent to their dashboard.
-   */
-  signUp: "/sign-up",
+  // The auth steps' pages (login, registration, provider sign-up, the parent
+  // unlock) are not here: `src/lib/navigation/auth-steps.ts` holds them, so a
+  // link to one is built by the helper that makes it state its return target.
   forgotPassword: "/forgot-password",
   resetPassword: "/reset-password",
   // Landing page for the parent-PIN reset email link. Public (no session): the
@@ -920,9 +913,6 @@ export const ROUTES = {
      */
     gamer: (gamerId: string) =>
       ({ pathname: "/parent/gamers/[id]", params: { id: gamerId } }) as const,
-    // Lock gate: a customer session is redirected here until the parent PIN is
-    // entered (see src/proxy.ts and src/services/pin/CLAUDE.md).
-    unlock: "/parent/unlock",
     // Authenticated "Change PIN" flow, reached from the settings security card.
     // Gated like the rest of /parent — only an unlocked customer can reach it.
     changePin: "/parent/change-pin",

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { localizedPageMetadata } from "@/lib/metadata/localized-page";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { readPhoneFieldSetup } from "@/lib/phone-field-setup.server";
 import { RegisterGeduForm } from "@/components/auth";
 import { readReturnTarget } from "@/lib/navigation/return-target";
@@ -8,7 +9,7 @@ import { readReturnTarget } from "@/lib/navigation/return-target";
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
   return {
-    ...(await localizedPageMetadata("/register-gedu", await getLocale())),
+    ...(await localizedPageMetadata(AUTH_STEP_PAGES.registerGedu, await getLocale())),
     title: t("pages.registerGedu"),
     description: t("descriptions.registerGedu"),
   };

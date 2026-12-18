@@ -85,7 +85,7 @@ vi.mock("@/components/game-account", () => ({
 }));
 
 import { ProviderSignUpForm } from "@/components/auth/provider-sign-up-form";
-import { ROUTES } from "@/lib/constants/routes";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { localizeInternalPath } from "@/lib/navigation/locale-path";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 
@@ -259,7 +259,7 @@ describe("ProviderSignUpForm", () => {
           event: "sign_up",
           event_id: eventId,
           ecommerce: null,
-          page_path: ROUTES.register,
+          page_path: AUTH_STEP_PAGES.register,
         },
       ],
     ]);
@@ -333,7 +333,7 @@ describe("ProviderSignUpForm", () => {
 
       // In the page's own language: a reader mid-sign-up has no stored one.
       expect(window.location.href).toBe(
-        `${localizeInternalPath(ROUTES.login, "fi")}?error=${error}`,
+        `${localizeInternalPath(AUTH_STEP_PAGES.login, "fi")}?error=${error}`,
       );
       // Still busy: the document is about to unload.
       expect(submitButton().disabled).toBe(true);
@@ -351,7 +351,7 @@ describe("ProviderSignUpForm", () => {
       await submit();
 
       const login = new URL(window.location.href, "http://localhost");
-      expect(login.pathname).toBe(localizeInternalPath(ROUTES.login, "fi"));
+      expect(login.pathname).toBe(localizeInternalPath(AUTH_STEP_PAGES.login, "fi"));
       expect(login.searchParams.get("error")).toBe("sign_up_expired");
       expect(login.searchParams.get("redirect")).toBe("/fi/gedu/clubs/abc-123?groupId=g");
     });
@@ -367,7 +367,7 @@ describe("ProviderSignUpForm", () => {
         (anchor) => anchor.textContent === "alreadyExists",
       );
       expect(link?.getAttribute("href")).toBe(
-        `${ROUTES.login}?redirect=${encodeURIComponent("/fi/parent/billing")}`,
+        `${AUTH_STEP_PAGES.login}?redirect=${encodeURIComponent("/fi/parent/billing")}`,
       );
     });
 
@@ -384,7 +384,7 @@ describe("ProviderSignUpForm", () => {
         const link = [...view.container.querySelectorAll("a")].find(
           (anchor) => anchor.textContent === key,
         );
-        expect(link?.getAttribute("href")).toBe(ROUTES.login);
+        expect(link?.getAttribute("href")).toBe(AUTH_STEP_PAGES.login);
         // Sending again would be refused: the account exists.
         expect(submitButton().disabled).toBe(true);
         expect(window.location.href).toBe("http://localhost/");
@@ -428,7 +428,7 @@ describe("ProviderSignUpForm", () => {
     if (!link) throw new Error("no switch link");
     const url = new URL(link.getAttribute("href") ?? "", "https://internal.invalid");
     expect(link.textContent).toBe("switchToParent");
-    expect(url.pathname).toBe(ROUTES.signUp);
+    expect(url.pathname).toBe(AUTH_STEP_PAGES.signUp);
     expect(url.searchParams.get("as")).toBe("parent");
   });
 });

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { localizedPageMetadata } from "@/lib/metadata/localized-page";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { readPhoneFieldSetup } from "@/lib/phone-field-setup.server";
 import { RegisterForm } from "@/components/auth";
 import { readReturnTarget } from "@/lib/navigation/return-target";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
-  const shared = await localizedPageMetadata("/register", await getLocale());
+  const shared = await localizedPageMetadata(AUTH_STEP_PAGES.register, await getLocale());
   return {
     ...shared,
     title: t("pages.createAccount"),

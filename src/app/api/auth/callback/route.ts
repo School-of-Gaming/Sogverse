@@ -6,7 +6,6 @@ import {
   hasProviderVerifiedAddress,
 } from "@/lib/provider-identity.server";
 import { ROLE_POST_LOGIN_PATHS } from "@/lib/constants/roles";
-import { ROUTES } from "@/lib/constants/routes";
 import { isSupportedLocale } from "@/lib/constants/locales";
 import { getOrigin } from "@/lib/url";
 import {
@@ -19,7 +18,6 @@ import {
   readReturnTarget,
   signInTarget,
 } from "@/lib/navigation/return-target";
-import { localizeInternalPath } from "@/lib/navigation/locale-path";
 import {
   LOCALE_COOKIE_NAME,
   localeCookieOptions,
@@ -57,11 +55,6 @@ export async function GET(request: Request) {
 
   const localeParam = searchParams.get("locale");
   const locale = isSupportedLocale(localeParam) ? localeParam : null;
-
-  // In the button's language when it said one; otherwise a bare path the
-  // proxy localises.
-  const pagePath = (internal: string) =>
-    locale ? localizeInternalPath(internal, locale) : internal;
 
   const target = readReturnTarget(searchParams);
 
@@ -120,7 +113,9 @@ export async function GET(request: Request) {
       as: signUpAs,
       redirect: target,
       origin,
-      signUpPath: pagePath(ROUTES.signUp),
+      // In the button's language when it said one; otherwise a bare path the
+      // proxy localises. The target travels in the pending sign-up cookie.
+      signUpPath: authStepUrl("signUp", null, { locale: locale ?? undefined }),
       toLogin,
     });
   }

@@ -19,12 +19,14 @@ import {
   localizeInternalPath,
   normalizeExternalPath,
 } from "@/lib/navigation/locale-path";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import {
   RETURN_TARGET_HEADER,
   SIGN_IN_PATHS,
   authStepUrl,
   readReturnTarget,
   requestedTarget,
+  signInTarget,
   type AuthStep,
 } from "@/lib/navigation/return-target";
 import { isAdminOnlySurface, isPublicPage } from "@/lib/navigation/public-pages";
@@ -120,7 +122,7 @@ function isNonPagePath(pathname: string): boolean {
 function isPinExemptPath(pathname: string, isAuthRoute: boolean): boolean {
   if (isNonPagePath(pathname) || isAuthRoute) return true;
   const exempt = [
-    ROUTES.customer.unlock,
+    AUTH_STEP_PAGES.unlock,
     ROUTES.selectProfile,
     ROUTES.resetPin,
     ROUTES.verifyEmail,
@@ -727,10 +729,12 @@ export async function proxy(request: NextRequest) {
   }
 
   // A signed-in visitor on an auth route has nothing to sign in to: they go on
-  // to the target it carries, or to their dashboard. Whatever stands between
-  // them and the target — the PIN, the role — is the next request's to decide.
+  // to the target it carries, or to their dashboard, by the same judgement a
+  // fresh sign-in makes of the target — their own dashboard root or a page
+  // under another role's counts as none. Whatever stands between them and the
+  // target, such as the PIN, is the next request's to decide.
   if (userId && isAuthRoute && userRole) {
-    const target = readReturnTarget(request.nextUrl.searchParams);
+    const target = signInTarget(readReturnTarget(request.nextUrl.searchParams), userRole);
     return redirect(
       target === null
         ? localizedUrl(ROLE_DASHBOARD_PATHS[userRole])
