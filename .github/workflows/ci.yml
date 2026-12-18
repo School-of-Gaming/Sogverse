@@ -12,7 +12,9 @@ name: CI
 #      for promotion, prod runs OLD code against the NEW schema until someone
 #      notices. A deployment snapshots the gate list at creation time, so fixing
 #      the settings does not unstick an already-staged deployment; that needs a
-#      manual promote (`vercel promote <url>`).
+#      manual promote (`vercel promote <url>`). A deployment STAGED while every
+#      listed check finished green on GitHub is a different failure, with its own
+#      occurrence log: docs/investigations/vercel-promotion-gate-missed-check.md.
 #
 # Neither surfaces on dev — both only bite at the next merge into main, weeks
 # after the rename lands. (The e2e -> Build & Smoke conversion tripped both on
