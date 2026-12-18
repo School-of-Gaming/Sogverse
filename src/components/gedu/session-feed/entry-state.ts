@@ -95,10 +95,9 @@ export function isLiveEntry(entry: SessionFeedEntry, now: Date): boolean {
  * record of what happened, so a session that has not started cannot take one.
  * It gets the notes-only editor instead.
  *
- * This is why the predicate needs `now` at all. Editability used to be readable
- * off the kind alone, because the kind flipped at the start — the two questions
- * were the same question wearing one flag. They are separate now, and this is
- * the one that asks about the clock.
+ * This is why the predicate needs `now` at all. Editability cannot be read off
+ * the kind, which flips at the session's end, so this is the question that asks
+ * about the clock.
  *
  * **Phrased as "is live" rather than "has started", and the difference shows up
  * only on an incoherent pair.** Under the invariant above the two are the same
@@ -191,13 +190,13 @@ export function entryOwesCreations(
  *
  * A member is owed from when all three hold:
  *
- * - **On the session's register** — see {@link sessionRegister}. The owner's
+ * - **On the session's register** — see {@link sessionRegister}. The
  *   principle: *if a gamer was in the group at the time of the last session
  *   then that gedu owes that gamer a creation.* So a member placed into the
  *   group after the final session had already ended owes nothing and cannot
  *   reopen a finished run, and one card cannot omit somebody from its register
  *   and bill them for a creation in the next block down.
- * - **Marked present on it** (owner ruling, 2026-12-08). A gamer marked absent
+ * - **Marked present on it.** A gamer marked absent
  *   made nothing at the session the creation is the work of; an unmarked one
  *   owes nothing either, and leaves no hole, because the register keeps the
  *   session unfinished until everybody on it has a mark. It reads the entry's
@@ -231,15 +230,11 @@ export function creationsMembers(
  *   been written for the families, *and* (on an owed session) that report has
  *   been emailed to them. The target state, and the green check.
  *
- * **Every part is owed work, and that is a deliberate reversal.** The report
- * used to be optional: a session marked off with nothing written sat on a silent
- * middle rung, on the argument that a badge there would nag somebody for work
- * they did not owe. The family surfaces settled that argument the other way. The
- * report is what a parent opens their child's page to read — it *is* the
+ * **Every part is owed work, the report included.** The report is what a parent opens their child's page to read — it *is* the
  * product of the session as far as they are concerned — so a session nobody
  * wrote up is a session whose most visible half is missing, and the gedu's own
  * feed has to say so. The register still doubles as the ran-confirmation the
- * gedu is paid on; the report is now the other thing the platform asks for, and
+ * gedu is paid on; the report is the other thing the platform asks for, and
  * neither buys off the other.
  *
  * There is no third value, because the third thing a card can do is say nothing,
@@ -294,8 +289,7 @@ export type SessionCompleteness = "needs_attention" | "complete";
  * dashboard's SQL twin, and that same text is what the family page shows for
  * the session until the gedu revises it. The platform cannot tell a plan from
  * a write-up and does not try: updating the text after the session into what
- * actually happened is the gedu's professional responsibility (owner decision,
- * 2026-08-05). What the machine asks after is the field being non-empty;
+ * actually happened is the gedu's professional responsibility. What the machine asks after is the field being non-empty;
  * what fills it honestly is the job.
  *
  * **The third part — the report reaching the families — is asked of owed
@@ -314,8 +308,8 @@ export type SessionCompleteness = "needs_attention" | "complete";
  * force the SQL twin to grow its own notion of mailability to agree.
  *
  * **The fourth part — the creations — belongs to exactly one session of a
- * flagged run, and rides beside the email test for the same reason.** The
- * owner's framing is that creations are the *final session's* work: on a product
+ * flagged run, and rides beside the email test for the same reason.**
+ * Creations are the *final session's* work: on a product
  * that contractually requires one per member, that session is not finished until
  * every member on **that session's register** who is marked present on it and
  * still in the group has at least one (see {@link creationsMembers}) — the same
@@ -448,7 +442,7 @@ export function countEntriesNeedingAttention(
  * one place the rule lives**, the TypeScript twin of the database's
  * `group_placements_during`.
  *
- * The rule (owner, 2026-12-08): a gamer is on a session's register when their
+ * The rule: a gamer is on a session's register when their
  * placement in the group **overlaps** the session — placed before it ended, and
  * not moved out or gone before it started — because a gamer can arrive late or
  * leave early and still have attended. Both intervals are half-open,
@@ -770,10 +764,9 @@ export function editorStateFromEntry(entry: SessionFeedEntry): SessionEditorStat
 /**
  * Collapse the editor's working state into the draft it saves as.
  *
- * **It always produces a draft.** It used to refuse an incomplete sheet, and
- * that refusal cost more than it bought: the gedu who was interrupted halfway
- * through a roster saved *nothing*, so the three marks they had made were lost
- * and the next attempt started from zero. Partial marks travel through here
+ * **It always produces a draft.** Refusing an incomplete sheet would cost more
+ * than it bought: a gedu interrupted halfway through a roster would save
+ * *nothing*, losing the marks they had made. Partial marks travel through here
  * unchanged — the sparse map is the stored shape, so there is still no code
  * path that turns "unmarked" into a stored mark, and the entry it lands on goes
  * on flagging itself until the roster is finished.

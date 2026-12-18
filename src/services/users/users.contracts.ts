@@ -67,9 +67,8 @@ const userListProfile = z.object(
  * test parsing the database's own rows through this very schema is what proves
  * the shape describes the view rather than what somebody assumed it holds.
  *
- * Every field is one a list row renders or gates on, `sign_in` included —
- * the fact whose per-gamer lookup used to be thirty sequential keyed batches on
- * the end of the old whole-table read. It is nullable because the extension row
+ * Every field is one a list row renders or gates on, `sign_in` included, so
+ * no surface looks it up per gamer. It is nullable because the extension row
  * is a LEFT JOIN: a profile with the gamer role but no `gamer_profiles` row
  * contributes null rather than dropping the child from the family.
  */
@@ -92,8 +91,8 @@ export type UserListGamer = z.infer<typeof userListGamer>;
  * The two gedu standing flags are booleans rather than three-state, because the
  * view coalesces a missing `gedu_profiles` row to `false` — `role` is the
  * discriminator for whether either value means anything, and it is on the row
- * already. That is what retires the "we could not find out" state the surfaces
- * used to carry: a certification flag that rides along with the row it is about
+ * already. So the surfaces carry no "we could not find out" state: a
+ * certification flag that rides along with the row it is about
  * cannot be missing while the row is present.
  */
 export const userListEntry = userListProfile.extend({

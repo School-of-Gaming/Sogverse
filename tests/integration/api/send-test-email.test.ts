@@ -163,8 +163,8 @@ describe("POST /api/admin/send-test-email", () => {
   // -- Error handling --
 
   it("should return a generic 500 when the email provider fails", async () => {
-    // The provider's own message used to be returned to the client. It is now
-    // logged and answered generically — this route never opted into disclosure.
+    // The provider's own message is logged and answered generically — this
+    // route never opted into disclosure.
     mockAuthenticatedWithRole("admin");
     mockSendTransactionalEmail.mockRejectedValue(new Error("Brevo API error: 500 Internal Server Error"));
 

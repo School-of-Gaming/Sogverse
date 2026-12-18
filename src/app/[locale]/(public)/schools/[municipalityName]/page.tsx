@@ -51,10 +51,9 @@ interface MunicipalityPageData {
  * anchored at a site inside it. Format is filtered separately, downstream.
  *
  * Returns `null` — the page 404s — when the slug matches none of the
- * club-bearing municipalities. That is one condition where there used to be
- * two: the entries are derived from the clubs, so a real municipality with no
- * clubs simply is not among them and misses exactly as a nonsense slug does.
- * The 404 surface is unchanged. A genuine fetch error is deliberately *not*
+ * club-bearing municipalities. The entries are derived from the clubs, so a
+ * real municipality with no clubs simply is not among them and misses exactly
+ * as a nonsense slug does. A genuine fetch error is deliberately *not*
  * swallowed (unlike the /schools list's empty fallback): turning a transient DB
  * error into a 404 would mislead, so we let it surface to the error boundary.
  *
@@ -99,7 +98,7 @@ export async function generateMetadata({
 }: PageProps): Promise<Metadata> {
   const { municipalityName } = await params;
   const locale = await getLocale();
-  // Owner decision (Aug 2026): search engines and AI crawlers may discover
+  // Search engines and AI crawlers may discover
   // only the /shop browse surface — the entire /schools tree is noindex. These
   // products are only for families in this municipality; the page is public
   // so a forwarded link works, not so strangers can find it

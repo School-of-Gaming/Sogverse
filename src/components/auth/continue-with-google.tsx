@@ -12,10 +12,11 @@ import googleG from "@/assets/partners/google-g.svg";
 
 interface ContinueWithGoogleProps {
   /**
-   * The locale-prefixed internal path the callback should land on, or null to
-   * let it route by role. It still passes the callback's own allowlist.
+   * The form's return target, already resolved, or null to let the callback
+   * route by role. The callback resolves it again: it arrives there as a
+   * query anyone can write.
    */
-  next: string | null;
+  target: string | null;
   /** The account to create when the Google sign-in finds none. */
   as: SignUpAs;
   /** The language the form is read in, which the sign-up page is shown in. */
@@ -44,7 +45,7 @@ interface ContinueWithGoogleProps {
  * no event to hold back, and a freeze would only need undoing on failure.
  */
 export function ContinueWithGoogle({
-  next,
+  target,
   as,
   locale,
   disabled,
@@ -65,7 +66,7 @@ export function ContinueWithGoogle({
         provider: "google",
         options: {
           redirectTo: googleCallbackUrl(window.location.origin, {
-            next,
+            target,
             as,
             locale,
           }),

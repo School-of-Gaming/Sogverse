@@ -13,7 +13,7 @@ import { SchoolsBrowse } from "@/components/public/schools/schools-browse";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata.pages");
-  // Owner decision (Aug 2026): search engines and AI crawlers may discover
+  // Search engines and AI crawlers may discover
   // only the /shop browse surface — the entire /schools tree is noindex. The
   // tree is public for convenience, not because the offer is open: these
   // products are only for families living in the named municipalities, and

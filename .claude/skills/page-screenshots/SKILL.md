@@ -85,6 +85,21 @@ first screen with it showing.
   nothing the owner will review, however a run's widths are set. The tool does not
   enforce this — it cannot tell an admin-only surface from any other — so it is on the
   entry.
+- **A mail is shot from `/admin/testing`'s preview with `"capture": { "frame": … }`**, at
+  both widths: the app renders a mail only inside that dialog's frame, and this capture
+  photographs the frame's document alone and whole, at the capture's width, while the
+  tool drives the admin page itself at desktop size. The phone-width rule above does not
+  bar it, because the picture is the mail, read on phones, not the admin page. Steps: a
+  `select` of the template (`#template`, by its registry key or its label), then a click
+  on the Preview button (`admin.testing.preview`); the frame is
+  `{ "selector": "[role=dialog] iframe" }`. Leave the rest of the form untouched, so
+  every shot of a mail composes the same mail, except a select the change is about — a
+  variant (the staff or child copy), or the session report's photos, which default to
+  none — chosen by another `select` on its `#param-<key>`. The header's mark loads from
+  `NEXT_PUBLIC_SITE_URL`, which `.env.local` sets to port 3000, so start the server that
+  serves the mail with `NEXT_PUBLIC_SITE_URL=http://localhost:<port>` in its environment,
+  so the mark comes from the server being shot: otherwise it is whatever answers on port
+  3000, or a broken image when nothing does.
 
 ## Comparing and sharing
 
@@ -99,10 +114,12 @@ first screen with it showing.
 ## Previewing a branch
 
 The main checkout's dev server serves `dev`, so a branch is shot from its own server.
-Following `/worktree-flow` Phase 3: in the branch's worktree, pick a port nobody is on
-(check it is free; treat 3000–3002 as taken), start `npx next dev --turbopack -p <port>` in
-the background, and point `--base` at it — or pass `dev`'s server and the branch's to
-`--before-after`. Stop the server by port with a tree kill when done (Phase 5, step 3).
+Following `/worktree-flow` Phase 3: in the branch's worktree, bring its own stack up
+(`npm run db -- up`), pick a port nobody is on (check it is free; treat 3000–3002 as
+taken), start `npx next dev --turbopack -p <port>` in the background, and point `--base`
+at it. A before and after pair takes its before from the second worktree that phase
+sets up, never from the main checkout's server, whose database is not the rich seed.
+Stop the server by port with a tree kill when done (Phase 5, step 3).
 Never run `npm run dev`, and never touch a server you did not start. The first request to
 each route compiles it, so the first shots of a cold server are slow; that is not a
 failure. Output lives under `scripts/output/preview-export/` in the checkout the tool ran
@@ -122,4 +139,6 @@ from, so a worktree's is deleted with it — copy anything worth keeping out fir
   says — the focused section just under the header, the sheet fully open, the right
   language, the right viewer (a parent's dashboard has the children's sections; a
   signed-out header shows the sign-in icon).
+- A mail shot is the mail alone, top to bottom from its header mark to its footer, the
+  mark painted, and the template and variant its caption names.
 - After changing the tool, run `--selftest`, with and without `--composite`.

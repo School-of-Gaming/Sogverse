@@ -159,7 +159,7 @@ brand material):
   shows the parent's address.
 - That report pictures are only ever in-game screenshots, never photos of children. Nothing
   in the product limits what a Gedu attaches, and in-person clubs meet in rooms, so it is
-  not a rule we can state (Mikko, 3 Nov 2026). Say what is true: the pictures are of the
+  not a rule we can state. Say what is true: the pictures are of the
   lesson rather than of one child, and only that group's families see them.
 
 **Advertising, said exactly** (checked against the code, 2 Nov 2026). True: nothing about a
@@ -172,7 +172,7 @@ advertising" / "ei datankeräystä mainontaa varten" is not true as a blanket li
 child half, which is the one that matters to a worried parent: "Nothing about your child is
 ever shared with an advertising platform."
 
-**"A Gedu is in every lesson" is a promise we make to parents** (the owner, 3 Nov 2026), for
+**"A Gedu is in every lesson" is a promise we make to parents**, for
 clubs, camps and events alike, and the shortest, strongest safety sentence we own: use it.
 It is a staffing commitment rather than something the product enforces (checked against the
 code, 2 Nov 2026): a group has Gedus assigned, an absent Gedu's lesson is covered by a

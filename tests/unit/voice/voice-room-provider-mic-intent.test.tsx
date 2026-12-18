@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * The regression this file exists for: the local mic/camera on/off state is the
  * user's *intent*, and must never be re-derived from Daily's local track state.
  * A track that goes `interrupted` (device stalled at the OS/Bluetooth level)
- * used to flip the button to "muted" although Daily still counted the mic as
- * on — so the next click sent `setLocalAudio(true)`, a no-op, and the very next
- * Daily event flipped the button back. See src/components/voice/CLAUDE.md.
+ * must not flip the button to "muted" while Daily still counts the mic as
+ * on — the next click would send `setLocalAudio(true)`, a no-op, and the very
+ * next Daily event would flip the button back. See src/components/voice/CLAUDE.md.
  */
 
 // ---------- The fake call object ----------

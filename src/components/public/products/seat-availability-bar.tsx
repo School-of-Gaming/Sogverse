@@ -56,12 +56,15 @@ export function SeatAvailabilityBar({
 
   const remainingLabel = t("remaining", { count: left, total: seatCount });
 
+  // Spans throughout, laid out as blocks: the bar also sits inside a button
+  // (a trial date row in the date picker), where only phrasing content is
+  // valid.
   return (
-    <div className={cn("min-w-0 space-y-1", className)}>
+    <span className={cn("block min-w-0 space-y-1", className)}>
       {/* Fixed-height row: seats text on the left, full/waitlist indicator
           right-aligned. The min-height reserves the indicator's space so the
           component is the same height with or without one. */}
-      <div className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground">
+      <span className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground">
         {/* min-w-0 + truncate (not whitespace-nowrap): the chip beside this is
             shrink-0, so when a locale makes both long ("0 / 8 places restantes"
             + "Liste d'attente") something must lose width — it has to be this
@@ -80,24 +83,24 @@ export function SeatAvailabilityBar({
             {t("waitlistAvailable")}
           </StatusChip>
         )}
-      </div>
+      </span>
 
-      <div
-        className="h-1.5 w-full overflow-hidden rounded-full bg-lifted"
+      <span
+        className="block h-1.5 w-full overflow-hidden rounded-full bg-lifted"
         role="progressbar"
         aria-label={remainingLabel}
         aria-valuenow={left}
         aria-valuemin={0}
         aria-valuemax={seatCount}
       >
-        <div
+        <span
           className={cn(
-            "h-full rounded-full transition-[width] duration-500",
+            "block h-full rounded-full transition-[width] duration-500",
             barColor,
           )}
           style={{ width: `${pct}%` }}
         />
-      </div>
-    </div>
+      </span>
+    </span>
   );
 }

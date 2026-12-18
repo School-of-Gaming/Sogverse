@@ -100,7 +100,8 @@ export type PreviewScenario =
   | "free-event"
   | "event-parents-only"
   | "event-both-audiences"
-  | "event-over";
+  | "event-over"
+  | "trial-open";
 
 // Which signed-in shape the panel renders against. `signed-out` → the auth
 // overlay (sign in / create account); `no-gamers` → a `ready` customer whose
@@ -647,6 +648,18 @@ const SCENARIOS: Record<PreviewScenario, ScenarioConfig> = {
     auth: "signed-in-with-gamers",
     state: { kind: "closed_post" },
   },
+  "trial-open": {
+    // A trial: free by schema, weekly like a club, with its cap per session.
+    // The counts carry the roomiest session's seats, as the live counts do.
+    label: "Free session — capped, open",
+    productType: "trial",
+    billingMode: "free",
+    seatCount: 8,
+    waitlistEnabled: false,
+    priceCentsEur: null,
+    auth: "signed-in-with-gamers",
+    state: { kind: "open", seatCount: 8, seatsLeft: 5, waitlistEnabled: false },
+  },
 };
 
 // Render order for the UI Components grid. Explicit (rather than `Object.keys`)
@@ -677,6 +690,7 @@ const SCENARIO_ORDER: PreviewScenario[] = [
   "event-parents-only",
   "event-both-audiences",
   "event-over",
+  "trial-open",
 ];
 
 // Subsection heading per product type (the type context the short labels omit).
@@ -766,6 +780,7 @@ const SCENARIO_ART: Partial<Record<PreviewScenario, string>> = {
   "event-both-audiences": DEMO_ART.park,
   "event-parents-only": DEMO_ART.racetrack,
   "free-event": DEMO_ART.racetrack,
+  "trial-open": DEMO_ART.terrain,
 };
 
 /**
@@ -803,12 +818,12 @@ export interface ShopCatalogEntry {
    * full-width row. So the showcase grid carries names a shop would actually
    * ship (varied, so the grid does not read as one club ten times), and the
    * scenario descriptor moves down into `descriptionOverride` where it is still
-   * legible but is no longer pretending to be a product name.
+   * legible but is not pretending to be a product name.
    */
   nameOverride: string;
   /**
    * The card's short description, and where each card says which fixture it is
-   * — the job the name suffix used to do, moved somewhere it does not distort
+   * — the job the name suffix does in other scenes, moved somewhere it does not distort
    * what is being judged.
    */
   descriptionOverride: string;
@@ -840,9 +855,9 @@ export interface ShopCatalogEntry {
  * - the free capped club tagged, because a Free chip in the footer and a tag
  *   chip on the image are two chips on one card;
  * - the family event tagged, which is the fullest card the design produces: a
- *   tag bottom-left and an audience badge top-right, both over a bright photo;
- * - the parents-only club and event untagged, so the top-right slot is seen
- *   carrying a badge with no tag opposite it;
+ *   tag on a bright photo and its audience among the facts;
+ * - the parents-only club and event untagged, so the facts are seen naming
+ *   the audience with nothing on the picture;
  * - the not-yet-started club un-imaged **but tagged**, which is the nastiest
  *   combination on the page: a chip over the muted fallback banner rather than
  *   over a photograph, and the one most likely to read badly;
@@ -862,7 +877,7 @@ export const SHOP_SCENE_TAGGED_CATALOG: readonly ShopCatalogEntry[] = [
     slug: "consumer-club",
     nameOverride: "Minecraft Redstone Club",
     descriptionOverride:
-      "Paid monthly club, open, ages 8–12 in the top-right slot. The ordinary card, and the one everything else is a deviation from.",
+      "Paid monthly club, open, ages 8–12 among the facts. The ordinary card, and the one everything else is a deviation from.",
   },
   {
     slug: "consumer-club-free",
@@ -886,7 +901,7 @@ export const SHOP_SCENE_TAGGED_CATALOG: readonly ShopCatalogEntry[] = [
     slug: "consumer-club-parents-only",
     nameOverride: "Vanhempien peli-ilta · Parents' Gaming Evening",
     descriptionOverride:
-      "For parents only: the top-right slot carries the audience badge, no age range anywhere, and nothing opposite it bottom-left.",
+      "For parents only: the facts name the audience in place of an age range, and the picture carries nothing.",
   },
   {
     slug: "camp-open",
@@ -904,19 +919,25 @@ export const SHOP_SCENE_TAGGED_CATALOG: readonly ShopCatalogEntry[] = [
     slug: "event-both-audiences",
     nameOverride: "Pokémon GO -perheretki · Family Outing",
     descriptionOverride:
-      "The fullest card the design makes: a tag bottom-left and the families badge top-right, both over the bright art. Its age range yields the slot to the badge, exactly as the live card decides it.",
+      "The fullest card the design makes: a tag on the bright art, and the families audience among the facts in place of its age range, exactly as the live card decides it.",
   },
   {
     slug: "event-parents-only",
     nameOverride: "Vanhempainilta · Parents' Evening",
     descriptionOverride:
-      "For parents only, and free. No tag, no age, one badge on a dark photo — the sparsest the media block ever gets.",
+      "For parents only, and free. No tag and no age, on a dark photo: the sparsest the card ever gets.",
   },
   {
     slug: "free-event",
     nameOverride: "Friday Night Mario Kart",
     descriptionOverride:
-      "Free and untagged: the age range has the top-right slot to itself, and the Free chip sits in the footer beneath it.",
+      "Free and untagged: the age range among the facts, and the Free chip in the footer.",
+  },
+  {
+    slug: "trial-open",
+    nameOverride: "Minecraft Redstone Club: free session",
+    descriptionOverride:
+      "A trial, in the section that leads the shop: it leads with its weekly time like a club and says Free.",
   },
 ];
 
@@ -1304,14 +1325,9 @@ function buildAuthState(
 ): AuthState {
   const audience = audienceOf(config);
   if (config.auth === "signed-out") {
-    // The fixture's own detail scene, carried the way the live page carries
-    // it: as the href object's query rather than a hand-encoded string.
-    const query = { redirect: detailScenePath };
-    return {
-      kind: "unauthenticated",
-      signInHref: { pathname: "/login", query },
-      createAccountHref: { pathname: "/register", query },
-    };
+    // The fixture's own detail scene, the page the live panel's sign-in links
+    // return to.
+    return { kind: "unauthenticated", returnPath: detailScenePath };
   }
 
   const hasGamers = config.auth === "signed-in-with-gamers";

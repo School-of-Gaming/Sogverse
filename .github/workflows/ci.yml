@@ -241,8 +241,36 @@ jobs:
       - name: Keep the seed out of the database supabase start creates
         run: printf '%s\n' '' '[db.seed]' 'enabled = false' >> supabase/config.toml
 
+      # Supabase's four fixed ports sit inside the range the kernel hands out to
+      # outgoing connections (32768-60999), and the start below downloads six images
+      # immediately before it binds the database's port. An outgoing connection that
+      # was given 54322 makes that bind fail with "address already in use" though
+      # nothing listens there. Reserving the ports takes them out of the kernel's
+      # automatic assignment; a program that asks for one by number, as Docker does,
+      # still gets it.
+      #
+      # That cause is inferred, never observed: the bind failed on 2026-10-23 and
+      # 2026-12-16, twice in 2,482 runs, on runners that were gone before anyone
+      # could look. So:
+      # - What disproves it: the same error, on any of these ports, in a run where
+      #   this step succeeded. The kernel never gives a reserved port to an outgoing
+      #   connection, so the cause is then something else, and the step after the
+      #   start prints what holds the ports for whoever reads that run.
+      # - What confirms it: only a long absence. At two in 2,482, about 3,700 runs
+      #   with no such failure leave a one-in-twenty chance that it was luck, which
+      #   is some fourteen months at 2026's pace of nine runs a day.
+      - name: Reserve Supabase's ports from outgoing connections
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321-54324
+
       - name: Start local Supabase
+        id: supabase-start
         run: supabase start -x edge-runtime,studio,imgproxy,vector,logflare,realtime,postgres-meta,mailpit --ignore-health-check
+
+      - name: Show what holds Supabase's ports when the start fails
+        if: failure() && steps.supabase-start.conclusion == 'failure'
+        run: |
+          sysctl net.ipv4.ip_local_reserved_ports
+          sudo ss -H -tanp | grep -E ':5432[1-4]([^0-9]|$)' || echo "No socket is on 54321-54324 now."
 
       # `gen types --db-url` below runs a postgres-meta container on demand and
       # pulls it from public.ecr.aws whatever SUPABASE_INTERNAL_IMAGE_REGISTRY says,

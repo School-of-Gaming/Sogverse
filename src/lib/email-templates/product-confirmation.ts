@@ -112,8 +112,8 @@ import type { DeliveryMode, ProductTopic, ProductType } from "@/types";
  * whole mail.
  *
  * **`external` and `free` are two different price shapes, not one.** Both cost
- * the family nothing at our till, and the mail used to collapse them into
- * `free` on exactly that reasoning. It was wrong in the reader's hands: most
+ * the family nothing at our till, but collapsing them into `free` on that
+ * reasoning would be wrong in the reader's hands: most
  * municipalities run their clubs at no charge to families, but some levy a
  * small fee of their own, and a parent who has already been told that by their
  * municipality reads our "Free" as a contradiction of something they know.

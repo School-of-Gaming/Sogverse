@@ -112,9 +112,8 @@ export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 
 /**
  * The single definition of everything that varies per locale. Nothing
- * downstream keeps a parallel map — the Stripe checkout and billing-portal
- * routes used to hand-maintain one each, and a new locale meant remembering
- * both.
+ * downstream keeps a parallel map, the Stripe checkout and billing-portal
+ * routes included, so a new locale is added here and nowhere else.
  *
  * Keep the entries in `SUPPORTED_LOCALES` order (the compiler enforces that the
  * key *sets* match; only the order is on the author).

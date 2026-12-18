@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import type { SlackEphemeralReply } from "@/lib/substitution-notifications/slack-message";
 
 /**
  * Calling Slack's Web API as this environment's bot.
@@ -180,6 +181,51 @@ export async function updateSlackMessage(
     text: message.text,
     blocks: message.blocks,
   });
+}
+
+/**
+ * Post a Block Kit message to one person in a channel: an
+ * ephemeral, which only they see and which is gone when Slack is reloaded. The
+ * way to answer somebody with no `response_url` in hand — a modal's
+ * submission carries none. The bot has to be in the channel.
+ */
+export async function postSlackEphemeral(
+  channel: string,
+  user: string,
+  message: SlackBlocksMessage,
+): Promise<void> {
+  await slackCall("chat.postEphemeral", {
+    channel,
+    user,
+    text: message.text,
+    blocks: message.blocks,
+  });
+}
+
+/**
+ * Open a modal. The `trigger_id` comes from the command or press that asked
+ * for it, and Slack lets it be spent for three seconds only.
+ */
+export async function openSlackView(triggerId: string, view: unknown): Promise<void> {
+  await slackCall("views.open", { trigger_id: triggerId, view });
+}
+
+/**
+ * Redraw an open modal. No `hash` is sent, so Slack applies every update and
+ * the last one to arrive wins. What a person has typed or picked survives in
+ * every input block whose `block_id` and element `action_id` the new view keeps.
+ */
+export async function updateSlackView(viewId: string, view: unknown): Promise<void> {
+  await slackCall("views.update", { view_id: viewId, view });
+}
+
+/** Answer through the `response_url`; a failure there has nowhere left to go but the log. */
+export async function respond(responseUrl: string, reply: SlackEphemeralReply): Promise<void> {
+  try {
+    await respondViaResponseUrl(responseUrl, reply);
+  } catch (error) {
+    console.error("Slack response_url refused:", error);
+  }
 }
 
 /**

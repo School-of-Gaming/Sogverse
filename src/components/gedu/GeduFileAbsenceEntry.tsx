@@ -47,7 +47,7 @@ import { formatDate, formatDateOnly, formatTimeRange } from "@/lib/date-format";
  * page carries it for the reader who arrived here *because* they cannot make
  * something. Neither is louder than it has to be — filing an absence is rare,
  * and the act colour on this page belongs to "Offer to substitute", which is
- * what the page is actually asking of whoever is reading it *(owner, 2026-09)*.
+ * what the page is actually asking of whoever is reading it.
  *
  * **Two steps, one form.** Step one is the picker, and it follows the same
  * shape every picker over products does: each row carries what tells
@@ -318,7 +318,7 @@ export function GeduFileAbsenceEntry({
  * **Five weekly clubs over a term is sixty-odd rows, and almost every absence
  * is in the next fortnight** — somebody is ill tomorrow, or has something on
  * next Tuesday. So the list opens on this week and next, and the rest is one
- * press away *(owner, 2026-09)*. The reveal appends **below** what is already
+ * press away. The reveal appends **below** what is already
  * on screen, which is the one direction the layout rule asks nothing for, and
  * nothing about it is animated.
  *

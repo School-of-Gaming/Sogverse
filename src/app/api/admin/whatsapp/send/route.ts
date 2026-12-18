@@ -25,9 +25,9 @@ export const POST = defineRoute({
   body: requestSchema,
   response: sendWhatsAppResponse,
 
-  // The Graph client throws on a non-OK response, and that message used to be
-  // returned to the admin as a 500 body — incidental forwarding of a third
-  // party's error text. It is now logged and answered generically.
+  // The Graph client throws on a non-OK response, and that message is logged
+  // and answered generically rather than forwarding a third party's error text
+  // to the admin.
 
   handler: async ({ supabase, body: { to, body } }) => {
     const { messageId } = await sendWhatsAppMessage(to, { type: "text", body });
@@ -39,7 +39,7 @@ export const POST = defineRoute({
     // even if it tried.
     //
     // Failures are logged rather than thrown — under RLS a DB refusal here is
-    // a real signal (it used to be near-impossible under service role), so it
+    // a real signal, so it
     // must not be swallowed silently.
     const now = new Date().toISOString();
 

@@ -211,9 +211,9 @@ describe("ProductsService.listVisibleByTypes", () => {
 
   // The browse listing is the anon-readable one — an unauthenticated `/shop`
   // visitor is handed exactly what it selects — so what it does *not* ask for
-  // is worth pinning. `*` used to publish the per-session operating fees and
+  // is worth pinning. `*` would publish the per-session operating fees and
   // the creating admin's id to the open web, and `product_translations(*)`
-  // shipped the authored long description (markdown, once per locale) to a
+  // would ship the authored long description (markdown, once per locale) to a
   // grid of one-line cards. The compiler catches a browse surface reading a
   // column that is gone; only this catches the select quietly widening again.
   it("asks for no column a browse card does not render", async () => {

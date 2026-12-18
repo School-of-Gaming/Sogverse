@@ -66,9 +66,8 @@ export type MaybeInertHrefObject = AppHrefObject | typeof INERT_HREF;
 // types a wrapped `Link`'s href against the pathnames map's keys, and a dynamic
 // route has to be passed as `{ pathname, params }` rather than a built string —
 // which is exactly what makes the compiler surface a missed call site instead
-// of shipping a `[id]` in someone's address bar. A builder that used to bake a
-// query string into its return value carries it as the href object's separate
-// `query` field.
+// of shipping a `[id]` in someone's address bar. A builder whose URL carries a
+// query string carries it as the href object's separate `query` field.
 //
 // **String variants carry a `Path` suffix and exist only where a string is
 // genuinely needed** — an absolute URL built server-side for an email or for
@@ -227,14 +226,16 @@ function publicProductHref(productId: string) {
  * reads there as a selection of one. The `category` query param name and values
  * mirror `shop-categories.ts` (the parser) — keep the two in sync.
  *
- * `municipality_club` and `trial` are the types the shop has no category for,
- * so they fall back to the bare `/shop`. A muni club opened from its `/schools/<slug>` listing
+ * `municipality_club` is the one type the shop has no category for, so it
+ * falls back to the bare `/shop`. A muni club opened from its `/schools/<slug>` listing
  * overrides the back link to return there (see the municipality branch in
  * `product-detail-page-body.tsx`); this fallback only applies to a muni club
  * reached by a bare `/shop/<id>` link with no municipality context.
  */
 function shopBrowseHref(productType: ProductType) {
   switch (productType) {
+    case "trial":
+      return { pathname: "/shop", query: { category: "trials" } } as const;
     case "consumer_club":
       return { pathname: "/shop", query: { category: "clubs" } } as const;
     case "camp":
@@ -242,7 +243,6 @@ function shopBrowseHref(productType: ProductType) {
     case "event":
       return { pathname: "/shop", query: { category: "events" } } as const;
     case "municipality_club":
-    case "trial":
       return { pathname: "/shop" } as const;
   }
 }
@@ -422,16 +422,9 @@ export const ROUTES = {
   /** "Back to listing" URL — `/shop` with the type's category pre-selected. */
   shopBrowse: shopBrowseHref,
   docs: "/docs",
-  login: "/login",
-  register: "/register",
-  /** Public gedu self-registration page (the gedu analogue of /register). */
-  registerGedu: "/register-gedu",
-  /**
-   * Where a provider sign-in that found no account creates one, signed out:
-   * the OAuth callback hands it the pending sign-up cookie instead of a
-   * session. An auth route, so a signed-in visitor is sent to their dashboard.
-   */
-  signUp: "/sign-up",
+  // The auth steps' pages (login, registration, provider sign-up, the parent
+  // unlock) are not here: `src/lib/navigation/auth-steps.ts` holds them, so a
+  // link to one is built by the helper that makes it state its return target.
   forgotPassword: "/forgot-password",
   resetPassword: "/reset-password",
   // Landing page for the parent-PIN reset email link. Public (no session): the
@@ -468,44 +461,30 @@ export const ROUTES = {
    * enrollment, and the parent PIN (it is not PIN-exempt in the proxy). It sits
    * outside the role prefixes on purpose, so a parent signed in as their own
    * child reaches it — and is asked to switch back — rather than being bounced
-   * to the child's dashboard. The id is in the path, not the query, because the
-   * proxy's login and unlock bounces keep only the pathname.
+   * to the child's dashboard.
    *
    * Nothing happens on the GET; cancelling is a POST behind a button.
    */
-  cancelEnrollment: (enrollmentId: string) =>
-    ({ pathname: "/cancel/[id]", params: { id: enrollmentId } }) as const,
-  /** The string form, for the absolute URL synced to Klaviyo. */
   cancelEnrollmentPath: (enrollmentId: string) => `/cancel/${enrollmentId}`,
   selectProfile: "/select-profile",
   /**
-   * Where Supabase Auth's OAuth server sends an admin to approve an AI app
-   * connecting to the MCP endpoint, carrying `?authorization_id=`. The path is
-   * fixed by `[auth.oauth_server]` in `supabase/config.toml` (and the hosted
-   * projects' Auth settings), so it is not translated. Public to the proxy,
-   * because the proxy's login bounce keeps only the pathname and would drop the
-   * id; the page gates itself.
-   */
-  oauthConsent: "/oauth/consent",
-  /**
    * Where the Discord bot's `/link` reply sends a Gedu or an admin to link
-   * their Discord account, carrying the one-time `?token=`. Public to the proxy
-   * for the same reason as `oauthConsent`: its login bounce would drop the
-   * token. The page gates itself, and only its button spends the token.
+   * their Discord account, carrying the one-time `?token=`. Signed-in only; the
+   * page refuses anyone but a Gedu or an admin, and only its button spends the
+   * token.
    */
   linkDiscord: "/link-discord",
   /**
    * Where the Slack app's link command sends an admin to link their Slack
-   * account, carrying the one-time `?token=`. Public to the proxy for the same
-   * reason as `linkDiscord`; the page gates itself to admins, and only its
-   * button spends the token.
+   * account, carrying the one-time `?token=`. Signed-in only; the page refuses
+   * anyone but an admin, and only its button spends the token.
    */
   linkSlack: "/link-slack",
   /**
    * Public identity page — who School of Gaming is, what Yty is, and the
    * public FAQ. Reached from the header in both auth states: it is the one
-   * page carrying this copy, and the home page it used to live on is
-   * unreachable for a signed-in reader (the proxy bounces `/` to their
+   * page carrying this copy, because the home page is unreachable for a
+   * signed-in reader (the proxy bounces `/` to their
    * dashboard).
    *
    * Deliberately **not** PIN-exempt: a locked customer session meets the
@@ -917,8 +896,7 @@ export const ROUTES = {
      * voice room and the Minecraft Education password reset, both shared by
      * admins and certified gedus. The gedu half lives on their dashboard's
      * Tools section rather than at a URL of its own; a gedu has no sidebar to
-     * reach one with. `/admin/voice` used to hold the room card and now only
-     * redirects here.
+     * reach one with. `/admin/voice` redirects here.
      */
     tools: "/admin/tools",
     uiComponents: "/admin/ui-components",
@@ -935,9 +913,6 @@ export const ROUTES = {
      */
     gamer: (gamerId: string) =>
       ({ pathname: "/parent/gamers/[id]", params: { id: gamerId } }) as const,
-    // Lock gate: a customer session is redirected here until the parent PIN is
-    // entered (see src/proxy.ts and src/services/pin/CLAUDE.md).
-    unlock: "/parent/unlock",
     // Authenticated "Change PIN" flow, reached from the settings security card.
     // Gated like the rest of /parent — only an unlocked customer can reach it.
     changePin: "/parent/change-pin",

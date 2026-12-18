@@ -154,8 +154,7 @@ function absentOnly(
 /**
  * The question asked before a gedu who did not offer is seated.
  *
- * **It asks for no reason**, and that is the owner's ruling rather than an
- * omission: the request exists, so the gedu has already said why, and the
+ * **It asks for no reason**, deliberately, not an omission: the request exists, so the gedu has already said why, and the
  * write leaves what is on the row alone when it is given nothing. The reason
  * is on this page's document, so it is shown back here as it stands — read
  * only — which is what tells the admin nothing is being asked again.

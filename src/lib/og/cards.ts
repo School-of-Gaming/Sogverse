@@ -64,7 +64,7 @@ export function cardLocaleOf(request: Request): SupportedLocale {
 }
 
 /**
- * The card's own caching, which the file convention used to provide for free.
+ * The card's own caching, which Next's file convention would otherwise provide.
  * An `ImageResponse` is expensive (satori lays the card out and resvg rasterises
  * it) and its content changes only when we deploy new copy, so a crawler must
  * never be the thing that renders one twice.

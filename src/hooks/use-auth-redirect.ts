@@ -1,35 +1,37 @@
 "use client";
 
 import { useState } from "react";
-import { resolveSafeRedirect } from "@/lib/navigation/post-auth-redirect";
+import { ROLE_POST_LOGIN_PATHS, type UserRole } from "@/lib/constants/roles";
+import { completeAuthStep, signInTarget } from "@/lib/navigation/return-target";
 
 /**
- * Manages the redirect-after-auth flow (e.g. user clicks Buy → login/register → checkout).
+ * The navigation that ends a sign-in form (e.g. a visitor opens a gated page →
+ * login or register → that page).
  *
- * **The raw `?redirect=` is passed in, not read here.** Reading it with
- * `useSearchParams()` would make every auth form a search-params consumer, and
- * in the App Router that forces the form under a `<Suspense>` boundary whose
- * *fallback* is what the server prerenders — so the page shipped a grey
- * placeholder and only built the real form after hydration. The pages read the
- * param server-side from their own `searchParams` and hand it down, which costs
- * one prop and buys a fully server-rendered form.
+ * **The target is passed in, already resolved, not read here.** Reading it
+ * with `useSearchParams()` would make every auth form a search-params
+ * consumer, and in the App Router that forces the form under a `<Suspense>`
+ * boundary whose *fallback* is what the server prerenders — so the page
+ * shipped a grey placeholder and only built the real form after hydration. A
+ * sign-in page reads it server-side from its own `searchParams` with
+ * `readReturnTarget()` and hands it down, which costs one prop and buys a fully
+ * server-rendered form; the provider sign-up page hands down the one its signed
+ * pending sign-up cookie carries, which the callback read the same way.
  *
  * Returns:
- * - `status`: a user-facing message like "Redirecting to checkout..." (or null)
- * - `safeRedirect`: the `?redirect=` once it has passed the post-auth allowlist, or null
- * - `navigateAfterAuth`: call this after successful login/signup with a fallback path
+ * - `status`: a user-facing message like "Redirecting..." (or null)
+ * - `completeSignIn`: call this once the account is signed in, with its role
  */
-export function useAuthRedirect(redirect: string | null) {
+export function useAuthRedirect(resolvedTarget: string | null) {
   const [status, setStatus] = useState<string | null>(null);
 
-  const safeRedirect = resolveSafeRedirect(redirect);
-
-  const navigateAfterAuth = (fallbackPath: string) => {
-    if (safeRedirect) {
+  const completeSignIn = (role: UserRole) => {
+    const destination = signInTarget(resolvedTarget, role);
+    if (destination) {
       setStatus("Redirecting...");
     }
-    window.location.href = safeRedirect || fallbackPath;
+    completeAuthStep(destination, ROLE_POST_LOGIN_PATHS[role]);
   };
 
-  return { redirect, safeRedirect, status, navigateAfterAuth };
+  return { status, completeSignIn };
 }

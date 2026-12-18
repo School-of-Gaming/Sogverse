@@ -33,8 +33,7 @@
  *    therefore reads the identity back and fails loudly if it did not move.
  * 2. **`public.profiles`.** Nothing syncs it from `auth.users`; the profile took
  *    the address once, when the account was created. `service_role` does hold
- *    UPDATE on the column, so both writes happen here and the psql step the
- *    procedure used to require is gone.
+ *    UPDATE on the column, so both writes happen here.
  *
  * Auth goes **first**, because it is the only write that enforces uniqueness
  * and so the only one that can legitimately fail. If it fails, `profiles` has

@@ -35,9 +35,9 @@ import { confirmationRecipientEmail } from "./confirmation-recipient";
 // complete on first paint. The one case that can't is a paid signup whose
 // webhook has not landed yet — see the finalizing branch below.
 
-// Owner decision (Aug 2026): search engines and AI crawlers may discover only
+// Search engines and AI crawlers may discover only
 // the /shop browse surface. A crawler arriving here without params only ever
-// sees the fallback, but the ruling is a static rule, so it applies here too.
+// sees the fallback, but the rule is static, so it applies here too.
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };

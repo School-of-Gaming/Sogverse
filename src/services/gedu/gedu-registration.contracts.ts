@@ -46,8 +46,7 @@ export const registerGeduBody = z.object({
    * — `undefined`, which `.optional()` takes — and that is the path actually
    * exercised. A surface that instead posts `''` is equally fine: the shared
    * value schemas normalize and collapse an empty field to `null`, which is the
-   * same "there is no name here" every other write path sends. Between them they
-   * cover the sentinel this body used to spell out with a union of its own.
+   * same "there is no name here" every other write path sends.
    */
   minecraftUsername: minecraftUsernameValue.optional(),
   robloxUsername: robloxUsernameValue.optional(),

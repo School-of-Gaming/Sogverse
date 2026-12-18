@@ -6,6 +6,7 @@ import { getTranslations } from "next-intl/server";
 import { RequestPasswordLinkButton } from "@/components/auth";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/lib/constants/routes";
+import { authStepHref } from "@/lib/navigation/return-target";
 import { redeemEmailVerificationToken } from "@/lib/email-verification.server";
 import { Heading } from "@sog/ui";
 
@@ -56,9 +57,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * machine's schedule — a reload, a second click, or an inbox scanner
  * pre-fetching the URL each send one — and a child told "we have sent you one
  * more email" by a page that could not report a failure is told something the
- * page does not know. The child asks, and then it goes. That also collapses the
- * two states this branch used to have: a first redemption and a revisit are one
- * page, because for the reader they are one situation.
+ * page does not know. The child asks, and then it goes. So a first redemption
+ * and a revisit are one page, because for the reader they are one situation.
  *
  * The reader here is a child, and the copy is written for one: short sentences,
  * no jargon, and the address is never printed on the page (see
@@ -108,7 +108,7 @@ export default async function VerifyEmailPage({
             push it down the moment the mail went out. */}
         <RequestPasswordLinkButton email={email}>
           <Link
-            href={ROUTES.login}
+            href={authStepHref("login", null)}
             className="text-sm text-muted-foreground hover:text-act"
           >
             {c("signIn")}
@@ -134,7 +134,7 @@ export default async function VerifyEmailPage({
         </p>
       </div>
       <Link
-        href={verified ? ROUTES.login : ROUTES.settings}
+        href={verified ? authStepHref("login", null) : ROUTES.settings}
         className={buttonVariants()}
       >
         {verified ? t("goToDashboard") : t("goToSettings")}

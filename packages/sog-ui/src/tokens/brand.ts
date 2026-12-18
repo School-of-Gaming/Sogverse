@@ -37,7 +37,11 @@
  *
  * **A surface where a parent is asked to trust us or to pay spends act alone,
  * a surface telling the story to a mixed audience spends act plus one, a
- * gamer surface may spend the palette, and no page spends all six.** The budget
+ * gamer surface may spend the palette, and no page spends all six.** The
+ * budget counts accents, colour spent to draw the eye. A colour that names
+ * something beside its own name, a status or a product kind's or shop
+ * offering's mark, is a
+ * label rather than an accent, and is not counted. The budget
  * is stated in full — with the reasoning behind each tier — in the package's
  * `CLAUDE.md`, which is where a concept rule lives; this file holds the values,
  * not the rule for how many of them one page may reach for.
@@ -112,16 +116,22 @@
  *   ground that needs to lift goes to a neutral, and a surface that genuinely
  *   has to see through — over a photograph, a video, a page scrolling beneath
  *   it — takes one of the constructs in `surfaces.ts`, none of which is a
- *   colour the brand speaks. **A tile behind a mark is not an exception**,
- *   and was the last one claimed: a chip-scale square of the hue at a tenth,
+ *   colour the brand speaks. **A tile behind a mark is not an exception**:
+ *   a chip-scale square of the hue at a tenth,
  *   behind a glyph already inked in that hue, is the same colour stated twice
  *   — once at its authored value and once at a duller one. So a **glyph tile
  *   is the lifted neutral with an edge in its glyph's hue**: the square keeps
  *   the neutral, the mark keeps the colour, and the line around it states the
  *   hue a second time at full value rather than at a fraction. A tile whose
- *   glyph is the quiet ink has no hue to draw and keeps the plain fill. What
- *   is left is artwork carrying its own palette, which is not the brand
- *   speaking at all.
+ *   glyph is the quiet ink has no hue to draw and keeps the plain fill. The
+ *   edge is for a tile whose hue has to be read on its own, in a table or a
+ *   feed row, and for a key, which pairs a tile with its name to teach the
+ *   hue for those places. Any other tile on one line with the name of what
+ *   its glyph marks, as on the shop's doors, needs none: the name says what
+ *   the thing is, so nobody has to tell one hue from another at sixteen
+ *   pixels, and the tile keeps the plain fill with its glyph in the hue. What
+ *   is left is artwork
+ *   carrying its own palette, which is not the brand speaking at all.
  * - **The ban is on the brand, and a neutral is not the brand speaking.** The
  *   greys carry no meaning to protect: they are the ground, the ink and the
  *   edge, and a grey at a fraction of itself misrepresents nothing. So a
@@ -196,7 +206,7 @@
  * fill and a mark. It is the one colour on the screen that says *press this*,
  * and a paragraph set in it spends that signal on a paragraph. So the
  * restriction stands here for the reason the brand holds it, rather than for
- * the measurement that used to enforce it.
+ * the measurement that enforces it on a light ground.
  *
  * **The brand's strong/soft pair does not survive the reading, and each family
  * is one colour.** The brand fixes two values per family, tuned against a white
@@ -323,8 +333,7 @@ export const NEUTRALS = {
    *
    * **A selection is neither.** A state that has to survive the pointer leaving
    * takes a mark rather than a fill: the brand's own act colour on a leading
-   * edge, a check, or a filled chip. A ground alone cannot say *chosen*, and
-   * pretending it can is what the deleted fourth step used to be for.
+   * edge, a check, or a filled chip. A ground alone cannot say *chosen*.
    *
    * **Disabled is opacity, never this grey.** A disabled control keeps its
    * ground and loses its ink; a quiet block keeps its ink and changes ground.

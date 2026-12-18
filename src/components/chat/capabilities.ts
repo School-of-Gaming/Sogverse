@@ -27,7 +27,7 @@ import type { ChatAccount, ChatMessage, ChatRole, ChatStanding } from "./types";
  *
  * **Per-person moderation acts are symmetric: any moderator may apply them to
  * anyone, fellow moderators and admins included. Lock-class acts are not.**
- * (Platform principle, owner ruling 2026-09-01 — it governs every surface with
+ * (A platform principle: it governs every surface with
  * moderator controls, not only this one.)
  *
  * The split is what the act *does*. Removing a message — like muting a mic in a
@@ -263,7 +263,7 @@ export function deriveChatComposerCapabilities(
  * - **A pending or failed message is not a thing yet.** Nobody can react to it,
  *   quote it, or moderate it, because the server has not seen it; the sender's
  *   own retry is the affordance, and it lives on the bubble rather than in the
- *   menu. **Deleting a *failed* one is the exception** *(owner ruling)*: a
+ *   menu. **Deleting a *failed* one is the exception**: a
  *   refusal leaves a bubble sitting in the sender's own log with nothing but a
  *   retry on it, and "it did not go and I want it gone" is a want the surface
  *   has to answer or the row is there until the page is. Nothing is asked of

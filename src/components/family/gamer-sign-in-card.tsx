@@ -459,7 +459,7 @@ export function GamerSignInCard({
 /**
  * Replacing the handle a username-mode child signs in with.
  *
- * **There is no sibling form for a mailbox** (owner ruling): moving an account
+ * **There is no sibling form for a mailbox**: moving an account
  * to another mailbox is an admin's correction, made from the admin user page
  * for every role alike. A username is a sign-in handle rather than an address
  * in product terms, so correcting a mistyped one stays here too — and the

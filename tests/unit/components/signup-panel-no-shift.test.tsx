@@ -91,8 +91,8 @@ function panel(state: RegistrationState): SignupPanelViewProps {
     marketingConsents: new Set<MarketingConsentType>(),
     onMarketingConsentChange: () => {},
     // No optional photo ask by default, which is what withholds the block —
-    // the *enabled* flag no longer does, and the case at the foot of this file
-    // is about exactly that.
+    // the *enabled* flag does not, and the case at the foot of this file is
+    // about exactly that.
     gamerPhotoConsentTypes: [],
     gamerPhotoConsentsEnabled: false,
     gamerPhotoConsents: new Set<GamerPhotoConsentType>(),
@@ -204,11 +204,11 @@ describe("the pre-open → open swap is invisible", () => {
 /**
  * **The photo ask does not arrive with the selection.**
  *
- * It used to: the rows were drawn only once a child was picked, so a parent who
- * had read the whole panel on the way down met a question they had not seen,
- * inserted between the conditions they had just agreed to and the button they
- * were reaching for. A participant switch is a user action, so nothing there
- * broke the layout rule outright — but a question arriving by surprise, in the
+ * Rows drawn only once a child is picked would meet a parent who had read the
+ * whole panel on the way down with a question they had not seen, inserted
+ * between the conditions they had just agreed to and the button they were
+ * reaching for. A participant switch is a user action, so that would not
+ * break the layout rule outright — but a question arriving by surprise, in the
  * one section a reader is least able to anticipate from what is above it, is
  * its own defect.
  *
@@ -262,7 +262,7 @@ describe("the photo ask stands before anybody is selected", () => {
 
   it("keeps the CTA the same node across that change", () => {
     // The button is what the reader is reaching for when they pick a child,
-    // and it sits directly under the section that used to grow.
+    // and it sits directly under the section that would grow.
     const { container, rerender } = render(
       <SignupPanelView {...asking(null)} />,
     );

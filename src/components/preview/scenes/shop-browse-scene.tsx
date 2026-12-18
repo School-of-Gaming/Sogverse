@@ -15,9 +15,11 @@ import {
 } from "@/components/public/products/product-browse-page";
 import {
   CATEGORY_TYPE,
+  SHOP_CATEGORIES,
   visibleCategories,
   type ShopCategory,
 } from "@/components/public/products/shop-categories";
+import { BrowseSearchProvider } from "@/components/public/products/browse-search";
 import { useShopCategories } from "@/components/public/products/use-shop-categories";
 import { previewSceneHref } from "../href";
 import type { AppHrefObject } from "@/lib/constants/routes";
@@ -28,10 +30,8 @@ import { ROUTES } from "@/lib/constants/routes";
  * rather than restated, so a category that changes what it holds changes here
  * too.
  */
-const ALL_CATEGORIES: readonly ShopCategory[] = ["clubs", "camps", "events"];
-
 function categoryOf(productType: string): ShopCategory | undefined {
-  return ALL_CATEGORIES.find(
+  return SHOP_CATEGORIES.find(
     (category) => CATEGORY_TYPE[category] === productType,
   );
 }
@@ -39,9 +39,9 @@ function categoryOf(productType: string): ShopCategory | undefined {
 /**
  * The shop storefront, over fixtures.
  *
- * It renders the same `ProductBrowseResults` the live `/shop` renders — the
- * body that owns the filter rail, the width budget, the headed grids and the
- * cards themselves. The live route's own shell does the fetching and the Type
+ * It renders the same `ProductBrowseBody` the live `/shop` renders — the lead
+ * and its doors, the finder bar, the width budget, the headed grids, the
+ * coming-soon panels and the cards themselves. The live route's own shell does the fetching and the Type
  * narrowing above it; here the sections are handed over directly, which is the
  * one honest difference.
  *
@@ -52,12 +52,12 @@ function categoryOf(productType: string): ShopCategory | undefined {
  * answers the price row too: the catalogue mixes free clubs and events with
  * paid ones, so both chips leave cards standing.
  *
- * It is also where the two shapes of the filter control are seen. Narrow the
- * window past `lg` and the rail becomes a bar over the cards — the rows move
- * into a bottom sheet it opens, and the lit chips stay on the bar as a summary
- * that wraps beneath its button. That is the whole reason this scene is worth opening on a phone
- * viewport rather than judged from a component demo: what the bar is worth is
- * how much of the first screen the cards get back.
+ * It is also where the two shapes of the finder bar are seen. Narrow the
+ * window past `lg` and Language and Days drop to lines of their own under Age
+ * and the Filters button, whose sheet opens from the bottom. That is the whole
+ * reason this scene is worth opening on a phone viewport rather than judged
+ * from a component demo: what the bar is worth is how much of the first screen
+ * the cards get back.
  *
  * The one price shape this grid cannot show is a product that states no price
  * at all and so answers neither chip — a school's municipality-funded club.
@@ -74,6 +74,14 @@ function categoryOf(productType: string): ShopCategory | undefined {
  * registry declares, not about what the body needs.
  */
 export function ShopBrowseScene() {
+  return (
+    <BrowseSearchProvider>
+      <ShopBrowseSceneBody />
+    </BrowseSearchProvider>
+  );
+}
+
+function ShopBrowseSceneBody() {
   const t = useTranslations("productBrowse");
   // The Type row is an ordinary filter living in its own URL param, and the
   // live storefront expands an empty selection into every category before
@@ -111,6 +119,7 @@ export function ShopBrowseScene() {
     );
     const built: ProductBrowseSection[] = visible.map((category) => ({
       id: category,
+      kind: category,
       heading: sectionHeading(t, category),
       products: products
         .filter(({ product }) => categoryOf(product.product_type) === category)
@@ -137,7 +146,6 @@ export function ShopBrowseScene() {
 
   return (
     <ProductBrowseBody
-      surface="shop"
       sections={sections}
       counts={counts}
       scopeHasProducts

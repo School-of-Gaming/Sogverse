@@ -8,9 +8,7 @@ import type { MissingRequirement } from "@/lib/products/session-requirements";
  * Who the gedu picker will not let an admin take, and — the part that matters —
  * **why it says so**.
  *
- * The sheet used to hold one refusal of the caller's: a list of ids that all
- * read "already assigned", which is the permanent assignment editor's rule and
- * nobody else's. It is now a map from id to reason, because the same sheet
+ * The caller hands the sheet a map from id to reason, because the same sheet
  * staffs a permanent assignment on one surface and one session's sub on
  * another, and those refuse different people for different reasons. A row the
  * action cannot apply to is shown disabled with its reason in place of its

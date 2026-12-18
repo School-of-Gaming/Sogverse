@@ -180,7 +180,7 @@ const CardLines = memo(function CardLines({
  * One person on the board: a card dragged by its body, with a `⋯` at the end
  * of its name line that opens the card's menu.
  *
- * **Why it is drawn this way — the owner's design for admin surfaces.** An
+ * **Why it is drawn this way — the design for admin surfaces.** An
  * admin surface assumes a desktop and a mouse. A draggable card says it is
  * draggable through the cursor — the grab hand over its body, the closed hand
  * on the lifted copy — so it carries no handle icon. An action menu has no such

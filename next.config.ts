@@ -173,11 +173,12 @@ const nextConfig: NextConfig = {
       // matches a query exactly or not at all). An address is the photo at one
       // version: the route serves only the current one, for a year, and
       // answers 404 for a stale or missing `v`, so the optimiser can never
-      // hold a photo under another version's key. The owner's ruling of
-      // 2026-10-05 lets a hidden profile's photo go on serving from a cache.
+      // hold a photo under another version's key. A hidden profile's photo
+      // may go on serving from a cache: hiding takes the person off the Team
+      // page and their profile page, and leaves the photo's address as it is.
       { pathname: "/api/team/photos/**" },
     ],
-    // WebP only — AVIF was weighed and rejected (owner decision, 2026-08-18).
+    // WebP only, not AVIF.
     // AVIF saves a further ~20–30% over WebP but its encode is far slower, and
     // the encode is paid synchronously by the FIRST visitor to each
     // (image, width) — in front of the detail hero, the page's LCP element.
@@ -195,7 +196,7 @@ const nextConfig: NextConfig = {
     // the config is a floor rather than something the stored header can
     // undercut. Next's own default is four hours, which would have the
     // optimizer re-fetching the bucket six times a day for bytes that cannot
-    // have moved — exactly the Supabase egress this change exists to stop.
+    // have moved — exactly the Supabase egress this cache exists to stop.
     // Safe because a bucket path is immutable *by construction*: an object is
     // named for the sha256 of its own bytes (`<sha256>.<ext>`), uploaded with
     // `upsert: false`, and never written over — a URL whose bytes changed
@@ -214,8 +215,9 @@ const nextConfig: NextConfig = {
     //
     // A team photo's address carries its version, which changes whenever the
     // photo does, so a replaced photo is a new address and a miss. A hidden
-    // profile's photo can outlive the hiding in this cache, which the owner
-    // accepted (ruling of 2026-10-05).
+    // profile's photo can outlive the hiding in this cache: hiding takes the
+    // person off the Team page and their profile page, and leaves the photo's
+    // address as it is.
     minimumCacheTTL: 31_536_000,
   },
   // The IndexNow key file (`src/lib/indexnow/`) has to sit at the site root to

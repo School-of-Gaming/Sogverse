@@ -242,9 +242,9 @@ describe("sessionStartsForCadence — a future block", () => {
   });
 
   /**
-   * A spec list with no future entries at all. It used to be floored at one,
-   * which dated the newest of a purely historical run in the *future* — a
-   * past-styled entry, with an attendance sheet, on a day that had not happened.
+   * A spec list with no future entries at all. Flooring it at one would date
+   * the newest of a purely historical run in the *future* — a past-styled
+   * entry, with an attendance sheet, on a day that had not happened.
    */
   it("dates a list with no future block entirely behind now", () => {
     for (const cadence of ["weekly", "daily"] as const) {

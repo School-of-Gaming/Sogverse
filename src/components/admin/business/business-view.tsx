@@ -700,7 +700,7 @@ function CardFigure({ label, value, detail }: { label: string; value: string; de
 }
 
 /**
- * The owner's two questions about Gedus in one card: how many gamers one Gedu
+ * Two questions about Gedus in one card: how many gamers one Gedu
  * has in front of them month by month, and how many certified Gedus are
  * actually on something running. The last complete month's point leads as a
  * figure over its line, so the figure is always one of the line's points; the

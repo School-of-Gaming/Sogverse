@@ -852,11 +852,7 @@ export function GroupWorkspace({
       {backLink === undefined ? <SessionDetailsBackLink /> : backLink}
 
       {/* The masthead is a two-column row on desktop: identity on the left,
-          the one outward action on the right. A family-facing link out to a
-          third-party wall used to sit up here beside it, and is gone for good:
-          the session reports below are what families read now, so the link was
-          a second, staler answer to the same question, and leaving it would
-          have taught gedus to keep posting there. */}
+          the one outward action on the right. */}
       <header className="mt-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b border-border pb-5">
         <div className="min-w-0">
           <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -1155,11 +1151,11 @@ function ParticipantCount({ count }: { count: number }) {
  *
  * **The row is three fixed lines, not a flow.** Line one is the group's name on
  * the left and its size hard right; line two is the gedu chips; line three is
- * Join, centred, on a line of its own. Name and size used to share that first
- * line *with* Join, and the chips could wrap up into it — so the layout was a
- * function of how many people happened to teach that group: one chip and Join
- * sat neatly beside the name, three chips and it wrapped underneath, four and it
- * landed in the middle of the chip run. Same card, three different shapes, none
+ * Join, centred, on a line of its own. With Join sharing the first line and the
+ * chips free to wrap up into it, the layout would be a function of how many
+ * people happened to teach that group: one chip and Join sit neatly beside the
+ * name, three chips and it wraps underneath, four and it lands in the middle of
+ * the chip run. Same card, three different shapes, none
  * of them chosen. Giving each of the three things a line it always occupies
  * makes every peer row the same row, whatever is in it — including a group with
  * no gedus at all, where the chips line just says so.
@@ -1344,7 +1340,7 @@ function rosterAvatarUrl(
  *
  * **The dialog is not this card's, and the button on a row is not either.**
  * Eight rows holding eight dialogs would be eight parsers and eight drafts for a
- * surface that can only ever have one open — and the card is no longer the only
+ * surface that can only ever have one open — and the card is not the only
  * way in, since the final session's creations block down in the feed opens the
  * same dialog for the same people. So the page holds which member is open and
  * this card asks it to change.

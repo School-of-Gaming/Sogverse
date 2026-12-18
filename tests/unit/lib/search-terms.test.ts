@@ -4,13 +4,10 @@ import { searchTerms } from "@/lib/search";
 /**
  * The tokenizer that decides what "matches what I typed" is *made of*.
  *
- * There used to be a second half here — a browser-side matcher, tested against
- * the gedu picker's own field list — because two surfaces implemented one rule:
- * the admin user search fed these terms to PostgREST while the picker matched
- * them itself over a list of every educator it held. That is exactly how the
- * picker came to be unable to find a surname the users list could. Every people
- * surface asks the shared read now, so what a term *is* still belongs here and
- * what a *match* is belongs to the database; the service tests pin the terms
+ * Every people surface asks the shared read, so that one rule decides what
+ * matches everywhere — two surfaces each matching for themselves could find
+ * different people for one query. What a term *is* belongs here and what a
+ * *match* is belongs to the database; the service tests pin the terms
  * reaching the request.
  */
 

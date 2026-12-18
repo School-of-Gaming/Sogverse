@@ -9,7 +9,7 @@ import { AdminListSearchField } from "@/components/admin/admin-list-narrowing";
 import {
   PRODUCT_TYPE_ORDER,
   PRODUCT_TYPE_PRESENTATION,
-} from "@/components/admin/dashboard/product-type-presentation";
+} from "@/lib/products/product-type-presentation";
 import { LanguageFlag } from "@/components/ui/language-flag";
 import { useUsersByRole } from "@/services/users/users.queries";
 import { useAdminProductList } from "@/services/products/products.queries";

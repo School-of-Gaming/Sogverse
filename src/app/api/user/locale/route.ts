@@ -27,10 +27,8 @@ export const PATCH = defineRoute({
   body: setLocaleBody,
   response: setLocaleBody,
 
-  // The route used to answer 500 for every database failure except the policy
-  // refusal. On the shared table the refusal is still a 403 and anything
-  // unrecognized is still a logged 500, so the observable mapping is unchanged
-  // — it is now the shared one rather than a local re-implementation.
+  // On the shared table the policy refusal is a 403 and anything unrecognized
+  // is a logged 500.
 
   handler: async ({ supabase, user, body }) => {
     const { error } = await supabase

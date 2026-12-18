@@ -12,6 +12,7 @@ import {
   credentialsFor,
   describeTarget,
   focusOf,
+  frameOf,
   gateOf,
   localesOf,
   messageText,
@@ -338,9 +339,22 @@ describe("captureOf", () => {
     expect(captureOf({ slug: "a", capture: "page" })).toBe("page");
   });
 
-  it("refuses the old names and the element crop by name", () => {
+  it("refuses `fullPage` and the element crop by name", () => {
     expect(() => captureOf({ slug: "a", capture: "fullPage" })).toThrow(/Entry "a".*"fullPage"/);
     expect(() => captureOf({ slug: "a", capture: { selector: "main" } })).toThrow(/Entry "a"/);
+  });
+
+  it("takes a frame named by a target, and refuses a malformed one", () => {
+    const entry = { slug: "a", capture: { frame: { selector: "[role=dialog] iframe" } } };
+    expect(captureOf(entry)).toBe("frame");
+    expect(frameOf(entry)).toEqual({ selector: "[role=dialog] iframe" });
+    expect(frameOf({ slug: "a", capture: "page" })).toBeNull();
+    expect(frameOf({ slug: "a" })).toBeNull();
+    expect(() => captureOf({ slug: "a", capture: "frame" })).toThrow(/Entry "a".*"frame"/);
+    expect(() => captureOf({ slug: "a", capture: { frame: {} } })).toThrow(
+      /Entry "a" capture's frame names no target kind/,
+    );
+    expect(() => captureOf({ slug: "a", capture: { frame: { text: "x" }, width: 360 } })).toThrow(/Entry "a"/);
   });
 });
 
@@ -427,6 +441,9 @@ describe("focusOf", () => {
 
   it("refuses focus on a whole-page capture or a banner-up shot", () => {
     expect(() => focusOf({ slug: "a", focus: { text: "x" } }, "page", null)).toThrow(/Entry "a".*"page"/);
+    expect(() => focusOf({ slug: "a", focus: { text: "x" } }, "frame", null)).toThrow(
+      /Entry "a".*"frame".*whole document by itself/,
+    );
     expect(() => focusOf({ slug: "a", focus: { text: "x" } }, "viewport", "up")).toThrow(/banner-up/);
   });
 });
@@ -442,6 +459,7 @@ describe("stepsOf", () => {
           { press: "Enter", on: { selector: "input" } },
           { waitFor: { role: "dialog" } },
           { waitFor: { role: "dialog" }, state: "hidden" },
+          { select: { selector: "#template" }, option: "sessionReport" },
         ],
       }),
     ).toEqual([
@@ -450,8 +468,25 @@ describe("stepsOf", () => {
       { kind: "press", key: "Enter", on: { selector: "input" } },
       { kind: "waitFor", target: { role: "dialog" }, state: "visible" },
       { kind: "waitFor", target: { role: "dialog" }, state: "hidden" },
+      { kind: "select", target: { selector: "#template" }, option: "sessionReport" },
     ]);
     expect(stepsOf({ slug: "a" })).toEqual([]);
+    const perLocale = (locale: string) => locale;
+    expect(stepsOf({ slug: "a", steps: [{ select: { selector: "#l" }, option: perLocale }] })[0]).toEqual({
+      kind: "select",
+      target: { selector: "#l" },
+      option: perLocale,
+    });
+  });
+
+  it("refuses a select step with no option, or a field it does not take", () => {
+    expect(() => stepsOf({ slug: "a", steps: [{ select: { selector: "#t" } }] })).toThrow(
+      /Entry "a" step 1: option undefined; expected an option's value or label/,
+    );
+    expect(() => stepsOf({ slug: "a", steps: [{ select: { selector: "#t" }, option: "" }] })).toThrow(/option/);
+    expect(() => stepsOf({ slug: "a", steps: [{ select: { selector: "#t" }, option: "x", on: {} }] })).toThrow(
+      /has on, which a select step does not take/,
+    );
   });
 
   it("refuses a malformed step by entry and number", () => {

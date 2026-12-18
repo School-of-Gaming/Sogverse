@@ -210,14 +210,14 @@ describe("user_list_entries", () => {
       expect.arrayContaining([TEST_IDS.GAMER, TEST_IDS.GAMER_2]),
     );
 
-    // Everything a list row renders about a child has to be on the row itself —
-    // the keyed follow-up read this view exists to delete.
+    // Everything a list row renders about a child has to be on the row itself,
+    // so the list needs no keyed follow-up read.
     const child = gamers.find((g) => g.id === TEST_IDS.GAMER)!;
     expect(child.role).toBe("gamer");
     expect(child.first_name.length).toBeGreaterThan(0);
     expect(child.email).toContain("@");
-    // The seeded children were created with the default sign-in mode, and it is
-    // the fact whose per-gamer lookup used to gate the skeleton.
+    // The seeded children were created with the default sign-in mode, a fact
+    // the row carries so that no per-gamer lookup gates the skeleton.
     expect(child.sign_in).toBe("parent");
 
     const created = gamers.map((g) => g.created_at);

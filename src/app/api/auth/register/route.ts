@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendTransactionalEmail } from "@/lib/brevo";
 import { SENDER_EMAIL, SENDER_NAME, SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { REGISTRATION_CONSENT_DOCUMENTS } from "@/lib/constants/consent-documents";
 import { phoneDigitsForStorage } from "@/lib/constants/phone";
 import { buildWelcomeParentEmail } from "@/lib/email-templates/welcome";
@@ -146,8 +147,7 @@ export const POST = defineRoute({
       console.error("[auth/register] createUser failed", authError);
       // The one refusal the registrant can act on gets its own status, so the
       // form can offer them the sign-in link instead of a dead end. It says no
-      // more than the sign-in form would already tell them, and no more than
-      // the old client-side flow did.
+      // more than the sign-in form would already tell them.
       if (isEmailAlreadyRegistered(authError)) {
         return NextResponse.json(
           { error: "That email is already registered. Sign in instead." },
@@ -289,7 +289,7 @@ export const POST = defineRoute({
         {
           event: "account_created",
           product: await signUpProductFor(redirect),
-          sourcePath: ROUTES.register,
+          sourcePath: AUTH_STEP_PAGES.register,
           eventId,
         },
         (await readAdProfile(admin, userId)).account,

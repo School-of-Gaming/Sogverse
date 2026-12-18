@@ -90,7 +90,7 @@ export function useFamily(options?: {
  * viewer typed this account's own password, `family` if the session was handed
  * over by an account switch.
  *
- * `null` while the answer is not in yet — which now means a genuinely unseeded
+ * `null` while the answer is not in yet — which means a genuinely unseeded
  * mount, since a page that seeds the list for a viewer who can be gated seeds
  * the provenance with it. A switch gate must wait for a value rather than
  * assume one: assuming `family` would prompt for a PIN the route will refuse,

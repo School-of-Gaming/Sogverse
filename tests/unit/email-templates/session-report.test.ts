@@ -103,8 +103,8 @@ describe("buildSessionReportEmail", () => {
   /**
    * The mail goes to every family in the group, whether the child came, was
    * absent or was paused, so neither intro may say the child was there: each
-   * names the child's group instead. The old wording, per locale, is what must
-   * not come back.
+   * names the child's group instead. The attendance claims listed per locale
+   * are what must not appear.
    */
   describe("the intro claims membership, never attendance", () => {
     const values = { geduName: "Marianne", gamerName: "Aino", productName: "Minecraft Club" };
@@ -539,8 +539,8 @@ describe("the photos under the report", () => {
    *
    * A dimension that cannot make a ratio must not put NaN in an attribute. And
    * a pair further from square than the aspect limit is not a photo we can
-   * size: it used to be *clamped* to the limit, which built the box at 4:1
-   * while the picture drew itself at its true ratio — a stored 1×4096 got a 1px
+   * size. *Clamping* it to the limit would build the box at 4:1 while the
+   * picture drew itself at its true ratio — a stored 1×4096 would get a 1px
    * cap and a 4px well holding a 4096px sliver, a hole nothing fills and a
    * picture nothing contains. The square reserves a sane rectangle instead.
    */

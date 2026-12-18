@@ -184,8 +184,8 @@ export const VOICE_ZONE_ICONS: Record<VoiceZoneIcon, LucideIcon> = {
  *  - `solid` — the full-saturation fill (`bg-pick-N`) the picker shows as a
  *              vibrant swatch
  *
- *  **There is still no `tile`, and `edge` is not one under another name.** A
- *  zone's glyph used to sit on a 15% wash of its own colour; a colour exists at
+ *  **There is no `tile`, and `edge` is not one under another name.** A zone's
+ *  glyph does not sit on a wash of its own colour: a colour exists at
  *  its authored value or not at all, and a fraction of it over the dark ground
  *  is a duller colour than the one the moderator chose. So the tile is the
  *  lifted grey every other tile in the app sits on, and what carries the pick

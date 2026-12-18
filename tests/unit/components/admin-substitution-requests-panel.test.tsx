@@ -305,10 +305,10 @@ describe("the admin Substitutions page's queue panel", () => {
   });
 
   /**
-   * The card rule, pinned where it was broken: the panel used to be a card
-   * holding bordered request boxes holding tinted offer boxes — three levels of
-   * edge, each spending a border and two paddings of a 360px screen. Now the
-   * request is the only box, and the offers are rows told apart by dividers.
+   * The card rule: the request is the only box, and the offers are rows told
+   * apart by dividers. A card holding bordered request boxes holding tinted
+   * offer boxes would be three levels of edge, each spending a border and two
+   * paddings of a 360px screen.
    */
   it("boxes the request and nothing inside it", () => {
     const { container } = renderPanel(
@@ -319,8 +319,7 @@ describe("the admin Substitutions page's queue panel", () => {
     const cards = container.querySelectorAll(".rounded-lg.border");
     expect(cards).toHaveLength(2);
     for (const card of cards) {
-      // No bordered CONTAINER inside a card — the shape this page used to nest
-      // two deep. Scoped to `div` on purpose: a person chip and the
+      // No bordered CONTAINER inside a card. Scoped to `div` on purpose: a person chip and the
       // open-the-group link are a chip and a control, and the rule's own
       // exceptions cover both, so their borders are theirs to have.
       expect(

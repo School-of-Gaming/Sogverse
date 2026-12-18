@@ -128,11 +128,10 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  refusal the waitlist cases are asserting)
  *   690-691        marketing-consents.test.ts (two products: 690 is PUBLISHED
  *                  and LISTED, the state a shop page is read in, and 691 is
- *                  unlisted with a term that ended years ago. The pair used to
- *                  be a readability contrast — `can_read_product` separated
- *                  them — and since every product became readable by direct
- *                  link it is the opposite: the ask is as readable on the
- *                  ended, unlisted one as on the listed one)
+ *                  unlisted with a term that ended years ago. Every product
+ *                  is readable by direct link, so the pair proves the ask is
+ *                  as readable on the ended, unlisted one as on the listed
+ *                  one)
  *   6a0-6a3, 6a9   session-images.test.ts (two products 6a0/6a1 with their
  *                  groups 6a2/6a3; 6a9 is an image id that must never exist,
  *                  declared here for the same reason 6ee and 6ff below are)

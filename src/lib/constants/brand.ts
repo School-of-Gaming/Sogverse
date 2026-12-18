@@ -68,9 +68,8 @@ export const BRAND_LOCKUP_TAIL = " – Sogverse";
  * exists for the cases where the answer is "both".
  *
  * Naming the separator's codepoint (see `BRAND_LOCKUP_TAIL`) is half the point
- * of having a constant at all: the character used to be left to whoever typed
- * the string, which is how the codebase ended up with three different dashes in
- * one lockup.
+ * of having a constant at all: a character left to whoever types the string
+ * comes out as any of three dashes that look alike.
  */
 export const BRAND_LOCKUP = `${SENDER_NAME}${BRAND_LOCKUP_TAIL}`;
 

@@ -31,8 +31,7 @@ answer, by one of two ways. Never sign or hand out a URL to an object another wa
   authorization — a stranger may have any guide a live page offers them. So the claim
   reads the file rows and the object on the service role, and only for that guide.
 
-No watermark, and Sogverse keeps no download log and nothing about a claimer, by the owner's
-ruling; a claim is recorded once, as a Klaviyo event on the claimer's profile
+No watermark, and Sogverse keeps no download log and nothing about a claimer; a claim is recorded once, as a Klaviyo event on the claimer's profile
 (`src/lib/klaviyo-sync/`).
 
 **Every upload is a fresh object**, at `<guide id>/<locale>/<random uuid>.pdf`, which the

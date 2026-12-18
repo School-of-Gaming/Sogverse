@@ -13,7 +13,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/co
 import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { GTM_EVENTS } from "@/lib/gtm-events";
 import { gtmSignUpProduct } from "@/lib/gtm-sign-up";
-import { ROUTES } from "@/lib/constants/routes";
 import type { OAuthLoginError } from "@/lib/google-sign-in";
 import { readApiError } from "@/lib/api/json-response";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
@@ -26,7 +25,12 @@ import {
   type ProviderSignUpRequest,
 } from "@/services/users/provider-sign-up.contracts";
 import { resolveLocale, type SupportedLocale } from "@/lib/constants/locales";
-import { localizeInternalPath } from "@/lib/navigation/locale-path";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
+import {
+  RETURN_PARAM,
+  authStepHref,
+  authStepUrl,
+} from "@/lib/navigation/return-target";
 import { GeduProfileFields, useGeduProfileFields } from "./gedu-profile-fields";
 import { NameFields, useNameSchemaFields } from "./name-fields";
 import { ParentAccountFields, useParentAccountFields } from "./parent-account-fields";
@@ -49,11 +53,12 @@ export interface ProviderSignUpFormProps {
   initialFirstName: string;
   initialLastName: string;
   /**
-   * The page the sign-in set out from, to land on once the account exists in
-   * place of the variant's own landing. It still passes the post-auth
-   * allowlist before anything navigates to it.
+   * The page the sign-in set out for, to land on once the account exists in
+   * place of the variant's own landing, and to carry to login on every way
+   * out. Already resolved: the callback read it with `readReturnTarget()`
+   * before the signed pending sign-up cookie carried it here.
    */
-  redirect: string | null;
+  resolvedTarget: string | null;
   /** The phone field's starting country and country names, from the page. */
   phoneField: PhoneFieldSetup;
 }
@@ -76,13 +81,17 @@ export function ProviderSignUpForm(props: ProviderSignUpFormProps) {
 }
 
 /**
- * A full-page move to the login page, carrying the sentence it should show, in
- * the language this page is read in. A bare path would fall back to the
- * browser's language: a reader mid-sign-up has no stored one yet.
+ * A full-page move to the login page, carrying the sentence it should show and
+ * the return target, in the language this page is read in. A bare path would
+ * fall back to the browser's language: a reader mid-sign-up has no stored one
+ * yet.
  */
-function leaveForLogin(locale: SupportedLocale, error?: OAuthLoginError) {
-  const login = localizeInternalPath(ROUTES.login, locale);
-  window.location.href = error ? `${login}?error=${error}` : login;
+function leaveForLogin(
+  locale: SupportedLocale,
+  target: string | null,
+  error: OAuthLoginError,
+) {
+  window.location.href = authStepUrl("login", target, { locale, query: { error } });
 }
 
 /**
@@ -101,14 +110,15 @@ type Refusal =
 async function handleRefusal(
   response: Response,
   locale: SupportedLocale,
+  target: string | null,
 ): Promise<Refusal> {
   const error = await readApiError(response, "sign-up refused");
   switch (error.code) {
     case SIGN_UP_EXPIRED:
-      leaveForLogin(locale, "sign_up_expired");
+      leaveForLogin(locale, target, "sign_up_expired");
       return { kind: "left" };
     case SIGN_UP_RETRY:
-      leaveForLogin(locale, "sign_up_retry");
+      leaveForLogin(locale, target, "sign_up_retry");
       return { kind: "left" };
     case ACCOUNT_EXISTS:
       return { kind: "message", key: "alreadyExists", retry: false };
@@ -134,7 +144,7 @@ function VariantSwitch() {
       {t.rich("switchToParent", {
         link: (chunks) => (
           <Link
-            href={{ pathname: ROUTES.signUp, query: { as: "parent" } }}
+            href={authStepHref("signUp", null, { as: "parent" })}
             className="text-act hover:underline"
           >
             {chunks}
@@ -146,7 +156,13 @@ function VariantSwitch() {
 }
 
 /** The sentence a refused sign-up shows, in an alert above the fields. */
-function RefusalMessage({ refusal }: { refusal: Extract<Refusal, { kind: "message" }> }) {
+function RefusalMessage({
+  refusal,
+  target,
+}: {
+  refusal: Extract<Refusal, { kind: "message" }>;
+  target: string | null;
+}) {
   const t = useTranslations("auth.signUp");
 
   if (refusal.key === "failed") return <>{t("failed")}</>;
@@ -154,7 +170,7 @@ function RefusalMessage({ refusal }: { refusal: Extract<Refusal, { kind: "messag
     <>
       {t.rich(refusal.key, {
         link: (chunks) => (
-          <Link href={ROUTES.login} className="font-medium underline">
+          <Link href={authStepHref("login", target)} className="font-medium underline">
             {chunks}
           </Link>
         ),
@@ -166,6 +182,7 @@ function RefusalMessage({ refusal }: { refusal: Extract<Refusal, { kind: "messag
 function SignUpShell({
   title,
   email,
+  target,
   alert,
   refusal,
   error,
@@ -176,6 +193,8 @@ function SignUpShell({
 }: {
   title: string;
   email: string;
+  /** The return target, carried by every way out to login. */
+  target: string | null;
   alert: React.ReactNode;
   refusal: Extract<Refusal, { kind: "message" }> | null;
   /** A refusal the form found itself, before posting. */
@@ -206,8 +225,12 @@ function SignUpShell({
           htmlFor="email"
           labelAction={
             <form method="post" action={CANCEL_API} className="text-sm">
-              {/* So the login page it lands on opens in this page's language. */}
+              {/* So the login page it lands on opens in this page's language,
+                  and still leads to the page the sign-in set out for. */}
               <input type="hidden" name="locale" value={locale} />
+              {target !== null && (
+                <input type="hidden" name={RETURN_PARAM} value={target} />
+              )}
               <span className="text-muted-foreground">{t("notYou")} </span>
               <Button
                 type="submit"
@@ -239,7 +262,7 @@ function SignUpShell({
           {(error || refusal) && (
             <Alert variant="destructive">
               <AlertDescription>
-                {refusal ? <RefusalMessage refusal={refusal} /> : error}
+                {refusal ? <RefusalMessage refusal={refusal} target={target} /> : error}
               </AlertDescription>
             </Alert>
           )}
@@ -260,7 +283,7 @@ function SignUpShell({
  * The submit both variants share, once each has built its body: the post, the
  * refusals and the busy flag. `onCreated` runs on success and leaves the page.
  */
-function useSignUpSubmit() {
+function useSignUpSubmit(target: string | null) {
   const c = useTranslations("common");
   const locale = resolveLocale(useLocale());
   const [error, setError] = useState<string | null>(null);
@@ -283,7 +306,7 @@ function useSignUpSubmit() {
       });
 
       if (!response.ok) {
-        const outcome = await handleRefusal(response, locale);
+        const outcome = await handleRefusal(response, locale, target);
         // Leaving: still busy, the document is about to unload.
         if (outcome.kind === "left") return;
         setRefusal(outcome);
@@ -314,18 +337,18 @@ function ParentSignUp({
   email,
   initialFirstName,
   initialLastName,
-  redirect,
+  resolvedTarget: target,
   phoneField,
 }: ProviderSignUpFormProps) {
   const t = useTranslations("auth");
   const locale = resolveLocale(useLocale());
-  const { navigateAfterAuth } = useAuthRedirect(redirect);
+  const { completeSignIn } = useAuthRedirect(target);
   const adEvents = useAdEventPush();
   const [firstName, setFirstName] = useState(initialFirstName);
   const [lastName, setLastName] = useState(initialLastName);
   const account = useParentAccountFields();
   const namesSchema = useNamesSchema();
-  const { error, setError, refusal, isLoading, submit, reset } = useSignUpSubmit();
+  const { error, setError, refusal, isLoading, submit, reset } = useSignUpSubmit(target);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -349,7 +372,7 @@ function ParentSignUp({
     // that push names is read beside the post, as on the register form.
     const eventId = crypto.randomUUID();
     const signUpProduct = adEvents.isOpen
-      ? gtmSignUpProduct(redirect)
+      ? gtmSignUpProduct(target)
       : Promise.resolve(null);
 
     await submit(
@@ -368,11 +391,11 @@ function ParentSignUp({
           event: GTM_EVENTS.accountCreated,
           event_id: eventId,
           ecommerce: await signUpProduct,
-          page_path: ROUTES.register,
+          page_path: AUTH_STEP_PAGES.register,
         });
         // Full-page: the response signed this browser in, and the browser's
         // Supabase client only learns that from a fresh document.
-        navigateAfterAuth(ROUTES.selectProfile);
+        completeSignIn("customer");
       },
     );
   };
@@ -381,6 +404,7 @@ function ParentSignUp({
     <SignUpShell
       title={t("signUp.title")}
       email={email}
+      target={target}
       error={error}
       refusal={refusal}
       isLoading={isLoading}
@@ -412,19 +436,19 @@ function GeduSignUp({
   email,
   initialFirstName,
   initialLastName,
-  redirect,
+  resolvedTarget: target,
   phoneField,
 }: ProviderSignUpFormProps) {
   const t = useTranslations("auth");
   const c = useTranslations("common");
   const locale = resolveLocale(useLocale());
-  const { navigateAfterAuth } = useAuthRedirect(redirect);
+  const { completeSignIn } = useAuthRedirect(target);
   const [firstName, setFirstName] = useState(initialFirstName);
   const [lastName, setLastName] = useState(initialLastName);
   const profile = useGeduProfileFields();
   const namesSchema = useNamesSchema();
 
-  const { error, setError, refusal, isLoading, submit, reset } = useSignUpSubmit();
+  const { error, setError, refusal, isLoading, submit, reset } = useSignUpSubmit(target);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -452,7 +476,7 @@ function GeduSignUp({
       },
       // Full-page: the response signed this browser in as a Gedu, and the
       // root layout has to re-run to know it.
-      () => navigateAfterAuth(ROUTES.gedu.dashboard),
+      () => completeSignIn("gedu"),
     );
   };
 
@@ -460,6 +484,7 @@ function GeduSignUp({
     <SignUpShell
       title={t("signUp.geduTitle")}
       email={email}
+      target={target}
       error={error}
       refusal={refusal}
       isLoading={isLoading}

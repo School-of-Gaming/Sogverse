@@ -112,7 +112,7 @@ export interface SignupPanelFields {
    * parent's behalf is the platform answering a question that was asked of
    * them. Every optional box on this panel now starts empty, a parent decides
    * afresh each time, and an untouched box is recorded as the "no" it looks
-   * like — the owner's call, and it is the same rule for both kinds of
+   * like — and it is the same rule for both kinds of
    * optional ask so a reader never has to know which sort of box they are
    * looking at.
    */
@@ -385,23 +385,18 @@ export function useSignupPanelFields(
   // The optional asks — marketing, and photos of a child
   //
   // **Every optional box starts unticked on every enrolment, and every box that
-  // was asked is answered on submit.** One rule for both kinds, and it replaced
-  // two different ones: the marketing boxes used to be seeded from the parent's
-  // account and to send only what had moved.
+  // was asked is answered on submit.** One rule for both kinds.
   //
-  // Why the seeding went. A seeded box is the platform pre-answering a question
+  // Why nothing is seeded from the parent's account. A seeded box is the platform pre-answering a question
   // it is putting to a parent, and the failure it produces is the one that
   // cannot be undone by explaining it: a parent glances at a ticked box, takes
-  // it for something they did, and never learns that we decided for them. The
-  // owner's call is that re-asking a question is cheaper than that, on every
-  // enrolment, for every optional box on this panel. It also removes the read
-  // the panel used to make, and with it the whole edit-outranks-a-late-seed
-  // apparatus that existed only because that read landed after first paint.
+  // it for something they did, and never learns that we decided for them.
+  // Re-asking a question is cheaper than that, on every enrolment, for every
+  // optional box on this panel.
   //
-  // Why every asked box is now sent rather than only the moved ones. With
-  // nothing seeded there is nothing to diff against, and the commonest answer
-  // on the panel is a box left alone — which under the old rule sent nothing
-  // and now sends the "no" it looks like. Both writers are idempotent and
+  // Why every asked box is sent rather than only the moved ones. With nothing
+  // seeded there is nothing to diff against, and the commonest answer on the
+  // panel is a box left alone — which sends the "no" it looks like. Both writers are idempotent and
   // append no event for a no-op, so re-stating an unchanged answer costs a
   // round trip and changes no record.
   //

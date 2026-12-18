@@ -18,8 +18,8 @@ import { geduSeatHrefs } from "@/components/gedu/gedu-seat-rows";
 import { planSessions } from "../../mocks/planned-sessions";
 
 /**
- * The roll-up is what replaced the dashboard's per-occurrence enumeration, so
- * the things worth pinning are that it emits exactly one row per assignment,
+ * The roll-up gives the dashboard one row per assignment rather than one per
+ * occurrence, so the things worth pinning are that it emits exactly one row per assignment,
  * that "next session" survives the in-progress case, and that the ordering puts
  * an imminent session at the top where a gedu will look for it.
  */
@@ -125,7 +125,7 @@ describe("rollUpGeduAssignments", () => {
   const now = new Date("2026-02-11T09:00:00Z");
 
   it("emits exactly one summary per assignment, not one per occurrence", () => {
-    // The whole point of the roll-up: a weekly club used to produce eight rows.
+    // The whole point of the roll-up: a weekly club is one row, not eight.
     const summaries = rollUp([row({ id: "p1", name: "Monday Club" })], now);
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).toMatchObject({

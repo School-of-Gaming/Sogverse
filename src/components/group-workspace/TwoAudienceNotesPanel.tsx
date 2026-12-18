@@ -187,10 +187,9 @@ interface TwoAudienceNotesPanelProps {
  * downward rather than sliding the pencil out from under the cursor.
  *
  * **The display state always renders both slots, with a greyed ghost line
- * standing in for whichever note has no content.** This reverses an earlier
- * decision — an empty scope used to get one quiet "add a note" line and a `+`
- * button, on the reasoning that most groups have nothing standing to say — and
- * it was reversed on Gedus telling us they never discovered there were two
+ * standing in for whichever note has no content.** One quiet "add a note" line
+ * and a `+` button for an empty scope looks tidier, since most groups have
+ * nothing standing to say, but Gedus shown that never discovered there were two
  * notes at all. The structure was invisible until the editor was open, so the
  * feature was invisible to anyone who never opened it. Mirroring the filled
  * shape is what teaches the split: the ghosts show that there are two places to

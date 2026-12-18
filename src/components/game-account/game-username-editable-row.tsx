@@ -270,7 +270,7 @@ export function GameUsernameEditableRow({
         figureUrls: account.figureUrls,
         displayName: account.displayName,
       });
-      // Bound to nothing on purpose: there is no longer anything in the
+      // Bound to nothing on purpose: there is nothing in the
       // rejection this component is allowed to read.
     } catch {
       if (owned.current !== committed) return;

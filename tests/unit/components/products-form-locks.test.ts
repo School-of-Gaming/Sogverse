@@ -13,12 +13,12 @@ import {
 
 // `formLocksFor` decides, in one place, which pre-prod controls the admin
 // product form leaves editable. It is a pure function of the type config, and
-// the registration window is the only thing left that lifts per type
-// (municipality clubs alone). Seats and the waitlist used to sit here too and no
-// longer do: caps and waitlists are available on every type, with the *semantics*
-// keyed to the money rather than the control being keyed to the type.
+// the registration window is the only thing that lifts per type
+// (municipality clubs alone). Caps and waitlists are available on every type,
+// with the *semantics* keyed to the money rather than the control being keyed
+// to the type.
 //
-// The capacity rules that replaced those locks are pinned below — who may run
+// The capacity rules are pinned below — who may run
 // uncapped, who starts capped, and what a mid-form billing flip does. The
 // capacity *payload* rules (an uncapped product never submitting a waitlist, a
 // stored capped row surviving a re-save) live with the builder they belong to,
@@ -43,8 +43,8 @@ describe("formLocksFor", () => {
     it("is unlocked for municipality clubs alone", () => {
       // Every consumer-facing shape (club, camp, event) opens for signup right
       // away; the scheduled drop exists for the one type that is contracted and
-      // invoiced off-platform. Events briefly had it editable — that put a
-      // second, easily-confused date question on every event form.
+      // invoiced off-platform. Editable on events, it would put a second,
+      // easily-confused date question on every event form.
       for (const config of EVERY_CONFIG) {
         const unlocked = !formLocksFor(config).registrationTiming;
         expect(unlocked).toBe(config === muniConfig);
@@ -53,11 +53,11 @@ describe("formLocksFor", () => {
   });
 
   describe("the When-section locks", () => {
-    it("no longer carries a consumer-club start-date lock at all", () => {
-      // The lock was retired, not flipped off: a consumer club's first charge is
-      // deferred to its start date now, so there is nothing left for the flag to
-      // protect. Asserted as *absence* rather than as `false`, because a flag
-      // left sitting there reading false is an invitation to switch it back on.
+    it("carries no consumer-club start-date lock at all", () => {
+      // A consumer club's first charge is deferred to its start date, so there
+      // is nothing for such a flag to protect. Asserted as *absence* rather
+      // than as `false`, because a flag sitting there reading false is an
+      // invitation to switch it on.
       for (const config of EVERY_CONFIG) {
         expect(formLocksFor(config)).not.toHaveProperty(
           "consumerClubStartDateToday",
@@ -189,9 +189,8 @@ describe("initialState capacity defaults", () => {
   });
 
   it("starts every type with an empty start date", () => {
-    // Consumer clubs used to open pinned to today, because billing could not
-    // wait. It can now, so a fresh form asks the admin for the date like every
-    // other type does, and `startDateRequired` is what makes them answer.
+    // A consumer club's billing waits for its start, so a fresh form asks the
+    // admin for the date like every other type does, and `startDateRequired` is what makes them answer.
     for (const config of EVERY_CONFIG) {
       expect(initialState(config, "en").startDate, config.productType).toBe("");
     }

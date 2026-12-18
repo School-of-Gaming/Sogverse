@@ -438,9 +438,9 @@ function isClaimsObject(value: unknown): value is Record<string, unknown> {
  * `auth.users` first and `profiles` second, so a failure between the two leaves
  * the profile naming an address the account no longer answers to. `generateLink`
  * keys on the address, so a stale copy is not cosmetic drift — it is a 500 on
- * the one path this route has. A gamer used to be read from the profile row
- * because a synthetic handle looked like ours to own; it is GoTrue's, like
- * everyone else's, and one admin lookup per switch is a cheap price for asking
+ * the one path this route has. A gamer is no exception: a synthetic handle
+ * looks like ours to own, but it is GoTrue's, like everyone else's, and one
+ * admin lookup per switch is a cheap price for asking
  * the system of record.
  */
 async function resolveTargetEmail(

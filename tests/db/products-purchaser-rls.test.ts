@@ -20,8 +20,8 @@ import { EnrollmentsService } from "@/services/enrollments/enrollments.service";
  * that dropped out of any layer would take the family's own history off their
  * dashboard.
  *
- * Every product stays readable by direct link forever (owner decision,
- * 2026-09-15), so no caller is refused a product. The predicate's own
+ * Every product stays readable by direct link forever, so no caller is
+ * refused a product. The predicate's own
  * before/after — every caller gets the same answer for any product that exists,
  * and `false` only for an id no product has — is proved once, in
  * `exposed-function-scope.test.ts`. What is left here is the *surface* claim:

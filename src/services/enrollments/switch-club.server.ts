@@ -188,8 +188,7 @@ export interface SwitchClubCheck
   currencyMismatch: boolean;
   /**
    * When the family has already cancelled, the instant the subscription runs
-   * out; null otherwise. Stated, never gated on — owner's ruling is that an
-   * admin may switch a cancelling family's club, and what they need is to know
+   * out; null otherwise. Stated, never gated on — an admin may switch a cancelling family's club, and what they need is to know
    * that is what they are doing.
    */
   subscriptionEndsAt: string | null;

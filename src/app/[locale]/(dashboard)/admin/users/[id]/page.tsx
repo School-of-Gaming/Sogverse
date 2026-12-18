@@ -548,12 +548,12 @@ export default async function AdminUserDetailPage({
                 initialAccount={profile}
               />
             )}
-            {/* The Minecraft row used to sit here, read-only. It moved into the
-                editable Game accounts card below: an admin who can change these
+            {/* The Minecraft username is not summarised here: it lives in the
+                editable Game accounts card below. An admin who can change these
                 needs one place that shows both platforms and holds the outcome
                 of a save, and a summary line that could go stale the moment the
                 card underneath it was used is the wrong second home. The line
-                above kept its place for the opposite reason — its editor is a
+                above stays here for the opposite reason — its editor is a
                 dialog over the same values, so there is no second home to
                 disagree with. */}
             <div className="mt-2 flex items-center gap-3">
@@ -564,9 +564,8 @@ export default async function AdminUserDetailPage({
                 {t('joined')} {profile.created_at ? formatDate(profile.created_at, locale, { dateStyle: "medium", timeZone }) : t('unknown')}
               </span>
             </div>
-            {/* The account's UTM attribution used to sit here, inside the
-                identity summary. It has moved into the Marketing card at the
-                foot of the reference column, which is now the page's one section about
+            {/* The account's UTM attribution is in the Marketing card at the
+                foot of the reference column, the page's one section about
                 marketing: where the account came from, and what its holder has
                 agreed to since. */}
           </div>
@@ -762,7 +761,7 @@ export default async function AdminUserDetailPage({
               reading its phone layout. Two thirds gets the portrait beside the
               text at the usual desktop widths, though not the page's widest
               headline step, which the column never reaches under the page's
-              width cap; the owner judged that close enough to review by. */}
+              width cap, which is close enough to review by. */}
           {hasTeamProfile && (
             <UserTeamProfileCard
               userId={userId}

@@ -17,7 +17,6 @@ export const AUDIENCE_PARAM = "audience";
 export const TAG_PARAM = "tag";
 export const AGE_PARAM = "age";
 export const DAYS_PARAM = "days";
-
 /**
  * Says the detail page was opened from a browse grid rather than reached cold.
  *

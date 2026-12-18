@@ -154,9 +154,8 @@ describe("LocaleProvider", () => {
   it("writes no cookie and forces no refresh just for being rendered", () => {
     // **Reading is not choosing.** Visiting a prefixed URL must never persist
     // that locale, and the reader's stored preference must survive a visit to a
-    // page in another language. The provider used to reconcile the cookie to
-    // `profiles.locale` on mount and refresh after it; both are gone, and this
-    // is what keeps them gone.
+    // page in another language. So the provider neither reconciles the cookie
+    // to `profiles.locale` on mount nor refreshes after it.
     document.cookie = "locale=fi;path=/";
     mockIntlLocale.value = "fr";
     mockAuth.profile = createMockProfile({ locale: "fi" });

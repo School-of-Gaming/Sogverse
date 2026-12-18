@@ -67,7 +67,7 @@ it. A *pending* one still has an outcome coming and stays excluded.
 
 **Rule: per-person moderation acts are symmetric — any moderator may apply them to
 anyone, fellow moderators and admins included. Lock-class acts are not.** A
-platform-wide principle *(owner ruling, 2026-09-01)*, stated in full in the module's own
+platform-wide principle, stated in full in the module's own
 header and applying wherever there are moderator controls, the voice room included.
 Removing a message acts on one thing that was said, in front of the people who saw it: it
 is reversible, recorded, and takes nothing away from the person it lands on — and a rule
@@ -93,7 +93,7 @@ mod-vs-mod and not-yourself exclusions hold, because they were always about the 
 ## Layout rules this surface leans on hardest
 
 **The hard rule, from which most of the rest of this section follows: the chat surface
-has exactly one height, granted by its container, and it never grows** *(owner ruling)*.
+has exactly one height, granted by its container, and it never grows**.
 A chat is placed somewhere with only that space allotted to it — a panel beside a video
 grid, a column in a dashboard — so whatever a person does inside it has to happen inside
 it. Nothing on the page below a chat may be moved by anything that happens in the chat.
@@ -106,8 +106,7 @@ Three instances of the one rule, none of them a separate story:
 
 - **A reply strip borrows its height from the log.** It appears between the log and the
   composer, inside the column, so starting a reply cannot resize the surface.
-- **The composer grows *upward*, to five lines, then scrolls internally** *(owner
-  ruling)*. Adding a line takes the line out of the log; five is where growth stops,
+- **The composer grows *upward*, to five lines, then scrolls internally**. Adding a line takes the line out of the log; five is where growth stops,
   because growth paid for out of the log has to stop before the log is gone. The field
   sizes itself in a layout effect — measured on the user's own keystroke, on the field
   their hands are in, which is a user-caused change and not the kind the layout rule
@@ -116,7 +115,7 @@ Three instances of the one rule, none of them a separate story:
 - **The mention suggestion list takes no space at all.** It floats above the composer,
   overlaying the bottom of the log, anchored to the top of the composer's box (so it
   follows a growing field) and layered above the log's own absolutely-positioned children
-  by z-index rather than by DOM order. In flow it grew the box on every keystroke after an
+  by z-index rather than by DOM order. In flow it would grow the box on every keystroke after an
   `@`, which is a different thing from the field fitting the words: one is the box
   reacting to a list of names, the other is the box fitting what was typed into it.
 
@@ -147,8 +146,8 @@ The rest of the section is the log's own behaviour under that budget:
   so the rule binds outright: what a pending row is allowed to change is its *appearance*
   (it wears `opacity-60`) and never its geometry. So the delivery note draws nothing in
   flow for `pending` — the announcement is `sr-only`, which is the same out-of-flow trick
-  the indicator uses — and reserving the line in both states was rejected as the other way
-  to get it wrong: a strip held open under every bubble in the log for a state almost no
+  the indicator uses — and reserving the line in both states is the other way to get it
+  wrong: a strip held open under every bubble in the log for a state almost no
   message is ever in. It is also what the loading-affordance rule asks for, a guarded RPC
   on an indexed write being a near-instant call that earns no affordance at all. **The
   `failed` row is the deliberate exception** and takes its line: it is not the ordinary
@@ -159,8 +158,8 @@ The rest of the section is the log's own behaviour under that budget:
   absolutely positioned**: the message action bar, the unread pill, and the typing
   indicator. None of them can move a row. That is also what lets the bar have a touch
   path at all (below): revealing it costs no height, so the gesture that reveals it
-  cannot move anything either. The indicator's spot took three tries to land (its doc
-  comment tells the story): it overlays the *embedding container's bottom padding*,
+  cannot move anything either. The indicator (its doc comment carries the reasoning)
+  overlays the *embedding container's bottom padding*,
   just past the surface's own bottom edge — space that already exists, holds nothing
   it could cover, and is not read as an empty slot while nobody is writing. It is also
   the one thing drawn outside the fixed column, and it takes no space there either. The
@@ -237,9 +236,9 @@ an account rather than on a string anybody could type.
 in-place editor alike.** Picking a name inserts `@Name`, the form the sentence reads in;
 the substitution happens once, on the way out, over the whole draft
 (`resolveChatMentions`). A writer watching brackets and a UUID appear inside their own
-half-finished sentence is watching the plumbing *(owner ruling)*, and the character cap
-would be counting characters they cannot see. The stored format is unchanged; what
-changed is that nobody has to look at it.
+half-finished sentence is watching the plumbing, and the character cap
+would be counting characters they cannot see. The stored format keeps the token; nobody
+has to look at it.
 
 **The editor is the composer's mirror and has to stay one**, because it opens on a body
 the composer already wrote: it seeds the field by flattening the tokens back to `@Name`
@@ -252,7 +251,7 @@ becomes a mention, exactly as it would have in the composer.
 
 Two consequences follow, and they pull in opposite directions if you read them quickly:
 
-- **Hand-typing `@Name` of a real account now becomes a mention at send.** Resolution is
+- **Hand-typing `@Name` of a real account becomes a mention at send.** Resolution is
   case-insensitive, tries the longest name first so a name that prefixes another does not
   strand the rest of it, requires a letter or digit *not* to follow (`@Ainoa` is not
   Aino), and leaves anything matching no account exactly as typed. Two accounts sharing a
@@ -262,7 +261,7 @@ Two consequences follow, and they pull in opposite directions if you read them q
   governs *rendering* and is untouched: a body reaching a renderer has already been
   through resolution, so an unresolved `@` in one is a mention of nobody.
 
-**Rule: mentions are the `info` token, everywhere they show** *(owner ruling)* — the chip
+**Rule: mentions are the `info` token, everywhere they show** — the chip
 inside the body and the tint-and-ring on a row that names the reader are one colour,
 because they are one concept. Primary stays the surface's own emphasis (a sender's name,
 a quote bar) and, specifically, the **jump flash**: that is the log pointing at where a
@@ -283,7 +282,7 @@ cap on the stored string would refuse precisely the messages that name the most 
 `src/lib/constants/chat.ts` owns the approved codes and the character each one draws.
 Glyphs live in code because `messages/` may not hold emoji; a reaction's *name* is a
 translated string keyed by its code. Changing the set is that tuple plus the matching
-`chat.reactions.*` labels in every locale — which is what makes the owner's final pick a
+`chat.reactions.*` labels in every locale — which is what keeps a change to the set a
 code edit inside this surface rather than a follow-up feature — plus, because reactions
 are stored, one migration widening the CHECK that constrains the column against this same
 list (there is no database enum; the code is what is stored, so no raw emoji ever reaches
@@ -294,7 +293,7 @@ what lets a deploy trail its migration without leaving a hole in somebody's tall
 row that reshuffled whenever somebody was first to press a different face would move a
 button under a reader's cursor.
 
-**Rule: a removed message draws no reactions, for any viewer** *(owner ruling)*. Six
+**Rule: a removed message draws no reactions, for any viewer**. Six
 laughing faces standing under a tombstone tell a reader what kind of message it was,
 which is exactly what removing it took away — so the tally goes with the words. This is a
 rendering decision and nothing else: the reactions are untouched in the data, and a
@@ -336,7 +335,7 @@ picture re-download, and is the one viewer who cannot see the window in which a 
 exists and its object does not.
 
 **Rule: the fullscreen overlay is not this module's — it is the shared
-`FullscreenImageViewer` in `components/ui`** *(owner ruling: the two forks are combined)*.
+`FullscreenImageViewer` in `components/ui`**.
 Opening, paging with wrap-around, the counter, closing and where focus lands are one set
 of expectations wherever a picture is opened to be looked at, and the session feed has
 exactly the same ones. What stays here is the *collection*: a chat set is one send's
@@ -430,8 +429,7 @@ writing is detected by an input-capture listener wrapped *around* this surface �
 components take no typing handler, and giving them one would be the first crack in the
 transport-free contract.
 
-**Rule: there is no rate limiting on this surface — backend or UI — by decision** *(owner,
-2026-09-01)*. A hostile-but-authenticated client can spam sends, reaction toggles and
+**Rule: there is no rate limiting on this surface — backend or UI — by decision**. A hostile-but-authenticated client can spam sends, reaction toggles and
 image uploads up to whatever the moderator lock and account removal catch; the lock is
 the per-person control that was asked for, and it is immediate. This is a decision, not
 an oversight — do not add a limiter as a drive-by hardening. If real usage ever shows
@@ -446,7 +444,7 @@ downloads the object ON THE VIEWER'S OWN session — so membership, the family t
 (a participant can read a channel only around its own session window; staff have none,
 because after-the-fact review is the point of keeping the rows) and the hidden state are
 all enforced by one predicate, re-answered on every fetch, on a path nobody has to
-remember to call. **No signed URLs exist on this surface** *(owner decision, 2026-09-01)*:
+remember to call. **No signed URLs exist on this surface**:
 a signed URL is a bearer token any viewer could copy out of
 devtools and share for its whole lifetime, which is why the bytes are read through the
 authenticated route instead. The route's path is a pure function of the message id, with

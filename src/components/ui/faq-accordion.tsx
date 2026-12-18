@@ -42,15 +42,14 @@ interface FaqAccordionProps {
  * **Each question is a heading inside its `<summary>`, not a plain span.**
  * Search engines and AI assistants tie an answer to its question through the
  * page's headings, and a span gives them nothing to tie it to. The cost is
- * accepted, by the owner: some screen readers — VoiceOver in particular —
+ * accepted: some screen readers — VoiceOver in particular —
  * flatten a heading inside `<summary>` into the button, so the row is announced
  * as a button carrying the question and does not appear in the headings list,
  * while NVDA and JAWS announce both. The row stays fully operable and its
- * question is still read out everywhere, which is what matters. Going back to a
- * span gives up the outline, and swapping in an ARIA disclosure widget to get
- * both gives up everything the native element is here for. The heading takes
- * the `item-title` step, the body size the old span was set at, so the row
- * looks exactly as it did.
+ * question is still read out everywhere, which is what matters. A span gives
+ * up the outline, and swapping in an ARIA disclosure widget to get both gives
+ * up everything the native element is here for. The heading takes the
+ * `item-title` step, which is the body size.
  *
  * Expanding an answer pushes the rows below it down. That is the direct result
  * of the reader's own tap, on the surface they tapped, so the layout rule is

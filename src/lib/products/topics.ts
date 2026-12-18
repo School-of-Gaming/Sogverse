@@ -3,13 +3,13 @@ import type { GamePlatform } from "@/lib/constants/game-platforms";
 
 // Product "topic" is a fixed Postgres enum (`product_topic`), and it is one
 // flat axis: every value is simply a topic. There is no game/subject split in
-// the model — that discriminator used to bundle three unrelated facts (how a
+// the model — that discriminator would bundle three unrelated facts (how a
 // topic is categorised, where its name comes from, whether the product page
-// shows an info card) and Roblox Studio broke it: a creation tool, named by a
+// shows an info card) and Roblox Studio breaks it: a creation tool, named by a
 // brand proper noun, that absolutely needs the card (it is the one desktop-only
 // thing in the catalogue).
 //
-// Two rules replace it:
+// Two rules hold instead:
 //   - Labels are literals and are never translated. Most topics are proper
 //     nouns and settle that on their own — Minecraft, Rocket League, Roblox
 //     Studio, and Creator Studio and Game Studio, which are School of Gaming's
@@ -22,7 +22,7 @@ import type { GamePlatform } from "@/lib/constants/game-platforms";
 //     the admin picker and in any card heading. The escape hatch if that is
 //     ever reversed is a `labelKey` variant: a two-case union on the *name
 //     only* (a literal `label` or a message key), orthogonal to `info` and
-//     never a reintroduced kind discriminator. It is described here and
+//     never a kind discriminator. It is described here and
 //     deliberately not built — an unused branch at every label read site is a
 //     cost, and the decision it would implement went the other way.
 //   - The optional `info` block is what drives the "About {name}" card on the

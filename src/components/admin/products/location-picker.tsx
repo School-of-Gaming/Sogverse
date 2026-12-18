@@ -246,8 +246,7 @@ export function ChosenSitePanel({
  * **It is therefore not part of the product form's save, and cannot be.** It has
  * no controls at all beyond a link, so nothing in it can reach the surrounding
  * `<form>` — not by click, and not by Enter, which needs a text input to be
- * pressed in and there is none. (The wrapper here used to refuse that key; the
- * guard went with the inputs that made it necessary.)
+ * pressed in and there is none.
  *
  * **Nothing is rendered until the notes read lands, and a failed read renders
  * nothing at all** — the same refusal the admin site page makes. A panel showing
@@ -435,7 +434,7 @@ function ChosenPlace({
   if (value === null || dropping) {
     // Nothing is stored (or nothing valid is), so nothing is pending and this
     // is final from the first frame: a compact affordance, not a panel-sized
-    // hole. The panel this used to hold lives in a dialog now.
+    // hole.
     return <ChoosePlaceButton label={emptyLabel} onClick={onOpen} />;
   }
   return (
@@ -505,17 +504,12 @@ interface SelectedLocationCardProps {
  * or does not depend on it at all (the municipality note, which is a fact about
  * the mode).
  *
- * **The site's own record sits under this field again, and it is a different
- * thing from what used to.** What was here before was this file's own pair of
- * note fields, each committing out of band the moment its own little Save was
- * pressed, inside a form nothing else committed until the bottom of the page.
- * What is there now is the shared site panel, rendered by the section as this
- * field's sibling and in its **read-only** capability — so a building's four
- * fields are laid out identically wherever staff meet one, and nothing on a
- * product-scoped page writes a record shared by every other product in the
- * building. The out-of-band save did not become safer by being shared; it became
- * unnecessary, because the writing moved to the site's own page and this shows a
- * link to it. See `ChosenSitePanel`.
+ * **The site's own record sits under this field, read-only.** It is the shared
+ * site panel, rendered by the section as this field's sibling and in its
+ * **read-only** capability — so a building's four fields are laid out
+ * identically wherever staff meet one, and nothing on a product-scoped page
+ * writes a record shared by every other product in the building. The writing is
+ * the site's own page's, and this shows a link to it. See `ChosenSitePanel`.
  */
 function SelectedLocationCard({
   location,

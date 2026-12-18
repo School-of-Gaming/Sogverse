@@ -124,9 +124,9 @@ interface SessionPhotoStripProps extends SessionPhotoEditing {
  * A picked file is decoded, downscaled and re-encoded here and then *held* — no
  * upload happens until Save, and the ✕ on a stored photo crosses it out rather
  * than deleting it. One button commits the whole card, and Cancel throws the
- * whole card away. This reverses the block's original shape *(owner)*: photos
- * attached on pick, which made them the one thing on an open editor that was
- * already stored, and required an idiom whose entire job was to say so.
+ * whole card away. Photos attached on pick would be the one thing on an open
+ * editor that was already stored, and would need an idiom whose entire job was
+ * to say so.
  *
  * **A refusal the browser can make is still made at pick time.** A file the
  * decoder will not open — the raw-HEIC case — says so the moment it is chosen,

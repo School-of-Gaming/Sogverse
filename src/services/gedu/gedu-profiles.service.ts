@@ -6,7 +6,7 @@ import type { AppSupabaseClient } from "@/types";
 // one, has no certifier.
 //
 // **This is the standing of one educator, read one educator at a time.** No
-// surface reads every gedu's standing any more: the two flags a *list* renders
+// surface reads every gedu's standing: the two flags a *list* renders
 // are columns of the admin people-list view, so they arrive with the row they
 // are about rather than as a second whole-table read whose truncation would
 // print a wrong mark on every educator past the cap.

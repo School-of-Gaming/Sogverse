@@ -12,16 +12,15 @@ import type { AttendanceMarks, SessionFeedGamer } from "./types";
 /**
  * The attendance chips under a past session — one per gamer, always visible.
  *
- * This used to be a "5 of 8 marked" summary line with the chips behind a
- * disclosure. The owner removed both on purpose: a roster is single figures to
- * low tens, so the chips cost no meaningful space, and the count was a worse
- * answer than the chips themselves — the reader's next question was always
- * "which ones", which is what the chips say at a glance. Do not reintroduce a
+ * There is no "5 of 8 marked" summary line and no disclosure: a roster is
+ * single figures to low tens, so the chips cost no meaningful space, and a count
+ * is a worse answer than the chips themselves — the reader's next question is
+ * always "which ones", which is what the chips say at a glance. Do not reintroduce a
  * collapse here without a ruling.
  *
  * **One chip per person on the session's register, and nobody else.** The read
  * side follows the editor's register exactly — the roster component beside this
- * one carries the owner's ruling and the reasoning — and it has to, or a card
+ * one carries the rule and the reasoning — and it has to, or a card
  * would list nine names while its own editor listed eight.
  */
 export function AttendanceSummary({

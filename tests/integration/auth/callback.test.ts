@@ -206,6 +206,20 @@ describe("GET /api/auth/callback", () => {
 
       expect(destination(response)).toBe("/login?error=oauth_cancelled");
     });
+
+    // Pressing Cancel on Google's screen is not giving up on the page the
+    // sign-in set out for: the login page it lands on still leads there.
+    it("carries the return target back to the login page", async () => {
+      const target = "/fi/gedu/clubs/abc-123?groupId=g";
+      const response = await GET(
+        createCallbackRequest({ error: "access_denied", locale: "fi", redirect: target }),
+      );
+
+      const login = getRedirectUrl(response);
+      expect(login.pathname).toBe("/fi/login");
+      expect(login.searchParams.get("error")).toBe("oauth_cancelled");
+      expect(login.searchParams.get("redirect")).toBe(target);
+    });
   });
 
   it("redirects to login error when no code param", async () => {
@@ -213,6 +227,21 @@ describe("GET /api/auth/callback", () => {
 
     expect(response.status).toBe(307);
     expect(destination(response)).toBe("/login?error=auth_callback_error");
+  });
+
+  it("carries the return target on a failed exchange's login bounce", async () => {
+    mockExchangeCodeForSession.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: "bad code" },
+    });
+
+    const response = await GET(
+      createCallbackRequest({ code: "bad-code", redirect: "/fi/gedu/invoicing?month=2026-11" }),
+    );
+
+    const login = getRedirectUrl(response);
+    expect(login.searchParams.get("error")).toBe("auth_callback_error");
+    expect(login.searchParams.get("redirect")).toBe("/fi/gedu/invoicing?month=2026-11");
   });
 
   it("redirects to login error when exchangeCodeForSession fails", async () => {
@@ -266,14 +295,16 @@ describe("GET /api/auth/callback", () => {
       expect(destination(response)).toBe("/login?error=google_gamer");
     });
 
-    it("is refused even with an allowed next", async () => {
+    it("is refused even with a return target, which the login page keeps", async () => {
       signedInAs({ role: "gamer" });
 
       const response = await GET(
-        createCallbackRequest({ code: "valid-code", next: "/shop/abc-123" }),
+        createCallbackRequest({ code: "valid-code", redirect: "/shop/abc-123" }),
       );
 
-      expect(destination(response)).toBe("/login?error=google_gamer");
+      expect(destination(response)).toBe(
+        "/login?error=google_gamer&redirect=%2Fshop%2Fabc-123",
+      );
     });
   });
 
@@ -300,36 +331,74 @@ describe("GET /api/auth/callback", () => {
       expect(destination(response)).toBe(path);
     });
 
-    it("honours an allowlisted product-page next", async () => {
+    it("lands on a product page's return target", async () => {
       signedInAs({ role: "customer" });
 
       const response = await GET(
-        createCallbackRequest({ code: "valid-code", next: "/fi/kauppa/abc-123" }),
+        createCallbackRequest({ code: "valid-code", redirect: "/fi/kauppa/abc-123" }),
       );
 
       expect(destination(response)).toBe("/fi/kauppa/abc-123");
     });
 
-    it.each(["/admin", "/fi/sign-up?as=gedu", "/fi/sign-up"])(
-      "ignores the next %s, outside the allowlist",
-      async (next) => {
+    it("keeps a product page's picked session date on the return target", async () => {
+      signedInAs({ role: "customer" });
+
+      const response = await GET(
+        createCallbackRequest({
+          code: "valid-code",
+          redirect: "/fi/kauppa/abc-123?date=2026-01-19",
+        }),
+      );
+
+      expect(destination(response)).toBe("/fi/kauppa/abc-123?date=2026-01-19");
+    });
+
+    it("lands on any page's return target, its query kept", async () => {
+      signedInAs({ role: "gedu" });
+
+      const response = await GET(
+        createCallbackRequest({
+          code: "valid-code",
+          redirect: "/fi/gedu/clubs/abc-123?groupId=g",
+        }),
+      );
+
+      expect(destination(response)).toBe("/fi/gedu/clubs/abc-123?groupId=g");
+    });
+
+    // A target that only says "my account" is what the family selector is the
+    // way into, so a parent still meets it.
+    it("sends a parent whose target is their own dashboard to the family selector", async () => {
+      signedInAs({ role: "customer" });
+
+      const response = await GET(
+        createCallbackRequest({ code: "valid-code", redirect: "/fi/parent" }),
+      );
+
+      expect(destination(response)).toBe("/select-profile");
+    });
+
+    it.each(["/fi/sign-up?as=gedu", "/fi/sign-up", "/fi/login?redirect=%2Ffi", "/api/x"])(
+      "ignores the return target %s, which is not a page to return to",
+      async (redirect) => {
         signedInAs({ role: "customer" });
 
         const response = await GET(
-          createCallbackRequest({ code: "valid-code", next }),
+          createCallbackRequest({ code: "valid-code", redirect }),
         );
 
         expect(destination(response)).toBe("/select-profile");
       },
     );
 
-    it("ignores an off-site next", async () => {
+    it("ignores an off-site return target", async () => {
       signedInAs({ role: "customer" });
 
       const response = await GET(
         createCallbackRequest({
           code: "valid-code",
-          next: "//evil.example/shop/abc",
+          redirect: "//evil.example/shop/abc",
         }),
       );
 
@@ -596,7 +665,7 @@ describe("GET /api/auth/callback", () => {
           code: "valid-code",
           as: "gedu",
           locale: "fi",
-          next: "/fi/kauppa/abc-123",
+          redirect: "/fi/kauppa/abc-123",
         }),
       );
 
@@ -608,6 +677,19 @@ describe("GET /api/auth/callback", () => {
         authUserId: USER_ID,
         as: "gedu",
         redirect: "/fi/kauppa/abc-123",
+      });
+    });
+
+    it("carries a product page's picked session date to the sign-up page", async () => {
+      const response = await GET(
+        createCallbackRequest({
+          code: "valid-code",
+          redirect: "/fi/kauppa/abc-123?date=2026-01-19",
+        }),
+      );
+
+      expect(await pendingSignUpOn(response)).toMatchObject({
+        redirect: "/fi/kauppa/abc-123?date=2026-01-19",
       });
     });
 
@@ -639,9 +721,9 @@ describe("GET /api/auth/callback", () => {
       }
     });
 
-    it("carries no next outside the allowlist", async () => {
+    it("carries no return target that is not a page to return to", async () => {
       const response = await GET(
-        createCallbackRequest({ code: "valid-code", next: "/admin" }),
+        createCallbackRequest({ code: "valid-code", redirect: "/fi/login" }),
       );
 
       expect((await pendingSignUpOn(response))?.redirect).toBeNull();

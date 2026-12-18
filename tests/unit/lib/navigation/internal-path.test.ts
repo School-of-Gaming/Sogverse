@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveInternalPath } from "@/lib/navigation/internal-path";
+import { internalPathname, resolveInternalPath } from "@/lib/navigation/internal-path";
 
 const FALLBACK = "/dashboard";
 
@@ -58,11 +58,44 @@ describe("resolveInternalPath", () => {
       ).toBe(FALLBACK);
     });
 
+    it.each([
+      ["/.//fi/kauppa?date=1"],
+      ["/.//evil.com"],
+      ["/a/..//evil.com"],
+      ["/..//evil.com"],
+      ["/%2e//evil.com"],
+      ["/%2E%2E//evil.com"],
+      ["/./\\evil.com"],
+      ["/.\\/evil.com"],
+      ["/./\\\\evil.com"],
+    ])("rejects %s, which resolves to a protocol-relative path", (candidate) => {
+      // Each stays on the sentinel origin as written, but resolves to a path
+      // opening with `//` that a browser, or `new URL(path, request.url)`,
+      // reads as a host.
+      expect(resolveInternalPath(candidate, FALLBACK)).toBe(FALLBACK);
+    });
+
+    it.each([
+      ["/.//"],
+      ["/a/..//"],
+      ["/./\\"],
+      ["/.//?x=1"],
+      ["/.//a b"],
+      ["/.//%"],
+      ["/.//:80"],
+    ])("refuses %s, which resolves to `//` and a host that does not parse", (candidate) => {
+      expect(resolveInternalPath(candidate, FALLBACK)).toBe(FALLBACK);
+    });
+
+    it("keeps an encoded slash inside a segment, which no parser reads as a separator", () => {
+      expect(resolveInternalPath("/fi/%2F%2Fevil.com", FALLBACK)).toBe("/fi/%2F%2Fevil.com");
+    });
+
     it("collapses .. traversal to the normalized same-origin path", () => {
       // The parser normalizes `..` during construction, so the returned path
-      // is the one the browser would actually navigate to — callers layering
-      // an allowlist on top (resolveSafeRedirect) check the real destination,
-      // not the raw string.
+      // is the one the browser would actually navigate to — callers that match
+      // it against route shapes check the real destination, not the raw
+      // string.
       expect(resolveInternalPath("/shop/../admin", FALLBACK)).toBe("/admin");
     });
   });
@@ -87,5 +120,19 @@ describe("resolveInternalPath", () => {
     it("falls back when the first array entry is unsafe", () => {
       expect(resolveInternalPath(["//evil.com"], FALLBACK)).toBe(FALLBACK);
     });
+  });
+});
+
+describe("internalPathname", () => {
+  it("drops the query and hash a resolved path keeps", () => {
+    expect(internalPathname("/fi/kauppa/123?date=2026-12-26#top")).toBe("/fi/kauppa/123");
+  });
+
+  it("returns a bare path unchanged", () => {
+    expect(internalPathname("/fi/parent/unlock")).toBe("/fi/parent/unlock");
+  });
+
+  it("returns the root for a query on the root", () => {
+    expect(internalPathname("/?redirect=%2Fshop")).toBe("/");
   });
 });

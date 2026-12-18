@@ -12,7 +12,8 @@ DECLARE
   v_row        public.group_sessions;
 BEGIN
   -- An admin, or a gedu. Written as one guard call rather than a branch around
-  -- one so the authorization spine can read it — see the migration header.
+  -- one because the authorization spine reads the guard only as the body's
+  -- first statement.
   PERFORM public.assert_role(
     CASE WHEN public.is_admin() THEN 'admin' ELSE 'gedu' END::public.user_role
   );

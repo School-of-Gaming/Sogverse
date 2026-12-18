@@ -180,9 +180,8 @@ describe("POST /api/admin/products/[id]/groups/apply", () => {
   });
 
   it("maps a unique violation to HTTP 409 through the shared error table", async () => {
-    // This route used to answer 400 for every code except P0002. On the shared
-    // table a duplicate is a conflict, which is what every other route on the
-    // surface already answered for the same code.
+    // On the shared table a duplicate is a conflict, which is what every other
+    // route on the surface answers for the same code.
     mockAuthenticatedAdmin();
     mockRpc.mockResolvedValue({
       data: null,

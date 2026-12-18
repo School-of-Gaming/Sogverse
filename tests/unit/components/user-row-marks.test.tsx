@@ -11,16 +11,10 @@ const messages = { admin: enAdmin, common: enCommon };
 /**
  * **A mark on an admin row is a claim, and only a positive answer prints one.**
  *
- * The certification mark was once driven by an `uncertified` boolean the page
- * computed as `!isError && role === "gedu" && !certified`. Read the failure
- * path: when the certification query *failed*, `uncertified` came out false for
- * everyone, and the row rendered the shield on the strength of it — so a broken
- * read printed "Certified" across every educator on the page.
- *
- * That whole class is gone rather than guarded: the flag is a column of the
- * list's own row now, so there is no second read to fail and no "we could not
- * find out" to represent — a row on screen carries its own verdict. What the
- * cases below still hold is the half that is a property of the component: a
+ * The certification flag is a column of the list's own row, so there is no
+ * second read to fail and no "we could not find out" to represent — a row on
+ * screen carries its own verdict, and a broken read cannot print "Certified"
+ * across every educator on the page. What the cases below hold is the half that is a property of the component: a
  * `false` and an absent answer both print nothing, a non-gedu is never
  * shielded, and the mark order is fixed.
  *

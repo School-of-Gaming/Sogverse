@@ -72,7 +72,7 @@ const LOCKUP_TYPE = `font-size:${MAIL_TYPE.title.fontSize}px;font-weight:${MAIL_
  * The shell's two shapes, and the class names that switch between them.
  *
  * **The base layout is the phone, and the card is what a wide viewport adds.**
- * A parent reads this mail on a phone, and the shell used to spend a 20px
+ * A parent reads this mail on a phone, and a card there would spend a 20px
  * gutter plus a 32px card padding on each side of it — 104px of the 360px
  * design floor, leaving a 254px content column for a paragraph, a button and a
  * photograph. So the inline layout carries no card at all: the content sits

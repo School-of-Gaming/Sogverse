@@ -13,8 +13,8 @@ import type { EmailVerificationRedemption } from "@/lib/email-verification.serve
  *
  * What is pinned:
  *
- *  - the page mails nothing. It used to send the password-reset mail during its
- *    own GET, which put a live recovery token on whatever opened the URL — a
+ *  - the page mails nothing. Sending the password-reset mail during its own
+ *    GET would put a live recovery token on whatever opened the URL — a
  *    reload, a second click, an inbox scanner passing through. The child asks,
  *    and only then does anything go out;
  *  - a first redemption and a revisit are the same page. There is no state for
@@ -30,9 +30,9 @@ import type { EmailVerificationRedemption } from "@/lib/email-verification.serve
 
 const redeem = vi.fn<() => Promise<EmailVerificationRedemption>>();
 /**
- * Mocked even though the page no longer imports it: this spy is the regression
- * guard for the one thing this page must never do again, and it catches the
- * import coming back rather than describing the code as it stands.
+ * Mocked even though the page does not import it: this spy is the regression
+ * guard for the one thing this page must never do, and it catches an import
+ * of it rather than describing the code as it stands.
  */
 const sendPasswordResetEmail = vi.fn();
 

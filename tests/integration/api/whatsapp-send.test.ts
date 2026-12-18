@@ -14,11 +14,11 @@ vi.mock("@/lib/whatsapp", () => ({
   sendWhatsAppMessage: (...args: unknown[]) => mockSendWhatsAppMessage(...args),
 }));
 
-// Both writes run on the USER-bound client now — the admin-only insert/update
+// Both writes run on the USER-bound client — the admin-only insert/update
 // policies on whatsapp_contacts and whatsapp_messages are the second check
 // behind requireRole, and the message policy additionally pins direction to
 // outbound. So the mock hangs off `supabase`, not off the admin client, which
-// this route no longer imports.
+// this route does not import.
 const mockContactUpsert = vi.fn().mockResolvedValue({ error: null });
 const mockMessageInsert = vi.fn().mockResolvedValue({ error: null });
 

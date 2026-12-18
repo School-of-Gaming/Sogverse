@@ -10,9 +10,9 @@ import type { GamerPhotoConsentType, MarketingConsentType } from "@/types";
  * where the optional asks come furthest from the required ones:
  *
  *   * **every optional box starts unticked, on every enrolment**, and no read is
- *     made to seed one. The marketing box used to be seeded from the parent's
- *     account; it is not any more, because a box we ticked for a parent is the
- *     platform answering a question it is putting to them;
+ *     made to seed one — not even the marketing box from the parent's account,
+ *     because a box we ticked for a parent is the platform answering a
+ *     question it is putting to them;
  *   * **every box that was asked is written at the click**, whatever its value —
  *     an untouched box is a "no" the parent looked at, not the absence of an
  *     answer, so "send only what changed" would drop the commonest answer on
@@ -86,11 +86,10 @@ vi.mock("@/services/users/users.queries", () => ({
 const setMarketingMutate = vi.fn();
 const setPhotoMutate = vi.fn();
 
-// **No account read is mocked here, and that is an assertion in itself.** The
-// panel used to call `useMyMarketingConsents` to seed its boxes; a module mock
-// that no longer exports it would fail loudly if that call came back, because
-// the hook is a real React Query call and there is no QueryClientProvider
-// around these renders.
+// **No account read is mocked here, and that is an assertion in itself.** A
+// module mock that does not export `useMyMarketingConsents` fails loudly if
+// the panel calls it to seed its boxes, because the hook is a real React
+// Query call and there is no QueryClientProvider around these renders.
 vi.mock("@/services/marketing-consents/marketing-consents.queries", () => ({
   useSetMarketingConsent: () => ({ mutate: setMarketingMutate }),
 }));
@@ -183,6 +182,8 @@ function panel({
       homeLocationName={null}
       onLocationConfirmed={() => {}}
       onCheckoutStart={() => {}}
+      sessionDates={null}
+      carriedDate={null}
     />
   );
 }
@@ -240,8 +241,8 @@ describe("what submitting sends", () => {
     agreeToTheRules(container);
     fireEvent.click(cta(container));
 
-    // The commonest case on the panel, and the one the old change-only rule
-    // dropped: two boxes left alone are two "no"s the parent looked at.
+    // The commonest case on the panel, and the one a change-only rule would
+    // drop: two boxes left alone are two "no"s the parent looked at.
     expect(createMutate).toHaveBeenCalledTimes(1);
     expect(onlyCall(setMarketingMutate)).toEqual({
       consentType: LYNX_MARKETING,
@@ -303,11 +304,10 @@ describe("the photo question is about one particular child", () => {
     // it, and there is no gamer row for the answer to be keyed to.
     const { container } = render(panel({ authState: AUTH_SELF_SEAT }));
 
-    // The row is **on screen and disabled**, not withheld. It used to be
-    // withheld — this assertion read `toHaveLength(2)` — and the question then
-    // appeared out of nowhere the moment a child was picked, between the
-    // conditions the parent had just agreed to and the button they were
-    // reaching for. The product asks it, so it is drawn; what the selection
+    // The row is **on screen and disabled**, not withheld. Withheld, the
+    // question would appear out of nowhere the moment a child was picked,
+    // between the conditions the parent had just agreed to and the button they
+    // were reaching for. The product asks it, so it is drawn; what the selection
     // decides is only whether it can be ticked.
     expect(boxes(container)).toHaveLength(3);
     expect(photoBox(container).disabled).toBe(true);

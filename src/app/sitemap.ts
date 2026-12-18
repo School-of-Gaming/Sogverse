@@ -16,6 +16,7 @@ import type { SupportedLocale } from "@/lib/constants/locales";
 import type { StaticAppHref } from "@/lib/constants/routes";
 import { inLocaleOrder } from "@/lib/i18n/locale-order";
 import { INDEXED_LOCALES } from "@/lib/metadata/localized-page";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { translatedPageLocales } from "@/lib/metadata/translated-page";
 import { productPagePath } from "@/lib/products/product-metadata";
 import { isProductionDeployment } from "@/lib/seo/deployment";
@@ -29,7 +30,7 @@ const baseUrl = process.env.NEXT_PUBLIC_SITE_URL!;
 /**
  * **Rendered per request.** The Team's profiles, the Library's articles, the
  * live landing pages and the shop's listed products are read from the
- * database, so the sitemap is no longer a build artefact: a profile made
+ * database, so the sitemap is not a build artefact: a profile made
  * public or hidden, an article or a landing page published or unpublished, or
  * a product listed, unlisted or ended, is in or out of the next fetch, as it
  * is on the pages themselves, and no build has to reach a database (CI's smoke
@@ -59,8 +60,8 @@ const ROUTE_ENTRIES: { pathname: StaticAppHref; entry: Omit<MetadataRoute.Sitema
   { pathname: "/team", entry: { changeFrequency: "weekly", priority: 0.6 } },
   { pathname: "/library", entry: { changeFrequency: "weekly", priority: 0.6 } },
   { pathname: "/discover", entry: { changeFrequency: "weekly", priority: 0.6 } },
-  { pathname: "/login", entry: { changeFrequency: "yearly", priority: 0.5 } },
-  { pathname: "/register", entry: { changeFrequency: "yearly", priority: 0.5 } },
+  { pathname: AUTH_STEP_PAGES.login, entry: { changeFrequency: "yearly", priority: 0.5 } },
+  { pathname: AUTH_STEP_PAGES.register, entry: { changeFrequency: "yearly", priority: 0.5 } },
   { pathname: "/privacy", entry: { changeFrequency: "yearly", priority: 0.3 } },
   {
     pathname: "/terms-and-conditions",

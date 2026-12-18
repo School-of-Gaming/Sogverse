@@ -10,7 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { OutcomeCard } from "@/components/ui/outcome-card";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
-import { ROUTES } from "@/lib/constants/routes";
+import { authStepHref } from "@/lib/navigation/return-target";
 import { parseJsonResponse } from "@/lib/api/json-response";
 import {
   emailedSeatOfferRespondResponse,
@@ -24,7 +24,7 @@ type Outcome = EmailedSeatOfferRespondResponse["outcome"];
  * The outcomes that end the page.
  *
  * `expired` is excluded on purpose and is the whole shape of this feature: a
- * lapsed offer is not a full stop any more, because the family can still give
+ * lapsed offer is not a full stop, because the family can still give
  * the place back from it. It is a step below, not a card.
  */
 type TerminalOutcome = Exclude<Outcome, "expired">;
@@ -333,7 +333,7 @@ export function SeatOfferOutcomeCard({
         title={t("accepted.title")}
         body={t("accepted.body")}
         actions={
-          <Link href={ROUTES.login} className={buttonVariants()}>
+          <Link href={authStepHref("login", null)} className={buttonVariants()}>
             {t("accepted.action")}
           </Link>
         }
@@ -362,7 +362,7 @@ export function SeatOfferOutcomeCard({
         // afford to say so little: whatever became of the offer, My SOG is
         // where it is written down.
         actions={
-          <Link href={ROUTES.login} className={buttonVariants()}>
+          <Link href={authStepHref("login", null)} className={buttonVariants()}>
             {t("used.action")}
           </Link>
         }

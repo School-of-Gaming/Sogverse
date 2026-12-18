@@ -23,9 +23,9 @@ import { hasRealEmail } from "@/lib/gamer-sign-in";
  * The other two modes put a synthetic `@gamer.sogverse.internal` handle on the
  * account that nobody reads, so a send there would be a message into a void and
  * a "verified" stamp on it would mean nothing. So the gate lets every role
- * through and the handler refuses on `hasRealEmail`, which is the same question
- * the role list used to approximate — and approximated wrongly the moment a
- * child could hold an address of their own.
+ * through and the handler refuses on `hasRealEmail`. A role list would only
+ * approximate that question, and wrongly, because a child can hold an address
+ * of their own.
  *
  * A child in `email` mode reaching this route is the rarer path: the parent's
  * resend button (`/api/gamers/[id]/verification/send`) is the usual one,

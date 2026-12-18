@@ -32,7 +32,7 @@ $$;
 -- Name: FUNCTION require_slack_linked_admin(p_slack_user_id text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.require_slack_linked_admin(p_slack_user_id text) IS 'The admin account a Slack user id acts as: the profile linked to it in slack_links whose role is admin at the moment of asking, and among several such the most recently linked (linked_at, then profile id). Refuses with P0034 (SLACK_ADMIN_NOT_LINKED) when there is none — no link at all, links only to non-admin accounts, or a NULL id — which the Slack app answers by asking the person to link their account. Every Slack wrapper calls it first. Granted to nobody.';
+COMMENT ON FUNCTION public.require_slack_linked_admin(p_slack_user_id text) IS 'The admin account a Slack user id acts as: the profile linked to it in slack_links whose role is admin at the moment of asking, and among several such the most recently linked (linked_at, then profile id). Refuses with P0034 (SLACK_ADMIN_NOT_LINKED) when there is none — no link at all, links only to non-admin accounts, or a NULL id — which the Slack app answers by asking the person to link their account. The one place that choice is made: every function the Slack app calls with a Slack user id calls it first. Granted to nobody.';
 
 
 --

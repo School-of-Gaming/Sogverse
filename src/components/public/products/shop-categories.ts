@@ -20,7 +20,10 @@
 
 import type { ProductType } from "@/types";
 
-export const SHOP_CATEGORIES = ["clubs", "camps", "events"] as const;
+// The order is the shop's: its sections, its Type chips and the param it writes
+// back all follow it. Trials lead, because a free session is a new family's
+// first step.
+export const SHOP_CATEGORIES = ["trials", "clubs", "camps", "events"] as const;
 export type ShopCategory = (typeof SHOP_CATEGORIES)[number];
 
 // Each shop category maps to exactly one product type. Municipality clubs are
@@ -28,11 +31,30 @@ export type ShopCategory = (typeof SHOP_CATEGORIES)[number];
 // from the storefront. SHOP_PRODUCT_TYPES is the set fetched for the browse
 // grid; the selected categories narrow that set down client-side.
 export const CATEGORY_TYPE: Record<ShopCategory, ProductType> = {
+  trials: "trial",
   clubs: "consumer_club",
   camps: "camp",
   events: "event",
 };
-export const SHOP_PRODUCT_TYPES: ProductType[] = Object.values(CATEGORY_TYPE);
+export const SHOP_PRODUCT_TYPES: ProductType[] = SHOP_CATEGORIES.map(
+  (category) => CATEGORY_TYPE[category],
+);
+
+/**
+ * Whether a category's products run weekly, and so are listed and led by their
+ * day and time in the week rather than by a date: the clubs, and the trials,
+ * which run weekly like a club and are booked one session at a time.
+ */
+export function isWeeklyCategory(category: ShopCategory): boolean {
+  switch (category) {
+    case "trials":
+    case "clubs":
+      return true;
+    case "camps":
+    case "events":
+      return false;
+  }
+}
 
 export const CATEGORY_PARAM = "category";
 

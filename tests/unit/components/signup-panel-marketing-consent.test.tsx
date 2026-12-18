@@ -202,14 +202,14 @@ describe("a product that asks for a partner's marketing", () => {
     // the same bordered control — the border marks the click target, not the
     // stakes — so the marketing row's own hint sentence is all a parent has to
     // tell the partner's mailing list from the two rows holding the button.
-    // Marking the gates too was tried, twice: first by withholding the border,
-    // then by an "Optional"/"Required" chip pair. Both are gone, and a gate is
-    // the ordinary thing to find here, so it goes unmarked.
+    // The gates are not marked — neither by withholding the border nor by an
+    // "Optional"/"Required" chip pair: a gate is the ordinary thing to find
+    // here, so it goes unmarked.
     const [bundle, rules, marketing] = rows(container);
     expect(bundle.textContent).not.toContain("hint");
     expect(rules.textContent).not.toContain("hint");
     expect(marketing.textContent).toContain("hint");
-    // No chip anywhere any more — neither half of the retired pair survives.
+    // No chip anywhere — neither half of the pair.
     expect(container.textContent).not.toContain("optional");
     expect(container.textContent).not.toContain("required");
   });

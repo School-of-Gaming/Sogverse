@@ -15,7 +15,7 @@ import { CHAT_IMAGES_BUCKET } from "@/services/chat/chat.contracts";
  * hidden-only-for-moderators) authorizes every read, re-answered at fetch
  * time. No admin client appears anywhere on the read path, and no signed URL
  * exists: a signed URL is a bearer token a child could copy out of a share
- * sheet and pass on for its whole lifetime (owner decision, 2026-09-01).
+ * sheet and pass on for its whole lifetime.
  *
  * **Hiding a message therefore retracts its picture from the next fetch
  * onward.** What survives a hide is only what the viewer's browser profile
@@ -41,8 +41,8 @@ import { CHAT_IMAGES_BUCKET } from "@/services/chat/chat.contracts";
  * account and their child's is a first-class flow, not an edge case. A year of
  * `immutable` would therefore serve one principal's fetch to the next with no
  * revalidation, for as long as the profile lives, past a hide and past the
- * family read window alike. **Six hours is a session-day bound** (owner
- * decision, 2026-09-01): it covers a full camp day of re-renders, remounts,
+ * family read window alike. **Six hours is a session-day bound**:
+ * it covers a full camp day of re-renders, remounts,
  * reloads and scrolls back up the log at no cost, and it is where the reuse
  * ends. The accepted consequence at that size: bytes a device already fetched
  * and displayed stay locally servable past a hide or the family read window for

@@ -1,16 +1,17 @@
 {
-  "pageTitle": "Boutique",
   "sections": {
-    "clubs": "Clubs",
-    "camps": "Stages",
+    "trials": "Séances d’essai gratuites",
+    "clubs": "Clubs hebdomadaires",
+    "camps": "Stages de vacances",
     "events": "Événements"
   },
   "filters": {
     "type": "Type",
     "audience": "Public",
     "designedFor": "Conçu pour",
-    "typeClubs": "Clubs",
-    "typeCamps": "Stages",
+    "typeTrials": "Séances d’essai gratuites",
+    "typeClubs": "Clubs hebdomadaires",
+    "typeCamps": "Stages de vacances",
     "typeEvents": "Événements",
     "topic": "Univers",
     "format": "Format",
@@ -23,10 +24,10 @@
     "age": "Âge",
     "days": "Jours",
     "clearAll": "Effacer",
-    "filterBy": "Filtrer par",
     "title": "Filtres",
     "activeCount": "{count, plural, one {# filtre actif} other {# filtres actifs}}",
-    "removeFilter": "Retirer {label}"
+    "removeFilter": "Retirer {label}",
+    "more": "Plus de filtres"
   },
   "card": {
     "ages": "{min}–{max} ans",
@@ -40,14 +41,65 @@
     "manage": "Gérer",
     "fullDisabled": "Complet",
     "alreadyEnded": "Déjà terminé",
-    "online": "En ligne"
+    "online": "En ligne",
+    "weekly": "{day, select, mon {Le lundi} tue {Le mardi} wed {Le mercredi} thu {Le jeudi} fri {Le vendredi} sat {Le samedi} sun {Le dimanche} other {}}"
   },
   "empty": {
     "noProducts": "Rien ici pour l’instant — de nouvelles offres arrivent.",
-    "noMatches": "Aucun résultat. Essayez d’effacer vos filtres."
+    "noMatches": "Aucun résultat. Essayez d’effacer vos filtres.",
+    "missing": "Aucun {what} {details} pour l’instant",
+    "missingPlain": "Aucun {what} pour l’instant",
+    "gameKind": "{kind} {games}",
+    "kinds": {
+      "trials": "essai gratuit",
+      "clubs": "club",
+      "camps": "camp",
+      "events": "événement"
+    },
+    "forAges": "pour les {min}–{max} ans",
+    "inLanguages": "en {languages}",
+    "online": "en ligne",
+    "inPerson": "sur place",
+    "onDays": "le {days}"
   },
   "rail": {
     "previous": "Précédents",
     "next": "Suivants"
+  },
+  "hero": {
+    "title": "Le jeu vidéo, avec un adulte dans la salle",
+    "subtitle": "Des clubs chaque semaine, des stages pendant les vacances et des événements sur Minecraft, Roblox et bien d’autres, en ligne et en présentiel.",
+    "trust": {
+      "everyLesson": "Un animateur ou une animatrice mène chaque séance",
+      "trained": "Nos animateurs sont recrutés sur entretien et formés",
+      "noPrivateMessages": "Aucun message privé sur notre plateforme"
+    }
+  },
+  "doors": {
+    "label": "Les rayons de la boutique",
+    "clubs": "Le même groupe, à la même heure, chaque semaine",
+    "camps": "Quelques jours pendant les vacances scolaires",
+    "trials": "Une séance pour voir si ça lui plaît",
+    "trialsAction": "Voir les séances",
+    "events": "Des événements ponctuels pour les gamers et les parents",
+    "comingSoon": "Bientôt"
+  },
+  "comingSoon": {
+    "merch": {
+      "name": "Produits dérivés",
+      "line": "Aux couleurs de School of Gaming"
+    },
+    "parties": {
+      "name": "Anniversaires",
+      "line": "Une fête d’anniversaire sur Minecraft ou Roblox",
+      "title": "Un anniversaire qu’ils construisent eux-mêmes",
+      "body": "Une fête d’anniversaire sur Minecraft ou Roblox, menée par l’un de nos animateurs."
+    },
+    "gifts": {
+      "name": "Cartes cadeaux",
+      "line": "Un club, un stage ou un anniversaire à offrir",
+      "title": "Un cadeau qui ne prendra pas la poussière",
+      "body": "Une carte cadeau pour un club, un stage ou un anniversaire."
+    }
   }
 }

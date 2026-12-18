@@ -9,14 +9,9 @@ import { cn } from "@/lib/cn";
 import type { GeduAssignedProductGroup } from "@/types";
 
 /**
- * The few pieces of the old group cards that outlived them.
- *
- * The workspace redesign replaced both cards — the big "Your group" panel and
- * its peer sibling — with the reference rail, and most of what they contained
- * went with them. These three did not: they are about a *roster* rather than
- * about a card, and the rail needs all three. They live in their own module so
- * that is obvious, instead of being imported out of the corpse of a component
- * nothing renders.
+ * Three helpers the reference rail uses. They are about a *roster* rather than
+ * about a card, so they live in their own module rather than inside any one
+ * component that renders a roster.
  */
 
 /**

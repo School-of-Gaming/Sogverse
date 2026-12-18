@@ -95,9 +95,8 @@ export function property(name: string, value: string, params = ""): string {
  * A parameter value, always a quoted-string.
  *
  * RFC 5545 §3.1 *requires* the quotes only around a value carrying `:`, `;` or
- * `,`, and quoting only those is what this did — until an iPhone reading a
- * Microsoft 365 mailbox displayed a bare `School of Gaming` as "School Gaming"
- * (2026-09-04). A parser is entitled to quote a param value whether or not it
+ * `,`, and quoting only those let an iPhone reading a Microsoft 365 mailbox
+ * display a bare `School of Gaming` as "School Gaming" (2026-09-04). A parser is entitled to quote a param value whether or not it
  * has to, so the safe form is the one that never leaves a client guessing where
  * the value ends, and it costs two characters.
  *

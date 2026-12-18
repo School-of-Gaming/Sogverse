@@ -44,8 +44,8 @@ export interface VoiceParticipant {
   isSpeaking: boolean;
   /**
    * The discrete zone the participant is in, read from their Daily `userData`
-   * (defaulting to `"lobby"` until/unless set). Replaces the old spatial
-   * `position` — membership now syncs through Daily's own participant state, so
+   * (defaulting to `"lobby"` until/unless set). Membership syncs through
+   * Daily's own participant state, so
    * a late joiner sees everyone's zone with no handshake. See
    * src/components/voice/CLAUDE.md.
    */

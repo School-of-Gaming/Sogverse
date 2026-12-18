@@ -28,7 +28,7 @@ export type ProductLocationDisplay =
  * The structural subset of a joined location row this rule reads.
  *
  * Spelled out rather than `Pick`ed off the browse row, because the callers are
- * no longer one query's shape: the browse and detail reads embed a location
+ * not one query's shape: the browse and detail reads embed a location
  * with its id and type, and the signup confirmation's mail read embeds the two
  * name columns and nothing else. A structural parameter is what lets one rule
  * serve both without either query having to fetch columns it has no use for.

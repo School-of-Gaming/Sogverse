@@ -139,10 +139,7 @@ ban, and the ESLint config says so.
   belongs to the *building*, not to any product running in it, so the gedu prepping a
   session there and the admin editing the record are looking at one set of fields — and a
   second editor with its own copy and its own layout would be a second way to say the same
-  thing, free to drift the moment either changed. It replaced exactly that: an address
-  that was editable in one card on the site page and printed again a card below, edited
-  through a different affordance on each surface, plus the product form's own pair of note
-  fields, which committed out of band inside a form nothing else committed until its foot.
+  thing, free to drift the moment either changed.
 
   **Edit access is which saves the caller supplies, never a role flag — three
   capabilities, widest last.**
@@ -159,8 +156,7 @@ ban, and the ESLint config says so.
   else. On a product page or a group page, "Edit → rename → Save" reads as a change to
   *this* product and lands on every product in the building — a camp, an after-school club
   and a birthday party at the same library share the row. So the record is edited where its
-  scope is legible from the URL down, and nowhere else. Both of those pages briefly
-  supplied `onSaveDetails` and no longer do.
+  scope is legible from the URL down, and nowhere else.
 
   **`editHref` is the way through, and it is a link rather than a capability.** An admin
   surface showing a site it does not own passes the route to `/admin/sites/[id]`; the panel
@@ -168,7 +164,7 @@ ban, and the ESLint config says so.
   because it is the gedu answer — there is no admin site page to send a gedu to — which is
   the same rule the back link, the way back and the roster heading follow. It is also what
   keeps **"an admin sees what the gedu sees" literally true of the site section**: both
-  shells now pass the notes save and neither passes a details save, so the two render the
+  shells pass the notes save and neither passes a details save, so the two render the
   same fields with the same two writable, and differ only in whether there is somewhere to
   go. It preserves the create-then-fill flow at one navigation — name the new building in
   the picker's create dialog, follow the link, write the door code down on the page that
@@ -183,12 +179,12 @@ ban, and the ESLint config says so.
   at all**, the two notes' included: a ghost is an imperative, and both of its jobs — teach
   that the split exists, offer somewhere to write — need an editor behind them.
 
-  **A consumer that mounts it inside a `<form>` used to owe it one thing** — Enter in a
-  text input is a browser's implicit submit of whichever form the input sits in — and no
-  longer does, because the one such consumer is the read-only one and has no text input.
+  **A consumer that mounts an editable panel inside a `<form>` owes it one thing** — Enter
+  in a text input is a browser's implicit submit of whichever form the input sits in. The
+  one consumer inside a form mounts the read-only panel, which has no text input, so it
+  owes nothing.
   Every other control here is a `type="button"` or a link and reaches its own route
-  directly. Re-establishing an editable panel inside a form would bring the debt back with
-  it.
+  directly.
 
   This does not widen the directory's claim — the panel is still the group workspace's
   component, still staff-only, and still inside the family-privacy import zone; it simply
@@ -205,9 +201,9 @@ ban, and the ESLint config says so.
   makes a retry after a half-landed save do only what is left.
 - **`site-details-save.ts`** — the same split for the site panel's details save: which of
   the two routes each field travels on, and what a half-failed save leaves behind, taking
-  both mutations as arguments. It has one caller now (the admin site page) and had three;
-  it stays a module because what it holds is the record's save rules, and where they may
-  be invoked from has already moved once.
+  both mutations as arguments. It has one caller (the admin site page); it is a module
+  because what it holds is the record's save rules, which stay the same wherever they are
+  invoked from.
 - **`game-username-save.ts`** — the same split for the roster's username editor: the
   platform dispatch and the checking/verified/unverified machine, taking both platforms'
   mutations and the shell's status setter as arguments.
@@ -227,7 +223,7 @@ ban, and the ESLint config says so.
   card, and the roster's per-row marker — so a row can never be marked while the card
   beside it reads finished, and whenever the card's block is warning-toned the rail
   marks the same people. A creation is owed only from a member on the final session's
-  register **whom it marks present** (owner ruling, 2026-12-08) and who is still in the
+  register **whom it marks present** and who is still in the
   group: one marked absent, or not yet marked, owes nothing and is not in the block,
   though their dialog still takes a creation from the roster. Only that direction holds: while
   the final session is still running nothing is owed yet, so the block lists the

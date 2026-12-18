@@ -29,8 +29,7 @@ export const PATCH = defineRoute({
   body: updateSiteNotesBody,
   response: updateSiteNotesResponse,
 
-  // No overrides and no disclosure. Both upserts used to answer 400 carrying
-  // the driver's own text for any failure; on the shared table a policy refusal
+  // No overrides and no disclosure. On the shared table a policy refusal
   // is a 403, a bad location_id is a 400 foreign-key violation, and anything
   // unrecognized is a logged 500.
 

@@ -69,7 +69,7 @@ export interface ScheduleTimeGroup {
  * The structural subset of a product row this formatter reads.
  *
  * Spelled out rather than `Pick`ed off the browse row, because the callers are
- * no longer one query's shape: every family surface passes a browse or detail
+ * not one query's shape: every family surface passes a browse or detail
  * row, and the signup confirmation's mail passes a read that selects these five
  * things and nothing else. One rule, whichever query fetched it.
  */
@@ -321,7 +321,17 @@ function tzAbbrevFor(
   return nameZone === "always" || schedule.tzAdjusted ? schedule.tzAbbrev : "";
 }
 
-function withTz(line: string, abbrev: string): string {
+/**
+ * The zone a page names beside a schedule's times, or "" where it names none:
+ * the page's terms (`whenAdjusted`), for a surface that composes its own line
+ * from the summary's groups rather than taking one of the lines below, and has
+ * to name the zone exactly as they do.
+ */
+export function pageZoneAbbrev(schedule: ProductScheduleSummary): string {
+  return tzAbbrevFor(schedule, "whenAdjusted");
+}
+
+export function withTz(line: string, abbrev: string): string {
   return abbrev ? `${line} (${abbrev})` : line;
 }
 

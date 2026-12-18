@@ -186,10 +186,9 @@ describe("sitemap", () => {
   });
 
   it("claims a lastModified only for a Library article or a landing page", () => {
-    // It used to be `new Date()`, evaluated per request, so every URL said it
-    // had changed on this crawl and on every previous one. A lastmod that is
-    // always today is a lastmod a search engine stops reading; no field at all
-    // sends it to its own change detection, which is where it was going anyway.
+    // A `new Date()` evaluated per request would say every URL had changed on
+    // every crawl. A lastmod that is always today is a lastmod a search engine
+    // stops reading; no field at all sends it to its own change detection.
     // An article's and a landing page's publish times are real, and are the
     // only dates given.
     const dated = entries.filter((entry) => entry.lastModified !== undefined);
@@ -316,6 +315,7 @@ describe("sitemap", () => {
 
   it("reads the shop's own listing", () => {
     expect(mockListVisibleListingByTypes).toHaveBeenCalledWith([
+      "trial",
       "consumer_club",
       "camp",
       "event",
@@ -480,7 +480,7 @@ describe("robots", () => {
   it("names every AI crawler explicitly", () => {
     // The named rules change nothing a crawler may do — `*` already admits all
     // of them — and that is exactly what is being pinned. Letting AI
-    // assistants read and cite the public site is an owner decision, and a
+    // assistants read and cite the public site is deliberate, and a
     // decision that exists only as the *absence* of a block is one a later
     // "let's block the scrapers" pass flips without knowing it was ever made.
     const named = rules().flatMap(agentsOf);

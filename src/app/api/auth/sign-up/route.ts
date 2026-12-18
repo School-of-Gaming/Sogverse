@@ -15,6 +15,7 @@ import { LOCALE_COOKIE_NAME, localeCookieOptions } from "@/lib/locale-cookie";
 import { sendTransactionalEmail } from "@/lib/brevo";
 import { SENDER_EMAIL, SENDER_NAME, SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { REGISTRATION_CONSENT_DOCUMENTS } from "@/lib/constants/consent-documents";
 import { phoneDigitsForStorage } from "@/lib/constants/phone";
 import {
@@ -71,8 +72,8 @@ type AdminClient = ReturnType<typeof createAdminClient>;
  * The body says which account to create (`as`): the form the page showed,
  * which the person may have switched from the one the cookie asked for. Both
  * are accounts anyone may open, so the choice grants nothing. The page to land
- * on and the signup intent come from the cookie, which carries them already
- * allowlisted.
+ * on and the signup intent come from the cookie, which carries the return
+ * target already resolved.
  */
 export async function POST(request: Request) {
   const cookieHeader = request.headers.get("cookie");
@@ -176,7 +177,7 @@ export async function POST(request: Request) {
         {
           event: "account_created",
           product: await signUpProductFor(pending.redirect ?? undefined),
-          sourcePath: ROUTES.register,
+          sourcePath: AUTH_STEP_PAGES.register,
           eventId: body.eventId,
         },
         (await readAdProfile(admin, userId)).account,

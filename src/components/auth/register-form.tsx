@@ -16,7 +16,8 @@ import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { GTM_EVENTS } from "@/lib/gtm-events";
 import { gtmSignUpProduct } from "@/lib/gtm-sign-up";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
-import { ROUTES } from "@/lib/constants/routes";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
+import { authStepHref } from "@/lib/navigation/return-target";
 import { resolveLocale } from "@/lib/constants/locales";
 import { REGISTER_WEAK_PASSWORD } from "@/services/users/parent-registration.contracts";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
@@ -64,17 +65,17 @@ async function refusalKey(
 }
 
 export function RegisterForm({
-  redirect: redirectParam,
+  resolvedTarget: target,
   phoneField,
 }: {
-  redirect: string | null;
+  /** The return target, already resolved: the page reads it with `readReturnTarget()`. */
+  resolvedTarget: string | null;
   phoneField: PhoneFieldSetup;
 }) {
   const t = useTranslations('auth');
   const c = useTranslations('common');
   const locale = resolveLocale(useLocale());
-  const { redirect, safeRedirect, status, navigateAfterAuth } =
-    useAuthRedirect(redirectParam);
+  const { status, completeSignIn } = useAuthRedirect(target);
   const { freezeUntilNavigation, unfreezeAuthState } = useAuth();
   const adEvents = useAdEventPush();
   const [email, setEmail] = useState("");
@@ -141,7 +142,7 @@ export function RegisterForm({
       // rather than after it.
       const eventId = crypto.randomUUID();
       const signUpProduct = adEvents.isOpen
-        ? gtmSignUpProduct(safeRedirect)
+        ? gtmSignUpProduct(target)
         : Promise.resolve(null);
       const response = await fetch("/api/auth/register", {
         method: "POST",
@@ -156,7 +157,7 @@ export function RegisterForm({
           locale,
           // The product page this visit came from, so the account-creation
           // report can name it. The route re-checks it; nothing navigates on it.
-          redirect: safeRedirect ?? undefined,
+          redirect: target ?? undefined,
           eventId,
           ...account.requestBody,
         }),
@@ -186,7 +187,7 @@ export function RegisterForm({
         event: GTM_EVENTS.accountCreated,
         event_id: eventId,
         ecommerce: await signUpProduct,
-        page_path: ROUTES.register,
+        page_path: AUTH_STEP_PAGES.register,
       });
 
       // The account exists but this browser is not signed in — the route used
@@ -212,11 +213,11 @@ export function RegisterForm({
 
       // New parent accounts have no gamers yet, but we still send them
       // through /select-profile so the "Add Gamer" tile is the first thing
-      // they see. A safe ?redirect= still wins via navigateAfterAuth, and the
-      // navigation is a full page load — the browser client's session singleton
+      // they see. A return target still wins, and the navigation is a full
+      // page load — the browser client's session singleton
       // is seeded from cookies at construction, so only a document unload
       // rebuilds it. The document is unloading: leave isLoading set.
-      navigateAfterAuth(ROUTES.selectProfile);
+      completeSignIn("customer");
       return;
     } catch (err) {
       unfreezeAuthState();
@@ -261,11 +262,11 @@ export function RegisterForm({
           )}
           {/* A Google sign-in that finds no account goes on to the parent
               sign-up page, in the language this page is read in — the ticks
-              below are this form's and do not travel with it. The product
-              page this visit came from does, and is landed on once the
-              account exists. */}
+              below are this form's and do not travel with it. The page this
+              visit set out for does, and is landed on once the account
+              exists. */}
           <ContinueWithGoogle
-            next={safeRedirect}
+            target={target}
             as="parent"
             locale={locale}
             disabled={isLoading}
@@ -342,11 +343,7 @@ export function RegisterForm({
             <div>
               {t.rich('register.alreadyHaveAccount', {
                 link: (chunks) => (
-                  <Link href={
-                      redirect
-                        ? { pathname: ROUTES.login, query: { redirect } }
-                        : ROUTES.login
-                    } className="text-act hover:underline">
+                  <Link href={authStepHref("login", target)} className="text-act hover:underline">
                     {chunks}
                   </Link>
                 ),

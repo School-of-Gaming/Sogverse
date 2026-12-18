@@ -82,7 +82,7 @@ describe("SeatOfferResponse — an `expired` answer", () => {
   });
 
   /**
-   * The decline half, and the loop it used to be. Reached from the lapsed
+   * The decline half, and the loop it must not become. Reached from the lapsed
    * panel — the only place a decline can be pressed on an offer whose window
    * has closed — so showing that same panel again on refusal would put the
    * reader back in front of the button they just pressed with nothing said.

@@ -443,8 +443,8 @@ describe("EnrollmentCard — the family's seat offer", () => {
     ).toBeNull();
 
     // The buttons stay inert — that latch survives the refusal on purpose —
-    // but nothing is still working, so nothing may still be spinning. The two
-    // used to be one flag, and this state was the one where that showed.
+    // but nothing is still working, so nothing may still be spinning. Were the
+    // two one flag, this state is the one where that would show.
     expect(container.querySelector(".animate-spin")).toBeNull();
     expect(
       screen.getByText(`${FAMILY}.accept`).closest("button")?.disabled,

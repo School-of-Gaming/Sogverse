@@ -369,14 +369,31 @@ export function useCreateBooking() {
   const service = new EnrollmentsService(supabase);
   return useMutation({
     mutationFn: (input: CreateBookingInput) => service.createBooking(input),
-    onSuccess: () => {
+    onSuccess: (_response, variables) => {
       // Cascade through the key hierarchy — "all" hits both mine + counts.
       queryClient.invalidateQueries({ queryKey: enrollmentKeys.all });
       queryClient.invalidateQueries({ queryKey: productKeys.all });
+      refetchBookableDates(queryClient, variables);
     },
-    onError: (error, variables) =>
-      refetchProductOnConsentRefusal(queryClient, error, variables.productId),
+    onError: (error, variables) => {
+      refetchProductOnConsentRefusal(queryClient, error, variables.productId);
+      refetchBookableDates(queryClient, variables);
+    },
   });
+}
+
+/**
+ * A booking or a place in line on a date changes that date's room, and a
+ * refusal about a date usually means the list the parent picked from is stale
+ * (the date filled, closed or was cancelled), so either way the family's date
+ * list is read again. Only a request naming a date has a list to refresh.
+ */
+function refetchBookableDates(
+  queryClient: ReturnType<typeof useQueryClient>,
+  { productId, sessionDate }: { productId: string; sessionDate: string | null },
+) {
+  if (sessionDate === null) return;
+  queryClient.invalidateQueries({ queryKey: groupsKeys.sessions(productId) });
 }
 
 export function useJoinWaitlist() {
@@ -385,12 +402,15 @@ export function useJoinWaitlist() {
   const service = new EnrollmentsService(supabase);
   return useMutation({
     mutationFn: (input: JoinWaitlistInput) => service.joinWaitlist(input),
-    onSuccess: () => {
+    onSuccess: (_response, variables) => {
       queryClient.invalidateQueries({ queryKey: enrollmentKeys.all });
       queryClient.invalidateQueries({ queryKey: productKeys.all });
+      refetchBookableDates(queryClient, variables);
     },
-    onError: (error, variables) =>
-      refetchProductOnConsentRefusal(queryClient, error, variables.productId),
+    onError: (error, variables) => {
+      refetchProductOnConsentRefusal(queryClient, error, variables.productId);
+      refetchBookableDates(queryClient, variables);
+    },
   });
 }
 
@@ -442,6 +462,11 @@ export function useProductSeatCountsRealtime(productId: string | undefined) {
         () => {
           queryClient.invalidateQueries({
             queryKey: enrollmentKeys.countsByProducts([productId]),
+          });
+          // A product selling seats by session: each date's room, which the
+          // signup panel's date list reads. Nothing is cached on any other.
+          queryClient.invalidateQueries({
+            queryKey: groupsKeys.sessions(productId),
           });
         },
       )

@@ -11,7 +11,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 // Only the network hop is replaced. There is nothing else in this module the
-// route's body schema depends on any more: the wire rule is a trim and a length
+// route's body schema depends on: the wire rule is a trim and a length
 // bound, and Mojang alone decides whether a name resolves.
 const mockLookupMinecraftUser = vi.fn();
 vi.mock("@/lib/mojang", () => ({
@@ -241,7 +241,7 @@ describe("PATCH /api/minecraft/account", () => {
   // -- Sharing a Minecraft account with another Sogverse user --
 
   it("should link a Minecraft account another user already holds", async () => {
-    // The minecraft_uuid UNIQUE is gone, so the same resolved uuid on a second
+    // minecraft_uuid is not UNIQUE, so the same resolved uuid on a second
     // account is an ordinary write with no conflict path of its own.
     mockAuthenticated("gedu-123", "gedu");
     mockLookupMinecraftUser.mockResolvedValue({

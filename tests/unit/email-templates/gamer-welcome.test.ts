@@ -30,9 +30,10 @@ describe("buildGamerWelcomeEmail", () => {
   });
 
   /**
-   * It used to say another mail would follow with a password link in it. Nothing
-   * sends that mail on its own — the child asks for it on the page the button
-   * opens — so the sentence promised an inbox that stayed empty. A child waiting
+   * It must not say another mail will follow with a password link in it.
+   * Nothing sends that mail on its own — the child asks for it on the page the
+   * button opens — so the sentence would promise an inbox that stays empty. A
+   * child waiting
    * for a mail that is not coming is a child who never gets a password.
    */
   it("promises no second email", () => {

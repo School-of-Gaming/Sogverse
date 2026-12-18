@@ -69,12 +69,11 @@ export function LocaleProvider({
   // reader following a shared `/fr/…` link sees FR in the picker, and the visit
   // rewrites nothing.
   //
-  // This used to derive the locale with `profiles.locale` taking priority, and
-  // to run an effect reconciling the cookie to it (plus a refresh) whenever the
-  // profile loaded. Both contradict URL routing: the first would show the
-  // picker a language the page is not in, and the second would let one click on
-  // somebody else's link silently rewrite the reader's stored preference.
-  // Persistence now flows one way only — picker → cookie + profile — with the
+  // `profiles.locale` does not take priority, and no effect reconciles the
+  // cookie to it when the profile loads. Either would contradict URL routing:
+  // the first would show the picker a language the page is not in, and the
+  // second would let one click on somebody else's link silently rewrite the
+  // reader's stored preference. Persistence flows one way only — picker → cookie + profile — with the
   // sign-in flows as the single deliberate exception (they seed the cookie from
   // the profile so the post-login bare path lands prefixed).
   const intlLocale = useLocale();

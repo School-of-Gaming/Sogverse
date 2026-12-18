@@ -578,8 +578,8 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
     },
   },
 
-  // Both product routes became plain JSON when a product's picture became a
-  // catalogue entry it points at: no file rides along any more, so there is no
+  // Both product routes are plain JSON because a product's picture is a
+  // catalogue entry it points at: no file rides along, so there is no
   // multipart form to read and no storage for these routes to touch.
   "src/app/api/admin/products/[id]/update/route.ts": {
     handlers: {
@@ -667,7 +667,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
         posture: {
           kind: "session-mutating-public",
           reason:
-            "the Google sign-in redirect target: it exchanges the provider's code for a session, so it must be reachable before one exists. Returns only redirects, on the trusted origin. Its caller-supplied `next` must resolve to an internal path and pass the post-auth allowlist; `as` is read as gedu only when it says so exactly, and `locale` only when it is a supported locale. Any session whose profile cannot be read is signed out and refused, and a gamer account's freshly minted session is signed out and refused. A sign-in that finds no profile never keeps its session: it is signed out on the response. A clean auth row (no password, exactly one non-email identity, an address) is handed to the sign-up page with a signed, httpOnly, SameSite=Lax pending sign-up cookie (HMAC under PIN_COOKIE_SECRET, 30 minutes) carrying the user id, `as` and the allowlisted `next`. Any other row is deleted and the person is sent back to login to try again. A non-gamer account whose address was never verified, with a provider identity that verified the same address, has every other session revoked, its password forfeited and the address stamped verified.",
+            "the Google sign-in redirect target: it exchanges the provider's code for a session, so it must be reachable before one exists. Returns only redirects, on the trusted origin. Its caller-supplied return target (`redirect`) is read through resolveReturnTarget(), which keeps only a same-origin page that is not an auth step; `as` is read as gedu only when it says so exactly, and `locale` only when it is a supported locale. Any session whose profile cannot be read is signed out and refused, and a gamer account's freshly minted session is signed out and refused. A sign-in that finds no profile never keeps its session: it is signed out on the response. A clean auth row (no password, exactly one non-email identity, an address) is handed to the sign-up page with a signed, httpOnly, SameSite=Lax pending sign-up cookie (HMAC under PIN_COOKIE_SECRET, 30 minutes) carrying the user id, `as` and the resolved return target. Any other row is deleted and the person is sent back to login to try again. A non-gamer account whose address was never verified, with a provider identity that verified the same address, has every other session revoked, its password forfeited and the address stamped verified.",
         },
         body: { kind: "none" },
         test: TESTS.callback,
@@ -862,7 +862,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
         body: {
           kind: "raw",
           reason:
-            "an HTML form post carrying at most one urlencoded field, `locale`, the language the login page opens in; it is narrowed with isSupportedLocale() and anything else sends the bare path, so there is nothing else to validate and no schema",
+            "an HTML form post carrying at most two urlencoded fields: `locale`, the language the login page opens in, narrowed with isSupportedLocale() so anything else sends the bare path; and `redirect`, the return target the login page carries on, read through resolveReturnTarget() so anything that is not a page to return to is dropped. There is nothing else to validate and no schema",
         },
         test: TESTS.signUpCancel,
       },
@@ -1211,7 +1211,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/gedu/sessions/images/[id]/route.ts": {
     adminClient:
-      "the storage object delete alone — the bucket carries no policies, and an object must be removed through the Storage API because a SQL delete of storage.objects orphans the backing file. The OBJECT goes first here so that a failed removal leaves the photo on the card to retry, which is why the authorization no longer rides on the row delete: a check-only RPC (assert_can_delete_session_image) runs on the caller's own client BEFORE the privileged storage call, resolving the photo's group from its session row exactly as the delete RPC does, and the delete RPC re-runs that guard on the row afterwards. This route's role gate is the coarse filter in front of both",
+      "the storage object delete alone — the bucket carries no policies, and an object must be removed through the Storage API because a SQL delete of storage.objects orphans the backing file. The OBJECT goes first here so that a failed removal leaves the photo on the card to retry, which is why the authorization does not ride on the row delete: a check-only RPC (assert_can_delete_session_image) runs on the caller's own client BEFORE the privileged storage call, resolving the photo's group from its session row exactly as the delete RPC does, and the delete RPC re-runs that guard on the row afterwards. This route's role gate is the coarse filter in front of both",
     handlers: {
       DELETE: {
         posture: {
@@ -1625,7 +1625,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
           kind: "webhook",
           verifier: "slack-signature",
           reason:
-            "the Slack app's slash command and interactivity endpoint. There is no session — Slack's HMAC-SHA256 over the timestamp and raw body with the app's signing secret, compared in constant time and refused when the timestamp is more than five minutes off, is the authorization. Every request is answered with an empty 200 inside Slack's three seconds and the work runs after it",
+            "the Slack app's slash commands and interactivity endpoint. There is no session — Slack's HMAC-SHA256 over the timestamp and raw body with the app's signing secret, compared in constant time and refused when the timestamp is more than five minutes off, is the authorization. Every request is answered inside Slack's three seconds — an empty 200, or a feedback form's field error — and the work runs after it. The feedback command and its form act only for a Slack user linked to an admin account, checked on opening and again on submission",
         },
         body: {
           kind: "raw",
@@ -1881,7 +1881,7 @@ const NON_ROUTE_ADMIN_CLIENT_SITES: Record<string, string> = {
   "src/lib/auth-email.server.ts":
     "names the service-role client's type only: the helpers that create or move an auth user, deleting a profile-less leftover holding the address and asking auth_user_for_email who holds it when GoTrue's error does not say, take the caller's service-role client as an argument and construct none of their own",
   "src/lib/password-reset.server.ts":
-    "mints the recovery link and mails it, for a caller who by definition cannot sign in — and for the verify page, acting on a token it just validated rather than on a session. The route that used to hold this import now delegates to it",
+    "mints the recovery link and mails it, for a caller who by definition cannot sign in — and for the verify page, acting on a token it just validated rather than on a session",
   "src/lib/gamer-welcome.server.ts":
     "reads a CHILD's stored address and locale to mail them the link that verifies it; the child holds no session yet (that is what the mail is for) and the parent's own client is not granted that row's address",
   "src/lib/email-verification.server.ts":
@@ -1891,7 +1891,9 @@ const NON_ROUTE_ADMIN_CLIENT_SITES: Record<string, string> = {
   "src/lib/discord-link-token.server.ts":
     "reads the Discord username and expiry of a /link token for the confirm page, which names the account before a Gedu or an admin links it; the token table is granted to the service role alone. The page calls it only past its Gedu-or-admin gate, and it only reads: the token is spent by consume_discord_link_token on the user's own session, behind the button's POST",
   "src/lib/slack-link-token.server.ts":
-    "reads the Slack username and expiry of a Slack link token for the confirm page, which names the account before an admin links it; the token table is granted to the service role alone. The page calls it only past its admin gate, and it only reads: the token is spent by consume_slack_link_token on the admin's own session, behind the button's POST",
+    "reads the Slack username and expiry of a Slack link token for the confirm page, which names the account before an admin links it; the token table is granted to the service role alone. The page calls it only past its admin gate, and it only reads: the token is spent by consume_slack_link_token on the admin's own session, behind the button's POST. It also mints a token for the Slack app's signature-verified requests, inserting only the token's hash for the Slack user the signed request names; the token links nothing until a signed-in admin spends it",
+  "src/lib/slack-linked-admin.server.ts":
+    "resolves the Slack user id on a signature-verified Slack request to the admin account linked to it, with no Sogverse session to read through: get_admin_for_slack_user, granted to the service role alone, which asks require_slack_linked_admin — the very choice an Accept press acts on — and answers only that admin's id and name. It is the feedback command's gate, and the name its issue is credited to",
   "src/lib/discord-substitution.server.ts":
     "the Discord bot's /sub command acts for a gedu it knows only by the Discord user id on a signature-verified interaction, with no Sogverse session to act through. Every call is to a function granted to the service role alone that first resolves that id to the gedu account linked to it and refuses when there is none; past that, the reads and the filing are the very bodies the web reaches through auth.uid(), so the service role widens nothing but who the gedu is taken to be. The same holds for a substitution DM's Offer and Decline buttons. The one read that is not the web's is the notification snapshot a pressed DM is redrawn from, which carries the absence reason: the redraw reads only the pool's session facts and the presser's own answer from it",
   "src/lib/klaviyo-sync/sync.server.ts":

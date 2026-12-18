@@ -14,9 +14,7 @@ import type { BillingMode, ProductPrice, ProductType } from "@/types";
 // what it costs, so this formatter is never called for one — and rather than
 // leave that as a convention the card could quietly break, `billingMode`
 // excludes `external_contract`, so a caller has to narrow before it can ask.
-// The card's own muni branch is what does the narrowing. This used to return an
-// `external` line that no card could reach, carrying a translated string in
-// five locales for a chip nothing rendered.
+// The card's own muni branch is what does the narrowing.
 //
 // Authoritative source for amounts is the per-currency row in
 // `product_prices`. The client never sends a price during checkout — the

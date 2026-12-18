@@ -84,7 +84,7 @@ vertically stack, or place it over a busy background. Their pack also supplies a
 boilerplate copy describing Roblox, and requires a trademark notice wherever the mark
 appears. Meeting all of that is still not permission to place the mark: Roblox signs off
 per placement, and the programme page hero lockup is the one placement they have approved
-— the same page at `/roblox`, `/roblox-online` and `/roblox-all`, which the owner ruled is one
+— the same page at `/roblox`, `/roblox-online` and `/roblox-all`, which counts as one
 placement. See the partner-brand rules in `src/CLAUDE.md` before putting the mark anywhere new.
 
 **Lynx Educate** — see "The derived Lynx mark" above. Their trademark is used with

@@ -170,10 +170,10 @@ export const chatChannelRoster = z.array(chatRosterEntry);
  * the object ON THE VIEWER'S OWN SESSION — so the bucket's one SELECT policy
  * stays the whole read boundary for the bytes: membership, the family
  * time bound and the hidden state all ride on it, answered afresh on every
- * fetch. No signed URLs are minted anywhere (owner decision, 2026-09-01):
+ * fetch. No signed URLs are minted anywhere:
  * a signed URL is a bearer token any viewer could copy out
  * of devtools and share for its whole lifetime, and on a surface children use
- * that was a standing edge worth removing rather than accepting.
+ * that is a standing edge not worth accepting.
  */
 export const CHAT_IMAGES_BUCKET = IMAGE_PURPOSES.chat_image.bucket;
 

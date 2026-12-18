@@ -314,11 +314,10 @@ describe("the flow is the same two pages for everyone", () => {
 /**
  * **One title per page, and it is that page's own question.**
  *
- * The sign-in page used to carry the question twice — "Add a gamer" as the
- * title, and the question itself as a label over the radios a line below it —
- * and the fix is not to delete a line of copy but to move the question up into
- * the heading. So the assertions are a pair: the title says it, and the radio
- * group is labelled BY the title rather than by a label that no longer exists.
+ * The sign-in page's question is its heading, not a label over the radios
+ * under a generic "Add a gamer" title, which would ask it twice. So the
+ * assertions are a pair: the title says it, and the radio group is labelled BY
+ * the title.
  */
 describe("the title is the page's own question", () => {
   it("names the card on page one", () => {
@@ -333,7 +332,7 @@ describe("the title is the page's own question", () => {
     await view.goToSignIn();
 
     expect(view.title().textContent).toBe(QUESTION);
-    // Once on the page, not twice: the label over the radios is gone, so the
+    // Once on the page, not twice: there is no label over the radios, so the
     // question is asked by exactly one node — the heading asserted above.
     const asked = screen.getAllByText(QUESTION);
     expect(asked).toHaveLength(1);

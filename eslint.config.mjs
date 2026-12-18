@@ -7,6 +7,7 @@ import nextTs from "eslint-config-next/typescript";
 import security from "eslint-plugin-security";
 import i18next from "eslint-plugin-i18next";
 import eslintComments from "@eslint-community/eslint-plugin-eslint-comments";
+import ts from "typescript";
 
 /**
  * `.ts`/`.tsx` in a relative import specifier, banned in Sogverse's own source.
@@ -307,8 +308,7 @@ const noPaletteColourClasses = [
  * on — and the difference is not stylistic. A grey spelled as a hover has to
  * name the ground it lands on, so it draws a step on one surface and nothing at
  * all on the one above: `hover:bg-lifted` on a row that is already sitting on a
- * lifted panel is a hover nobody can see, which is precisely what the users
- * page's child rows used to be.
+ * lifted panel is a hover nobody can see.
  *
  * `bg-hover` needs no ground, so one class is right on all three. Which means
  * this ban has exactly one fix and it is the same fix everywhere, and that is
@@ -320,7 +320,7 @@ const noPaletteColourClasses = [
  * Only the pointer variants are matched.
  *
  * Matched on nodes rather than on the file's text, exactly like the palette ban
- * above, so prose describing the old class is untouched.
+ * above, so prose naming such a class is untouched.
  */
 const hoverGreyMessage =
   "A grey is never a hover. `lifted`, `card` and `background` are surfaces a thing is authored on; the hover is `bg-hover`, @sog/ui's one state layer — the ink at a low alpha, laid over whatever ground the element already sits on, so a row on the page, on a card and on a lifted panel each lift one visible step from where they are. Write `hover:bg-hover` (or `group-hover:bg-hover`). See packages/sog-ui/src/tokens/surfaces.ts.";
@@ -473,10 +473,10 @@ const EXTRA_KEYWORDS = {
  * class string is typed.
  *
  * **Tailwind 4 emits nothing at all for an unknown token, and says nothing about
- * it.** `text-primary` compiled to a real colour under the old theme; the merge
- * renamed that token to `act` and the class went on being written, being
- * reviewed, and rendering as though it carried no colour class at all — an
- * inherited ink that usually looks plausible. No build error, no console
+ * it.** A class such as `text-primary`, naming a token the theme does not
+ * define, goes on being written, being reviewed, and rendering as though it
+ * carried no colour class at all — an inherited ink that usually looks
+ * plausible. No build error, no console
  * warning, no visible fault to notice: the class is simply dropped on the floor.
  * That is the same failure shape as the border rule below and the same reason
  * both are lint rules rather than review notes.
@@ -503,11 +503,11 @@ const unregisteredTokenMessage = (prefix) =>
  * **The two places a Tailwind class string is written, and the only two the
  * token ban reads.**
  *
- * The ban used to judge every `Literal` in the file, and a bare CSS property
- * name is indistinguishable from a class at that distance: `"text-transform"`,
- * `"border-top"` and `"text-align"` are property names in a style helper, a
- * canvas call or an email builder, and every one of them was reported as a
- * class naming a token the theme does not define. The trailing `:` guard in the
+ * Judged over every `Literal` in the file, a bare CSS property name is
+ * indistinguishable from a class: `"text-transform"`, `"border-top"` and
+ * `"text-align"` are property names in a style helper, a canvas call or an
+ * email builder, and every one of them would be reported as a class naming a
+ * token the theme does not define. The trailing `:` guard in the
  * pattern catches the *declaration* (`text-align: center`) and nothing catches
  * the property on its own.
  *
@@ -607,9 +607,8 @@ const WEIGHT_UTILITIES = ["normal", "medium", "semibold", "bold"];
  * value, which is the class-string spelling of the ban above. And a bare
  * `font-<word>` the theme does not generate is the same silent failure the
  * colour ban exists for: Tailwind 4 emits nothing for an unknown token, so
- * `font-display` went on being written and reviewed for months after the token
- * behind it was deleted, rendering as an element that inherited its parent's
- * face and looked plausible.
+ * such a class can be written and reviewed for months, rendering as an element
+ * that inherits its parent's face and looks plausible.
  *
  * Scoped to `CLASS_STRING_SCOPES`, like the colour-token ban: a `font-family`
  * or `font-size` in a mail's markup is a CSS property and not a class, and
@@ -648,14 +647,14 @@ const noUnknownFaceClass = (() => {
 /**
  * A border, divide, ring or outline with a width and no colour, banned.
  *
- * **`globals.css` used to colour every edge in the app from a universal
- * selector, and deleting it was the fix** — Tailwind 4 ships `currentColor` as
- * the default border colour precisely so an unnamed edge is visibly wrong rather
- * than quietly neutral. What that leaves behind is a hazard nobody can see while
- * writing: `rounded-lg border p-3` is a complete-looking class string that now
- * paints the element's *ink* around it, and on a muted row that is a grey close
- * enough to the real edge to pass review. The universal default is gone and this
- * is what stands in its place — not a default, a refusal.
+ * **No universal selector colours every edge in the app, on purpose** —
+ * Tailwind 4 ships `currentColor` as the default border colour precisely so an
+ * unnamed edge is visibly wrong rather than quietly neutral. What that leaves is
+ * a hazard nobody can see while writing: `rounded-lg border p-3` is a
+ * complete-looking class string that paints the element's *ink* around it, and
+ * on a muted row that is a grey close enough to the real edge to pass review.
+ * This is what stands in place of a universal default — not a default, a
+ * refusal.
  *
  * One entry per family, each a negative lookahead over the **whole literal**:
  * report a width-only utility only when nothing anywhere in the same string
@@ -682,12 +681,11 @@ const noUnknownFaceClass = (() => {
  * edge rather than leave it unnamed; `border-0` is a width that removes it, so
  * it is not a width this reports. `transparent` counts for the same reason.
  *
- * **The side segment is named inside each family's *colour* lookahead, and that
- * is the half that was missing.** A `(?:-(?:t|r|b|l|…))?` group in front of the
- * hyphen backtracks to empty, so `border-t` parsed as the word `t` colouring an
- * unsided border and the whole sided family — `border-t p-3`, `border-b
- * border-t`, `border-x rounded`, `border-t-2` — read as edges that had already
- * been named. Listing the sides (and a side carrying a width, `t-2`) as things
+ * **The side segment is named inside each family's *colour* lookahead.** A
+ * `(?:-(?:t|r|b|l|…))?` group in front of the hyphen backtracks to empty, so
+ * without it `border-t` would parse as the word `t` colouring an unsided border
+ * and the whole sided family — `border-t p-3`, `border-b border-t`, `border-x
+ * rounded`, `border-t-2` — would read as edges that had already been named. Listing the sides (and a side carrying a width, `t-2`) as things
  * that are *not* a colour is what closes it, while `border-t-act` still counts.
  * `divide-x-reverse` and `divide-y-2` are the same escape one family over.
  * `ring-offset-…` and `outline-offset-…` are the third shape of it: the offset
@@ -697,7 +695,7 @@ const noUnknownFaceClass = (() => {
 const CLASS_ATTRIBUTE = String.raw`JSXAttribute[name.name=/^(class|className|.*ClassName)$/] > Literal`;
 
 const borderFamilyMessage = (family, fix) =>
-  `\`${family}\` with a width and no colour paints \`currentColor\`, because there is no universal border-colour default any more — src/app/globals.css deleted it so an unnamed edge would be visibly wrong instead of quietly neutral. Name the edge: ${fix}.`;
+  `\`${family}\` with a width and no colour paints \`currentColor\`, because src/app/globals.css sets no universal border-colour default, so that an unnamed edge is visibly wrong instead of quietly neutral. Name the edge: ${fix}.`;
 
 const borderFamilies = [
   {
@@ -898,6 +896,99 @@ const sogverseColourBans = [
   ...noAbsentBorderColour,
 ];
 
+/**
+ * The auth steps' paths (`/login`, `/parent/unlock`, …), read from
+ * `src/lib/navigation/auth-steps.ts`, the one list of them.
+ *
+ * A link to an auth step goes through the navigation module's helpers, which
+ * make it state the return target it carries; `ROUTES` does not name the steps,
+ * so the compiler holds every link built from a route constant, and this list
+ * holds the other way in — the path written as a string. Read from the source
+ * rather than restated here, so a step added there is banned here with no
+ * second edit.
+ *
+ * The file is parsed with the TypeScript compiler, never imported: Node can
+ * load a `.ts` module only by type stripping, which warns on every lint run in
+ * a package with no module type. A list that changed shape would otherwise ban
+ * nothing while reading as a rule that holds, so anything but an object of
+ * string literals under that name fails the config.
+ */
+const AUTH_STEP_PATHS = (() => {
+  const file = join(dirname(fileURLToPath(import.meta.url)), "src", "lib", "navigation", "auth-steps.ts");
+  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+  let pages;
+  const find = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "AUTH_STEP_PAGES") {
+      pages = node.initializer;
+    } else {
+      ts.forEachChild(node, find);
+    }
+  };
+  find(source);
+  while (pages && (ts.isSatisfiesExpression(pages) || ts.isAsExpression(pages))) pages = pages.expression;
+  const paths = pages && ts.isObjectLiteralExpression(pages)
+    ? pages.properties.map((property) =>
+        ts.isPropertyAssignment(property) && ts.isStringLiteral(property.initializer)
+          ? property.initializer.text
+          : null)
+    : [];
+  if (paths.length === 0 || paths.includes(null)) {
+    throw new Error(`${file}: AUTH_STEP_PAGES must be an object of string literals for the auth-step link ban to read.`);
+  }
+  return paths;
+})();
+
+/**
+ * Sogverse's own lint rules, the ones no selector can express.
+ *
+ * `auth-step-link` reports a string naming an auth step's path — a literal, a
+ * JSX attribute, any piece of a template — with or without a query, a fragment
+ * or a trailing slash after it. Such a string is a link or a redirect built by
+ * hand, and it drops the return target the visitor set out for. The paths
+ * arrive as the rule's options rather than from this file's scope: ESLint's
+ * cache keys a file's result on the config it was linted under, so only a list
+ * inside the config makes a newly added step re-check every cached file.
+ *
+ * @type {import("eslint").ESLint.Plugin}
+ */
+const sogverseRules = {
+  rules: {
+    "auth-step-link": {
+      meta: {
+        type: "problem",
+        schema: [
+          {
+            type: "object",
+            properties: {
+              paths: { type: "array", items: { type: "string" }, minItems: 1 },
+            },
+            required: ["paths"],
+            additionalProperties: false,
+          },
+        ],
+        messages: {
+          spelled:
+            "An auth step is reached through authStepHref(), authStepUrl() or redirectToSignIn() from @/lib/navigation/return-target, which carry the return target: pass null where the link deliberately carries none. Code that names the step's page without sending anybody there uses AUTH_STEP_PAGES from @/lib/navigation/auth-steps.",
+        },
+      },
+      create(context) {
+        const { paths } = context.options[0];
+        const check = (node, text) => {
+          if (paths.includes(text.split(/[?#]/)[0].replace(/\/$/, ""))) {
+            context.report({ node, messageId: "spelled" });
+          }
+        };
+        return {
+          Literal: (node) => {
+            if (typeof node.value === "string") check(node, node.value);
+          },
+          TemplateElement: (node) => check(node, node.value.cooked ?? node.value.raw),
+        };
+      },
+    },
+  },
+};
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -979,6 +1070,17 @@ const eslintConfig = defineConfig([
         patterns: [...noTsExtensionImports, ...noNextFontOutsideLayout, ...noZodV4OutsideMcp, ...noServiceBarrelImports, ...noConstantsBarrelImports, ...noUtilsHubImports],
       }],
     },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    plugins: { sogverse: sogverseRules },
+    rules: { "sogverse/auth-step-link": ["error", { paths: AUTH_STEP_PATHS }] },
+  },
+  {
+    // The two files that must write the auth steps' paths: the one list of
+    // them, and the routing map, where every page's path is a key.
+    files: ["src/lib/navigation/auth-steps.ts", "src/i18n/pathnames.ts"],
+    rules: { "sogverse/auth-step-link": "off" },
   },
   {
     // Files directly under src/lib/, which also name the hub as `./utils`. The
@@ -1560,4 +1662,4 @@ export default eslintConfig;
  * the day a test goes red rather than the day a colour quietly stops being
  * enforced.
  */
-export { noAbsentBorderColour, noRawHeadingElements, noUnregisteredColourToken };
+export { noAbsentBorderColour, noRawHeadingElements, noUnregisteredColourToken, sogverseRules };

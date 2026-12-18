@@ -12,13 +12,11 @@ const AZURE_CLIENT_SECRET = process.env.AZURE_CLIENT_SECRET!;
 /**
  * The outcome of one reset attempt, as **data**.
  *
- * It used to be a success shape plus an English sentence, which was fine while
- * Discord was the only caller and is not fine now that the platform renders the
- * same outcomes through next-intl: a sentence chosen in this module is a
- * sentence no locale can translate. Every failure therefore carries a code and
- * whatever the message needs to name (the domains tried, the Graph status), and
- * the two callers turn that into words — the Discord route back into the exact
- * English it has always sent, the tools card into a message-file string.
+ * The platform renders these outcomes through next-intl, and a sentence chosen
+ * in this module is a sentence no locale can translate. Every failure therefore
+ * carries a code and whatever the message needs to name (the domains tried, the
+ * Graph status), and the two callers turn that into words — the Discord route
+ * into English, the tools card into a message-file string.
  */
 export type PasswordResetOutcome =
   | { ok: true; upn: string; password: string; forceChange: boolean }

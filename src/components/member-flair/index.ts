@@ -14,7 +14,7 @@
  * product page. The badge and the button's own data still come from
  * staff-scoped reads, so a parent's page has nothing to pass and the gate needs
  * no viewer prop — but the dialog states each half's audience in words, because
- * "staff-only" is no longer true of everything inside it.
+ * "staff-only" is not true of everything inside it.
  */
 
 export { NewcomerBadge } from "./NewcomerBadge";

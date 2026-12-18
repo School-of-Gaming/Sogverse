@@ -8,8 +8,8 @@ import { teamCardUrl } from "./team-card";
  * The `openGraph.images` entry a page emits for one of the cards, at the page's
  * own locale.
  *
- * **Pages emit this explicitly** — the file convention that used to do it is
- * gone (see `./cards`), and the card's URL now carries a locale only the page
+ * **Pages emit this explicitly**, not through Next's `opengraph-image` file
+ * convention (see `./cards`): the card's URL carries a locale only the page
  * knows. It is one object shared by `openGraph.images` and the twitter image,
  * because Next replaces a child's `twitter` block wholesale rather than merging
  * it and the two must not drift apart.

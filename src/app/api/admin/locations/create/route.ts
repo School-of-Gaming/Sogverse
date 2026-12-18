@@ -28,13 +28,12 @@ export const POST = defineRoute({
   forbiddenMessage: "Only admins can create locations",
   body: createLocationBody,
 
-  // No per-route overrides. The route used to answer 400 for every code other
-  // than the policy refusal; the shared table is strictly better here — a
-  // duplicate name is a 409 rather than a 400, and a code nobody anticipated
-  // is a logged 500 rather than being reported to the admin as their mistake.
+  // No per-route overrides. On the shared table a duplicate name is a 409, and
+  // a code nobody anticipated is a logged 500 rather than being reported to the
+  // admin as their mistake.
   //
-  // Message disclosure stays off: this route's failures were Postgres text
-  // forwarded incidentally, never copy written for an admin to read.
+  // Message disclosure stays off: this route's failures are Postgres text,
+  // never copy written for an admin to read.
 
   handler: async ({ supabase, body }) => {
     // A row with no parent is a country row, and nothing above `site` is ever

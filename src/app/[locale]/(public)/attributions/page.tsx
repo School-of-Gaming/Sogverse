@@ -17,8 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * Every credit the product owes, in one place.
  *
- * This used to be a paragraph across the whole width of the footer, on every
- * page. Both licences below are satisfied by a linked credits page — CC BY 4.0
+ * Both licences below are satisfied by a linked credits page — CC BY 4.0
  * asks for attribution "in any reasonable manner based on the medium", and
  * Creative Commons' own guidance names a credits page as the reasonable form
  * for a web app; Licence Ouverte 2.0 asks only for the producer, the dataset

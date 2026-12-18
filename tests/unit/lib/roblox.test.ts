@@ -92,8 +92,8 @@ describe("lookupRobloxUser", () => {
 
   // The decision, at this layer: Roblox is the only authority on which handles
   // exist on Roblox. Names its *current* signup validator would refuse are still
-  // asked about, because accounts predate that validator — and the ones this
-  // lookup used to answer "no" to on Roblox's behalf were real.
+  // asked about, because accounts predate that validator, and answering "no"
+  // to them on Roblox's behalf would refuse real accounts.
   it.each([
     ["a name with a space", "Old Timer"],
     ["two underscores", "a_b_c"],
@@ -338,10 +338,8 @@ describe("lookupRobloxProfile", () => {
    */
   /**
    * Both thumbnail stubs answer under the **account's own id**, which is what
-   * Roblox does. They used to answer under a hardcoded `targetId: 1` and still
-   * passed, because the resolver read the first entry positionally; it now
-   * matches on the id, so a fixture that lied about which account it was
-   * describing would be ignored — correctly. Keeping the id honest here is what
+   * Roblox does. The resolver matches on the id, so a fixture that lied about
+   * which account it was describing would be ignored — correctly. Keeping the id honest here is what
    * makes these cases about the profile lookup rather than about that detail.
    */
   function stubLookup(options: {

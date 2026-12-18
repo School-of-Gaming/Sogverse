@@ -7,9 +7,9 @@ import { Editor, type JSONContent } from "@tiptap/core";
  * lines** — against the real editor, its real schema and its real serialiser.
  *
  * Writers lay a report out with Shift+Enter, so a title on its own line is
- * often the first line of one paragraph. A heading used to convert the whole
- * paragraph, and then save as a title ending in `\` with the rest demoted to
- * body text on reload.
+ * often the first line of one paragraph. A heading that converted the whole
+ * paragraph would save as a title ending in `\` with the rest demoted to body
+ * text on reload.
  */
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,

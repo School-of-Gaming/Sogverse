@@ -79,14 +79,13 @@ const root = process.cwd();
 /**
  * Every `(slug, version)` pair any migration publishes, as `slug@version`.
  *
- * **Read once, off the main thread, and never as one string.** This used to
- * `readFileSync` all 242 migrations and `join` them into a ~9 MB buffer inside
- * the assertion — a quarter-gigabyte-per-run of blocking syscalls and a
- * megastring allocation, all on the worker's own thread and all charged to the
- * per-test timeout while thirty other files hammer the same disk in the fork
- * pool. The test then timed out at five seconds under load and passed in
- * isolation, which is the signature of a duration bound to contention rather
- * than to anything the test is about. Nothing here needs the concatenation: the
+ * **Read once, off the main thread, and never as one string.** Reading every
+ * migration with `readFileSync` and joining them into one multi-megabyte
+ * buffer inside the assertion would put blocking syscalls and a megastring
+ * allocation on the worker's own thread, all charged to the per-test timeout
+ * while thirty other files hammer the same disk in the fork pool — a duration
+ * bound to contention rather than to anything the test is about. Nothing here
+ * needs the concatenation: the
  * question is whether a pair was published, so each file is read
  * asynchronously, scanned for the pairs, and dropped, and the small answer is
  * memoized for the cases that follow.
@@ -175,7 +174,7 @@ describe("the self-service documents' versions", () => {
     }
   });
 
-  it("no longer asks for the declaration at registration", () => {
+  it("does not ask for the declaration at registration", () => {
     // The declaration belongs to the child it is about. The register label is
     // pinned negatively rather than exactly, because it is not a versioned
     // document text — what matters is that the account-level tick does not

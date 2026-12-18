@@ -47,9 +47,8 @@ vi.mock("@/providers", () => ({
 
 vi.mock("@/hooks/use-auth-redirect", () => ({
   useAuthRedirect: () => ({
-    redirect: null,
     status: null,
-    navigateAfterAuth: vi.fn(),
+    completeSignIn: vi.fn(),
   }),
 }));
 
@@ -76,7 +75,7 @@ vi.mock("@/lib/gtm-sign-up", () => ({
 
 import { RegisterForm } from "@/components/auth/register-form";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
-import { ROUTES } from "@/lib/constants/routes";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -91,7 +90,7 @@ const mockFetch = vi.fn();
 
 /** A rendered form with every required answer already given. */
 function renderForm({ acceptTerms = true }: { acceptTerms?: boolean } = {}) {
-  const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+  const view = render(<RegisterForm resolvedTarget={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
   function fill(id: string, value: string) {
     const input = view.container.querySelector<HTMLInputElement>(`#${id}`);
@@ -158,7 +157,7 @@ describe("a parent account that now exists", () => {
           event: "sign_up",
           event_id: eventId,
           ecommerce: null,
-          page_path: ROUTES.register,
+          page_path: AUTH_STEP_PAGES.register,
         },
       ],
     ]);

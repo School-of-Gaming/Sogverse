@@ -367,7 +367,7 @@ describe("session photos", () => {
   //
   // The route deletes the storage OBJECT before the row, so that a removal which
   // did not remove the picture is visible with the photo still on the card to
-  // retry. That inversion means the row delete is no longer what proves the
+  // retry. That order means the row delete is not what proves the
   // caller may do this — and the object delete runs on the service-role client
   // against a bucket with no policies at all. So this function is what stands in
   // front of it: it mutates nothing, and its gate is byte for byte the delete
@@ -681,9 +681,9 @@ describe("session photos", () => {
     });
 
     it("attaches to a session still ahead, exactly as the notes RPC writes to one", async () => {
-      // The gedu UI used to withhold the photo block from a future session's
-      // plan editor; the owner reversed that, and this is the assertion that the
-      // database never had an opinion either way. `add_group_session_image`
+      // The gedu UI offers the photo block on a future session's plan editor,
+      // and this is the assertion that the database allows it too.
+      // `add_group_session_image`
       // gates on `group_session_date_is_writable` — the SAME helper
       // `set_group_session_notes` gates on — which bounds a date by the
       // product's start and horizon and says nothing about the present. So the

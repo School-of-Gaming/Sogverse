@@ -349,32 +349,30 @@ export function buildGeduSessionFeed(
  * happening right now is the *current* session — the last of the future run,
  * sitting at the top of the feed where the gedu is already looking — rather than
  * something filed under history. The two feeds share the rule deliberately: they
- * are one timeline read by two audiences, and a classifier that disagreed meant
- * a club running at 14:00 was "today's session" to the parent and "last time" to
- * the gedu standing in it. A long session is what makes this visible — on a
- * daily 8:00–23:00 camp the old start-based split spent fifteen hours calling
+ * are one timeline read by two audiences, and a classifier that disagreed would
+ * make a club running at 14:00 "today's session" to the parent and "last time"
+ * to the gedu standing in it. A long session is what makes this visible — on a
+ * daily 8:00–23:00 camp a start-based split would spend fifteen hours calling
  * the session in progress history and naming tomorrow as next.
  *
- * **Three questions, three instants, and they are no longer collapsed into
- * one.** The start-based split was really editability wearing the kind's
- * clothes:
+ * **Three questions, three instants, kept apart.** A start-based split is
+ * really editability wearing the kind's clothes:
  *
  * - **Which kind** — the session's **end**. Drives position in the feed and the
  *   tag on the card.
  * - **Whether it is editable** — the session's **start**. The register opens
  *   when the session begins and the server accepts marks from that same moment,
- *   so a running session is editable. That is the roll-call case, and it is the
- *   whole reason the kind used to flip at the start: making the running session
- *   `past` was how it got the record editor. It no longer has to be, because the
- *   feed asks editability directly and the live entry carries the record editor
+ *   so a running session is editable. That is the roll-call case, and the
+ *   running session needs no `past` kind to get the record editor: the feed
+ *   asks editability directly and the live entry carries the record editor
  *   exactly as a past entry does.
  * - **Whether anything is owed** — the session's **end**, plus the epoch. An
- *   hour the gedu is still standing in is not work outstanding. Untouched by
- *   this change, and still the boundary the SQL attention count draws, so the
- *   dashboard badge and the card go on agreeing.
+ *   hour the gedu is still standing in is not work outstanding. It is the
+ *   boundary the SQL attention count draws too, so the dashboard badge and the
+ *   card agree.
  *
- * Because the kind now flips at the end, everything reaching the `past` branch
- * has by definition finished — so `owed` no longer re-tests it and the epoch is
+ * Because the kind flips at the end, everything reaching the `past` branch
+ * has by definition finished — so `owed` does not re-test it and the epoch is
  * the only question left there.
  *
  * The pre-epoch branch is the other one worth reading twice. A session dated
@@ -447,7 +445,7 @@ function toEntry(args: {
     startsAt,
     endsAt,
     staffing,
-    // No end test here any more: reaching this branch *is* having finished,
+    // No end test here: reaching this branch *is* having finished,
     // since the kind flips at the end instant a few lines up. The epoch is the
     // only remaining question, and it is the same one the SQL count asks.
     owed: withinEnforcement && !redacted,

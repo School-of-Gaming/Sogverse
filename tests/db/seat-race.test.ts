@@ -283,7 +283,7 @@ describe("seat race + idempotency", () => {
 
     it("returns duplicate_payment when the gamer is already on the waitlist", async () => {
       // Nothing stops a parent joining the waitlist while a checkout is in
-      // flight — there is no row to block them any more. The payment then lands
+      // flight — a checkout holds no row that would block them. The payment then lands
       // on a gamer who already holds a spot on the product, which is the same
       // "two claims, one seat" situation and gets the same answer.
       const waitlisted = await waitlistEntryFixture(admin, {

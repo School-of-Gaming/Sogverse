@@ -44,7 +44,7 @@ when the simple shape already met it; a performance win that is *independent* of
 rides along because "we're in there anyway"; a future feature's imagined needs (a phone upload
 pipeline, a second rendition size) get built before that feature exists to say what it
 actually needs; an unrelated fix gets folded in because this is the moment someone noticed it.
-Each of these is individually defensible and together they turned one plan into a second
+Each of these is individually defensible and together they turn one plan into a second
 system. The design-challenge review below exists to catch this — but the author should be
 asking the question before the reviewer does.
 
@@ -60,8 +60,8 @@ attention goes, and an idea cut from a plan has, by construction, been asked for
 So a plan's follow-ups live and die with the plan file: when the plan is deleted at
 completion, they are **proposed to the owner by headline, and only the ones the owner
 names are written into `TODO.md`**; the default for the rest is that they go with the
-plan. Writing them into `TODO.md` wholesale "so they are not lost" was tried once and
-produced a seventeen-item backlog the owner deleted on sight.
+plan. Writing them into `TODO.md` wholesale "so they are not lost" fills the backlog with
+items nobody asked for, which the owner then has to clear.
 
 ## What a plan must contain
 
@@ -107,8 +107,7 @@ JSON the old contracts strip) do so for free; a migration the live app would act
 break under (a drop, a rename, a tightened constraint the old writes violate) needs its
 own compatibility step regardless of staging.
 
-**"Breaks under" is judged by severity, not by the letter of a parse error** (owner
-ruling, 2026-08-31). Transient read-side breakage that heals itself the moment the
+**"Breaks under" is judged by severity, not by the letter of a parse error**. Transient read-side breakage that heals itself the moment the
 deploy completes — the canonical case: a `.strict()` response schema in the old app
 briefly failing to parse a widened document, so one page fails to load for under a
 minute — is within the accepted window, not the carve-out. Widen the RPC in place;
@@ -123,7 +122,7 @@ forces it, and the plan names that constraint. The one that qualifies: a **high-
 high-visibility area** — payments is the standing example — where even a minute of
 schema/app skew under live traffic is not acceptable; there the schema goes first, alone,
 and the code follows in its own release. Two things follow whenever a stage does land
-early, and both are rules because each was nearly got wrong the first time:
+early, and both are rules because each is easy to get wrong:
 
 - **Only what the constraint forces goes early; everything else stays on the feature
   branch.** Releasing a stage releases all of `dev` — `/pr-dev-to-main` ships the branch
@@ -234,8 +233,8 @@ Triage what comes back into three piles:
 **A cold-read never grows the plan.** Answers get written in from decisions already made; a
 question that cannot be answered without *new* design is either genuinely open (owner) or
 implementer's judgment — never answered by designing on the spot. This is what the one-round
-cap protects: the earlier flow looped cold-reads until clean, and every round grew the plan
-to satisfy whatever that round's reviewer could imagine, until the scope blew up. The
+cap protects: looping cold-reads until clean grows the plan every round to satisfy
+whatever that round's reviewer can imagine, until the scope blows up. The
 challenge pushes scope down and the cold-read fills in what is missing — they point in
 opposite directions on purpose, and a plan that got bigger after its cold-read is a sign the
 triage failed, not that the review worked.

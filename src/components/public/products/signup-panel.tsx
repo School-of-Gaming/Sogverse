@@ -34,7 +34,8 @@ import {
 import { isConsentRefusal } from "@/services/enrollments/consent-refusal";
 import {
   trialBookingRefusalCode,
-  type TrialBookingRefusalCode,
+  trialWaitlistRefusalCode,
+  type TrialWaitlistRefusalCode,
 } from "@/services/enrollments/trial-booking-refusal";
 import { CHECKOUT_ALREADY_PAID_CODE } from "@/services/enrollments/enrollments.contracts";
 import { useUpdateProfile } from "@/services/users/users.queries";
@@ -49,6 +50,12 @@ import {
 } from "./signup-panel-view";
 import { useSignupPanelFields } from "./use-signup-panel-fields";
 import type { RegistrationState } from "./derive-registration-state";
+import {
+  initialSessionDate,
+  isDateRefusal,
+  selectedSessionDate,
+  type SessionDateChoice,
+} from "./session-date-choices";
 
 // Production adapter: takes the shared view fields from `useSignupPanelFields`
 // (gamer / agreed / pricing — the same hook the preview panel uses) and adds the
@@ -120,6 +127,19 @@ interface SignupPanelProps {
    * puts the event out before the navigation that click sets off.
    */
   onCheckoutStart: () => void;
+  /**
+   * The dates on offer, on a product that sells its seats by session, read
+   * and settled by the page before the panel paints; `null` where nothing is
+   * booked by date — every other product, and a signed-in reader who is not a
+   * parent. A signed-out visitor is handed them too: they pick a date before
+   * signing in, and the sign-in links carry it back to this page.
+   */
+  sessionDates: readonly SessionDateChoice[] | null;
+  /**
+   * The date this page's URL carried (`SESSION_DATE_PARAM`), picked on mount
+   * while it is still on the list; `null` when the URL carried none.
+   */
+  carriedDate: string | null;
 }
 
 /**
@@ -155,27 +175,61 @@ const TRIAL_REFUSAL_KEY = {
   trial_already_attended: "trialRefusal.alreadyAttended",
   trial_already_booked: "trialRefusal.alreadyBooked",
   trial_previous_session_unmarked: "trialRefusal.previousSessionUnmarked",
-} as const satisfies Record<TrialBookingRefusalCode, `trialRefusal.${string}`>;
+  trial_session_has_room: "trialRefusal.sessionHasRoom",
+  trial_waiting_for_another_session: "trialRefusal.waitingForAnotherSession",
+} as const satisfies Record<TrialWaitlistRefusalCode, `trialRefusal.${string}`>;
+
+type SignupErrorKey =
+  | "checkoutAlreadyPaid"
+  | (typeof TRIAL_REFUSAL_KEY)[TrialWaitlistRefusalCode];
+
+/**
+ * A failed signup as the panel shows it: the sentence, and whether it is about
+ * the date picked — then it sits beside the dates, where the parent picks
+ * another — or anything else, which sits by the button.
+ */
+interface SignupError {
+  message: string;
+  aboutDate: boolean;
+}
+
+/** A trial's refusal in the panel's own words, placed by what it is about. */
+function trialRefusal(
+  code: TrialWaitlistRefusalCode,
+  t: (key: SignupErrorKey) => string,
+): SignupError {
+  return { message: t(TRIAL_REFUSAL_KEY[code]), aboutDate: isDateRefusal(code) };
+}
 
 /**
  * The checkout refusals with sentences of their own: an earlier Session for
  * this seat has completed, so there is nothing to retry and the parent is told
  * to wait for it; and a trial's, each about the session chosen.
  */
-function signupErrorMessage(
+function signupError(
   error: unknown,
-  t: (key: "checkoutAlreadyPaid" | (typeof TRIAL_REFUSAL_KEY)[TrialBookingRefusalCode]) => string,
-): string {
+  t: (key: SignupErrorKey) => string,
+): SignupError {
   if (error instanceof ApiError && error.code === CHECKOUT_ALREADY_PAID_CODE) {
-    return t("checkoutAlreadyPaid");
+    return { message: t("checkoutAlreadyPaid"), aboutDate: false };
   }
-  const trialRefusal = trialBookingRefusalCode(error);
-  if (trialRefusal !== null) return t(TRIAL_REFUSAL_KEY[trialRefusal]);
-  return failureMessage(error, "Could not sign up");
+  const code = trialBookingRefusalCode(error);
+  if (code !== null) return trialRefusal(code, t);
+  return { message: failureMessage(error, "Could not sign up"), aboutDate: false };
 }
 
-const waitlistErrorMessage = (error: unknown) =>
-  failureMessage(error, "Could not join waitlist");
+/** Joining a date's line is refused with the codes booking it is, and two more. */
+function waitlistError(
+  error: unknown,
+  t: (key: SignupErrorKey) => string,
+): SignupError {
+  const code = trialWaitlistRefusalCode(error);
+  if (code !== null) return trialRefusal(code, t);
+  return {
+    message: failureMessage(error, "Could not join waitlist"),
+    aboutDate: false,
+  };
+}
 
 export function SignupPanel({
   product,
@@ -188,6 +242,8 @@ export function SignupPanel({
   homeLocationName,
   onLocationConfirmed,
   onCheckoutStart,
+  sessionDates,
+  carriedDate,
 }: SignupPanelProps) {
   const router = useRouter();
   const { push: pushAdEvent } = useAdEventPush();
@@ -212,7 +268,26 @@ export function SignupPanel({
     gamerPhotoConsentTypes,
   );
 
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<SignupError | null>(null);
+
+  // The date the parent books, on a product booked a date at a time. It starts
+  // on the date the URL carried — the one picked before signing in — while it
+  // can still be picked, otherwise on the soonest date with room. It is picked
+  // once when the panel mounts (the page has the list before it paints), and
+  // from then on only the parent moves it: a date filling or closing under them
+  // never moves the pick to a date they did not choose (`selectedSessionDate`).
+  // A pick is only ever a pick: the booking waits for the button.
+  const [pickedDate, setPickedDate] = useState(() =>
+    sessionDates === null ? null : initialSessionDate(sessionDates, carriedDate),
+  );
+  const chosenDate =
+    sessionDates === null ? null : selectedSessionDate(sessionDates, pickedDate);
+  const onSelectDate = (date: string) => {
+    setPickedDate(date);
+    // A refusal about the date the parent has just moved off says nothing
+    // about the one they moved to.
+    setSubmitError((current) => (current?.aboutDate ? null : current));
+  };
   const [addGamerOpen, setAddGamerOpen] = useState(false);
   const [locationDialogOpen, setLocationDialogOpen] = useState(false);
 
@@ -386,6 +461,8 @@ export function SignupPanel({
 
   const handleSubmit = () => {
     if (!fields.selectedParticipantId || !purchaseShape) return;
+    // The button is disabled with no date picked; this only narrows.
+    if (sessionDates !== null && chosenDate === null) return;
     // First, before anything can navigate: the click into the flow is the
     // checkout start for a free product exactly as for a paid one. A retry
     // after a failure calls it again and it sends nothing more.
@@ -410,9 +487,9 @@ export function SignupPanel({
       // writes: its answer is stored on the row this request creates.
       schoolOfGamingMarketingOptIn: fields.schoolOfGamingMarketingOptIn,
       eventId,
-      // The panel offers no session to choose, so a trial booked from here
-      // names none and is answered with the sentence asking for one.
-      sessionDate: null,
+      // The date as the product lists it, never one worked out in the
+      // viewer's zone; none on a product that is not booked by date.
+      sessionDate: chosenDate?.date ?? null,
     };
     createMutation.mutate(input, {
       onSuccess: (response) => {
@@ -507,13 +584,14 @@ export function SignupPanel({
         // Released on every error outcome, which is what makes the retry the
         // refetch below sets up actually clickable.
         setCommitting(false);
-        setSubmitError(signupErrorMessage(err, t));
+        setSubmitError(signupError(err, t));
       },
     });
   };
 
   const handleJoinWaitlist = () => {
     if (!fields.selectedParticipantId) return;
+    if (sessionDates !== null && chosenDate === null) return;
     setSubmitError(null);
     setCommitting(true);
     recordConsentAnswers();
@@ -527,6 +605,8 @@ export function SignupPanel({
         consentedDocuments: consentedDocuments(),
         schoolOfGamingMarketingOptIn: fields.schoolOfGamingMarketingOptIn,
         eventId,
+        // Each date keeps its own line, so a trial's join names the date.
+        sessionDate: chosenDate?.date ?? null,
       },
       {
         onSuccess: (response) => {
@@ -568,7 +648,7 @@ export function SignupPanel({
         },
         onError: (err) => {
           setCommitting(false);
-          setSubmitError(waitlistErrorMessage(err));
+          setSubmitError(waitlistError(err, t));
         },
       },
     );
@@ -631,12 +711,21 @@ export function SignupPanel({
     onJoinWaitlist: handleJoinWaitlist,
     onCreateAccount: onCheckoutStart,
     submitting: committing,
-    submitError,
+    submitError: submitError?.aboutDate === false ? submitError.message : null,
     regionGate: {
       gate: regionGate,
       locationName: homeLocationName,
       onSetLocation: () => setLocationDialogOpen(true),
     },
+    ...(sessionDates !== null && {
+      sessionDates: {
+        choices: sessionDates,
+        selectedDate: chosenDate?.date ?? null,
+        onSelectDate,
+        productTimeZone: product.timezone,
+        error: submitError?.aboutDate === true ? submitError.message : null,
+      },
+    }),
   };
 
   return (

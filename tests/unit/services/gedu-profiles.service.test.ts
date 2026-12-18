@@ -11,12 +11,11 @@ import {
 // tests/mocks/postgrest-fetch.ts), so what is asserted is the PostgREST request
 // the genuine query builder produced.
 //
-// There is one read of this table left and it is keyed to one educator. The
-// walked every-gedu read this file used to cover is gone: the two flags a list
-// renders are columns of the admin people-list view now, so they arrive with
-// the row they are about — which also retires the failure that read carried,
-// where a truncated page printed a wrong standing mark on every educator past
-// the cap.
+// There is one read of this table and it is keyed to one educator. The two
+// flags a list renders are columns of the admin people-list view, so they
+// arrive with the row they are about rather than from a walked every-gedu read,
+// where a truncated page would print a wrong standing mark on every educator
+// past the cap.
 
 describe("GeduProfilesService.getOne", () => {
   let fetchMock: FetchMock;

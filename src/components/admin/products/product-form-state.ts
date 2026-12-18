@@ -100,8 +100,8 @@ export type RegistrationOpensMode =
   (typeof REGISTRATION_OPENS_MODE_VALUES)[number];
 export type SeatLimitMode = (typeof SEAT_LIMIT_MODE_VALUES)[number];
 
-// Per-locale draft. `shortDescription` is the required teaser (the old single
-// `description`); `longDescription` is the optional marketing blurb, authored
+// Per-locale draft. `shortDescription` is the required teaser;
+// `longDescription` is the optional marketing blurb, authored
 // as markdown in the rich-text editor. A blank `longDescription` means "no long
 // description" and submits as SQL NULL — the column's CHECK refuses an empty
 // string, so the payload builder folds one rather than sending it.

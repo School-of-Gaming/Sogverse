@@ -1530,10 +1530,10 @@ describe("gedu session feed", () => {
     });
 
     /**
-     * The count is a two-part test and this is the half that used not to exist.
+     * The count is a two-part test and this is its second half.
      *
      * A session marked off to the last child with nothing written for the
-     * families used to count as finished. It does not any more: the report is
+     * families does not count as finished: the report is
      * what a family opens their page to read, so a week without one is a week
      * they were told nothing about, and it stays on the gedu's list. Marking
      * the register alone therefore moves nothing.
@@ -1751,13 +1751,12 @@ describe("gedu session feed", () => {
   // -------------------------------------------------------------------------
   //
   // This block is the regression test for the reason product_staff_details
-  // exists. The link used to be a column on `products`, which carries an anon
-  // SELECT grant and a policy exposing every published, visible product — and
+  // exists. As a column on `products`, which carries an anon SELECT grant and
+  // a policy exposing every published, visible product, the link would leak —
   // PostgREST lets a caller name the columns it wants, so `?select=material_url`
-  // handed a gedu-only lesson plan to anonymous visitors and to every parent.
-  // The comment on the column said families must never see it; nothing enforced
-  // it. What follows asserts both halves of the fix: nobody it is not for can
-  // read it, and the one person it IS for still gets it.
+  // would hand a gedu-only lesson plan to anonymous visitors and to every
+  // parent. What follows asserts both halves: nobody it is not for can read it,
+  // and the one person it IS for still gets it.
 
   describe("the staff-only lesson link", () => {
     beforeEach(async () => {
@@ -1779,8 +1778,8 @@ describe("gedu session feed", () => {
     });
 
     it("is not selectable off the products row by anyone, because it is not there", async () => {
-      // The shape of the original hole, pinned so it cannot come back: the
-      // column is gone, so naming it is an error rather than a leak. An anon
+      // The shape of the hole, pinned so it cannot open: there is no such
+      // column, so naming it is an error rather than a leak. An anon
       // visitor CAN read this product row — that is the point; it is published —
       // and this is what they get when they ask for the link.
       // The select string is not checked against the column list at compile

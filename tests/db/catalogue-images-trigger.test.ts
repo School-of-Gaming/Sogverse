@@ -32,7 +32,7 @@ import { createTestProduct, deleteTestProducts } from "./product-helpers";
  *     action is an ordinary UPDATE on the referencing table, so the trigger
  *     runs and blanks the path. That is load-bearing rather than incidental —
  *     "remove from catalogue" is implemented as a row delete and nothing else.
- *   - **`update_product` cannot influence `image_path` at all.** It used to
+ *   - **`update_product` cannot influence `image_path` at all.** It does not
  *     name the column at all: it takes no image parameter and assigns none,
  *     so the case below saves a linked product
  *     through the RPC and requires its picture to survive untouched.
@@ -613,8 +613,8 @@ describe("catalogue_images and the image_path trigger", () => {
     });
 
     it("requires every entry to state its purpose", async () => {
-      // The backfill's default was dropped with it, so a writer that forgets
-      // the purpose is refused rather than handed one.
+      // The column has no default, so a writer that forgets the purpose is
+      // refused rather than handed one.
       const sha = hex("5a5a5a5a");
       const { error } = await admin
         .from("catalogue_images")

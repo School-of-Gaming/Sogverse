@@ -43,7 +43,7 @@ for a fault, as on the other editors, not for work in progress. The form is one 
 shared per-locale editors (`src/i18n/CLAUDE.md`); the draft files names by locale, then by
 break, which is the shape the shared tab set takes.
 
-**There is no deletion and no break-length guard** (owner's ruling). A calendar a club
+**There is no deletion and no break-length guard.** A calendar a club
 follows cannot be deleted at the database either; a club detaches it instead.
 
 ## Saving is live, so it is previewed
@@ -81,5 +81,5 @@ edit moves the same readers; a new reader of a plan joins that set.
 No API route, for the invoice customers' reason: nothing needs a server secret. The reads
 are table reads under the admin select policies, embedding breaks, their names and the
 following clubs; the writes and the preview are admin-guarded functions, and the tables
-carry no write grant. The admin MCP tools do not cover calendars (decided for v1): a
+carry no write grant. The admin MCP tools do not cover calendars: a
 calendar is set up a few times a year, and its preview is a judgement to make on screen.

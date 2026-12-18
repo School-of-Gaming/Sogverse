@@ -205,8 +205,8 @@ describe("POST /api/admin/catalogue-images", () => {
   });
 
   it("returns 422 IMAGE_WRONG_SIZE for a JPEG that is not exactly its purpose's size", async () => {
-    // Near misses on both axes, the right size for the other purpose, and the
-    // 16:10 the seed pictures used to be — a size is exact or it is refused.
+    // Near misses on both axes, the right size for the other purpose, and a
+    // 16:10 — a size is exact or it is refused.
     const cases: [number, number, string][] = [
       [1199, 800, "product"],
       [1200, 801, "product"],
@@ -279,10 +279,10 @@ describe("POST /api/admin/catalogue-images", () => {
   });
 
   it("returns 415 for an extension that only exists on Object.prototype", async () => {
-    // The accept list used to be an object literal, which answers `constructor`
-    // and `__proto__` from its prototype chain — so these two names passed the
-    // gate and reached storage with a function where the content type belongs.
-    // The list is a Map now, and these are simply not in it.
+    // An accept list held in an object literal answers `constructor` and
+    // `__proto__` from its prototype chain — so these two names would pass the
+    // gate and reach storage with a function where the content type belongs.
+    // The list is a Map, and these are simply not in it.
     for (const name of ["castle.constructor", "castle.__proto__", "castle.toString"]) {
       vi.clearAllMocks();
       mockAdmin();

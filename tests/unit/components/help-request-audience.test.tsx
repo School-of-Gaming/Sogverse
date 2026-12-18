@@ -13,10 +13,9 @@ const messages = { helpSection: enHelpSection, common: enCommon };
  * nowhere at all for a child, and that split is the whole of what varies
  * between the three Help sections.**
  *
- * It used to be a card of its own above the form, rendered on the parent and
- * gedu dashboards and withheld from the gamer's. Folding it into the copy kept
- * the difference and lost the second box — which is exactly why it is worth
- * pinning here rather than leaving to the message catalogue: a child has no
+ * The difference lives in the copy rather than in a box of its own, which is
+ * exactly why it is worth pinning here rather than leaving to the message
+ * catalogue: a child has no
  * mailbox of their own, so an address handed to them is an answer they cannot
  * use, and the fix for a mistranslation that reintroduced one would not be
  * obvious from English.

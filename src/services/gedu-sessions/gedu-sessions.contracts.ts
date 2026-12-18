@@ -706,8 +706,8 @@ export const groupNotesResult = z.object({
  * address and never writes one — the site address belongs to the location
  * record and is an admin's to edit — so what comes back here is whatever was
  * already stored, echoed so a caller can see the current value without a second
- * round trip. It used to be a parameter, and that let a gedu's note save quietly
- * revert an admin's correction with a stale cached copy.
+ * round trip. As a parameter it would let a gedu's note save quietly revert an
+ * admin's correction with a stale cached copy.
  */
 export const siteNotesResult = z.object({
   location_id: z.string(),

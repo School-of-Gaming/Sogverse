@@ -73,8 +73,7 @@ describe("firstChargeAnchor", () => {
   });
 
   it("defers nothing for a club starting today or already running", () => {
-    // "Today" is the launch-day club the old form pinned every consumer club
-    // to, and it must keep charging at checkout, byte for byte as before. Local
+    // "Today" is a launch-day club, and it charges at checkout. Local
     // midnight on 1 February has already passed by 09:00 UTC that day.
     const now = new Date("2027-02-01T09:00:00Z");
     expect(firstChargeAnchor("2027-02-01", HELSINKI, now)).toBeNull();

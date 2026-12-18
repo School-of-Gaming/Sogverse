@@ -11,7 +11,7 @@ import { useNow } from "@/providers";
  *
  * Nothing here is faked beyond the documents: every private field is filler
  * under a blur, every write is the locked control that explains itself, and
- * every editor still opens and takes typing — which is the page the owner's
+ * every editor still opens and takes typing — which is the page the trainee
  * rule describes. Compare it with the club scenario, which is the same group
  * as its assigned gedu sees it.
  *

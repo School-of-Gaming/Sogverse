@@ -587,9 +587,8 @@ export const SESSION_FEED_WEEK_SPECS: readonly EntrySpec[] = [
   },
 
   // Marked off to the last child and never written up — and **flagged for it**.
-  // This is the state the change to the rules is about: the register is
-  // finished, so the old model called this session done, but the families whose
-  // page renders the report see a blank week. The gedu note here is not a
+  // The register is finished, but the families whose page renders the report
+  // see a blank week. The gedu note here is not a
   // substitute, because nobody outside staff can read it.
   {
     kind: "past",
@@ -834,10 +833,10 @@ export function countLeadingFutureSpecs(specs: readonly EntrySpec[]): number {
  * renders, so no caller ever has to reverse a slice.
  *
  * **A spec list with no future entries at all is dated entirely behind `now`.**
- * It used to be floored at one, which quietly dated the newest of a purely
- * historical run *in the future* — so a fixture asking for six past camp days
- * got five past days and a sixth that had not happened, wearing past styling and
- * an attendance sheet. Zero means zero: the run starts at the occurrence before
+ * Flooring it at one would quietly date the newest of a purely historical run
+ * *in the future* — a fixture asking for six past camp days would get five past
+ * days and a sixth that had not happened, wearing past styling and an
+ * attendance sheet. Zero means zero: the run starts at the occurrence before
  * the next one and walks back from there.
  *
  * Pure and exported so the cadence arithmetic can be unit-tested without

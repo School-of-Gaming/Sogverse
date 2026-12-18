@@ -52,33 +52,32 @@ key off.
    pages (the `/discover` index and every live page). In the sitemap, self-canonical with the full `hreflang` set, a
    page-specific localized description, structured data, and linked from `llms.txt` where
    a reader would want the link. **A team profile's language versions are the locales the
-   person wrote** (owner, 2026-10-01): its `hreflang` names only those, a locale they did
+   person wrote**: its `hreflang` names only those, a locale they did
    not write shows the fallback text and canonicalises to the address of the locale it
    shows, the canonical is the slug address (`src/lib/slug.ts`), and the sitemap lists each
    profile once per indexed locale written. Text in a locale that is not indexed — Klingon,
    the easter-egg locale — makes the page its own canonical with no language alternates.
    Each profile has its own generated link card, its portrait beside the name; its address
-   and caching are in `src/lib/og/`. **A Library article follows the same rule**
-   (owner, 2026-10-01): its language versions are the locales it was written in, the
+   and caching are in `src/lib/og/`. **A Library article follows the same rule**:
+   its language versions are the locales it was written in, the
    canonical is the slug address of the version the page shows (derived from that
    version's title), an untranslated locale is reached by the id and canonicalises to the
    slug address of the version it shows (the reader's, else English, else the first
    written), and its link card is its cover. Links to an article or a profile
    stay in the page's locale, as a shop card's do: the URL's locale is the site's, and a
    page showing fallback text is still a page in that locale, canonical to the version it
-   shows (owner, 2026-10-01). The rules are in
-   `src/services/library/CLAUDE.md`. **A landing page follows the same rule** (owner,
-   2026-10-05), with two differences: its slug is stored per language rather than derived
+   shows. The rules are in
+   `src/services/library/CLAUDE.md`. **A landing page follows the same rule**, with two differences: its slug is stored per language rather than derived
    from the title, so no two pages contest one, and its link card is derived from the
    page — the hero's picture and the shown version's title and summary — unless that
    language overrides its share title or share picture
    (`src/services/landing-pages/CLAUDE.md`). **Every live landing page is listed on the
-   `/discover` index and linked from it** (owner, 2026-10-15): the pages are for promotion reached through advertising, and
+   `/discover` index and linked from it**: the pages are for promotion reached through advertising, and
    what matters is that crawlers find and trust them, so none may be an orphan only the
    sitemap names. The footer links the index from every page; the header and the tab bar
    do not, since people are not expected to browse there. Every link is visible to every
    reader: a link shown only to crawlers is cloaking. **A product's page is promoted while the product is
-   on the shop's listing** (owner, 2026-10-01) — listed, a shop type, not ended: exactly
+   on the shop's listing** — listed, a shop type, not ended: exactly
    what the shop grid shows — and only at its shop address. Its language versions follow
    the same rule as an article's, the locales its text was written in, and its structured
    data is a `Course` for a club or an `Event` for a camp or an event. The moment the
@@ -99,7 +98,7 @@ key off.
      grid, a search engine or an AI assistant, but a parent who was sent the link gets
      in.** The decision is made per request from the product's own row, by asking the
      shop grid's own query whether it holds the product, so the grid and the crawler
-     cannot disagree. The owner's trade (2026-10-01): being found beats the occasional
+     cannot disagree. Being found beats the occasional
      false positive, so a page indexed while its product was listed stays in the index
      until the next crawl reads the `noindex` that unlisting put there; Search Console's
      removal tool is the fast path when that wait matters. The Open Graph card is the
@@ -114,14 +113,14 @@ key off.
    description of their own — the root's translated one is inherited and no crawler
    reads it.
 
-**AI crawlers are allowed, deliberately** (owner decision, 2026-09-10): the point of the
+**AI crawlers are allowed, deliberately**: the point of the
 work is to be found in AI answers as well as search results. The stance is written as
 explicit named rules in `robots.txt` rather than left to the `*` default, so a future
 edit cannot flip it without noticing.
 
 **All of the above is production's.** Every other deployment — staging, every preview, a
-local or CI build — is reachable by a direct link and found by nothing (owner decision,
-2026-10-15): every response carries `X-Robots-Tag: noindex, nofollow`, `robots.txt` lets
+local or CI build — is reachable by a direct link and found by nothing:
+every response carries `X-Robots-Tag: noindex, nofollow`, `robots.txt` lets
 only Googlebot and Bingbot crawl (so they read the tag and drop anything they knew) and
 refuses everyone else, the AI agents by name, and neither the sitemap nor `llms.txt` is
 served. Vercel's `VERCEL_ENV` is the switch, asked in `src/lib/seo/deployment.ts`. The
@@ -247,8 +246,8 @@ lands is deleted here and its mechanism is described above.
 
 - **Tidy the rest of the domain estate.** The dead `sogverse-fi.sog.gg` sign-in page is
   removed from the index, and the `en.` / `lat.` / `start.` sites either redirect here or
-  are current. The legacy marketing site's own URLs are not redirected: the owner chose a
-  clean break (2026-10-26), so they answer this app's 404, and its blog is not ported.
+  are current. The legacy marketing site's own URLs are not redirected, as a
+  clean break, so they answer this app's 404, and its blog is not ported.
 - **Topic landing pages** (`/minecraft`, `/roblox`, `/fortnite`, …) generated from the
   topics module: the existing "About {topic}" prose plus that topic's listed products.
   These are the pages both search and AI assistants cite for "who runs Minecraft clubs
@@ -263,8 +262,8 @@ lands is deleted here and its mechanism is described above.
 - **The pages link to one another through their calls to action.** A page's call to action
   may lead to a stable page — the Library index or a category, the Team, the shop — never to
   one article, which can be retitled or removed and leave a dead link. The navigation
-  already reaches every public page on every page, so the footer does not repeat it
-  (owner, 2026-10-01); the one link the footer carries beyond the legal pages is the
+  already reaches every public page on every page, so the footer does not repeat it;
+  the one link the footer carries beyond the legal pages is the
   landing pages' index, which the navigation leaves out.
 - **Per-route Open Graph images** for the promoted pages that still share the site card
   (team profiles and articles have their own).

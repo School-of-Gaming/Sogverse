@@ -25,7 +25,7 @@ import { readPublicTeamPhoto } from "@/services/team-profiles/public-team-photo"
  *
  * **Only the current version is served, and it is cached for a year,
  * immutable**, in the browser, the CDN and the image optimiser, which the
- * public pages draw the photo through (owner decision, 2026-10-05). `v` is the
+ * public pages draw the photo through. `v` is the
  * version token the public read hands out with the profile, the md5 of the
  * photo's object path; it changes whenever the photo does, so a new photo is a
  * new address. Because a stale or missing version is a 404, neither the CDN
@@ -34,8 +34,8 @@ import { readPublicTeamPhoto } from "@/services/team-profiles/public-team-photo"
  * open across a photo change shows no photo until it is reloaded. Hiding a
  * profile takes it off the Team page and its profile page, and that is what
  * hidden means: a photo's address may go on serving from a cache after its
- * profile is hidden (owner ruling, 2026-10-05; making the address private
- * again on a take-down was deferred).
+ * profile is hidden (making the address private again on a take-down is
+ * deferred).
  *
  * The proxy's matcher excludes this path: a publicly cacheable response must
  * never carry a refreshed session cookie (the matcher's note in

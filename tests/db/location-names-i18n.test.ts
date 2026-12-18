@@ -9,26 +9,25 @@ import { municipalitySlug } from "@/lib/locations/municipality-slug";
 import { createAdminTestClient } from "./helpers";
 
 /**
- * `name_i18n` on Finland's rows, under the contract the GeoNames cutover put
- * there.
+ * `name_i18n` on Finland's rows, sourced from GeoNames.
  *
- * The column used to hold a curated list: the *legal* Swedish names of the
- * officially bilingual and Swedish-monolingual municipalities, 51 rows sourced
- * from Kotus and Government Decree 1385/2022. It now holds whatever resolving
- * GeoNames' `sv` alternates produces — customary exonyms alongside legal names,
- * uncurated, at upstream's quality — because owning zero curated data was worth
- * more than the legal/customary distinction.
+ * The column holds whatever resolving GeoNames' `sv` alternates produces —
+ * customary exonyms alongside legal names, uncurated, at upstream's quality —
+ * because owning zero curated data is worth more than the legal/customary
+ * distinction. The *legal* Swedish names of the officially bilingual and
+ * Swedish-monolingual municipalities number 51, per Kotus and Government
+ * Decree 1385/2022.
  *
- * What that trade actually bought and cost is what this file pins, because a
- * count in a config comment is not a guarantee:
+ * What that trade buys and costs is what this file pins, because a count in a
+ * config comment is not a guarantee:
  *
- *  - the legal names are still there (50 of the 51, exactly),
- *  - the one that changed changed to a known value and no other,
- *  - the exonyms the old contract excluded are there now,
- *  - the never-duplicate rule still holds mechanically, and
+ *  - the legal names are there (50 of the 51, exactly),
+ *  - the one that differs is a known value and no other,
+ *  - the customary exonyms are there too,
+ *  - the never-duplicate rule holds mechanically, and
  *  - the slug space stays 1:1 across canonical names *and* every alternate,
  *    which is the invariant `/schools/<slug>` has no disambiguation suffix for
- *    and which the exonyms widened by ~80 candidates the old check never saw.
+ *    and which the exonyms widen by ~80 candidates.
  *
  * Rows are looked up by their Finnish `name` and resolved through the
  * production helper, so the resolve path is covered too. The names probed are

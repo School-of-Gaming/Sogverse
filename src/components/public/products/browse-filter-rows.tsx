@@ -16,6 +16,7 @@ import {
   type BrowseFilterKey,
   type BrowseSurface,
 } from "./browse-surface";
+import { SHOP_CATEGORIES, type ShopCategory } from "./shop-categories";
 import { useBrowseFilters } from "./use-browse-filters";
 import { useShopCategories } from "./use-shop-categories";
 
@@ -23,10 +24,10 @@ import { useShopCategories } from "./use-shop-categories";
 // own word, whether it is lit, and how to toggle itself — and only the rows the
 // page offers, so nothing reading the list has to ask that again.
 //
-// It is a module of its own because two readers take the same list and must
-// never disagree about it. The filter rows render every row; the trigger bar
-// below `lg` renders only the lit chips, as a summary of what is narrowing the
-// grid. Had the summary enumerated the vocabularies a second time it would
+// It is a module of its own because several readers take the same list and
+// must never disagree about it. The finder bar draws some rows itself, its
+// sheets draw the rest, and its summary renders only the lit chips, as a
+// summary of what is narrowing the grid. Had the summary enumerated the vocabularies a second time it would
 // have been a second set of label lookups free to drift from the first — a
 // chip that says one word in the sheet and another in the summary is the same
 // control described twice.
@@ -93,13 +94,13 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
   const locale = useLocale();
   const topicLabel = useTopicLabel();
   // The Language row's vocabulary is the `spoken_language` enum — a constant, so
-  // the row is complete in the first frame with nothing to await. It used to be
-  // a query, and the row was rendered only once that query had answered: a
-  // failed prefetch hid it and a later refetch put it back, moving every row
-  // below on data's own schedule.
+  // the row is complete in the first frame with nothing to await, so no failed
+  // read can hide it and a later one put it back, moving every row below on
+  // data's own schedule.
   const languageName = useLanguageNames();
-  // Product category (Clubs | Camps | Events) leads the filter card as the
-  // "Type" row. Unlike the other filters it lives in its own URL param
+  // Product category (Trials | Clubs | Camps | Events) is the "Type" row. On the shop
+  // it is drawn by the doors rather than as chips, and its lit chip appears in
+  // the filter summary. Unlike the other filters it lives in its own URL param
   // (useShopCategories) and drives which sections render rather than which
   // cards survive a predicate — but it is still an ordinary filter to the
   // reader, so "Clear all" resets it too (the delete rides along inside
@@ -134,34 +135,34 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
   // Type is an inclusive filter, not a choice: selecting nothing shows every
   // category, selecting chips narrows to them, and toggling the last one off
   // returns to everything.
+  // The chips are the categories in the shop's own order, the order its
+  // sections take.
+  const categoryText = (category: ShopCategory) => {
+    switch (category) {
+      case "trials":
+        return t("typeTrials");
+      case "clubs":
+        return t("typeClubs");
+      case "camps":
+        return t("typeCamps");
+      case "events":
+        return t("typeEvents");
+    }
+  };
   rows.push({
     id: "categories",
     label: t("type"),
-    chips: [
-      {
-        key: "clubs",
-        text: t("typeClubs"),
-        active: categories.includes("clubs"),
-        toggle: () => toggleCategory("clubs"),
-      },
-      {
-        key: "camps",
-        text: t("typeCamps"),
-        active: categories.includes("camps"),
-        toggle: () => toggleCategory("camps"),
-      },
-      {
-        key: "events",
-        text: t("typeEvents"),
-        active: categories.includes("events"),
-        toggle: () => toggleCategory("events"),
-      },
-    ],
+    chips: SHOP_CATEGORIES.map((category) => ({
+      key: category,
+      text: categoryText(category),
+      active: categories.includes(category),
+      toggle: () => toggleCategory(category),
+    })),
   });
 
   // Audience sits directly under Type because it is the same coarse cut:
   // both answer "which shelf am I looking at" before anything about the
-  // product itself — and, by owner decision, the school pages withhold it
+  // product itself — and, deliberately, the school pages withhold it
   // along with Type, because there both have one answer. Two chips, not three:
   // a chip is the badge its cards wear, so each one matches exactly the
   // products bearing that tag, and gamers-only — the assumed default, badged
@@ -193,8 +194,8 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
 
   // "Designed for" follows Audience because it is the other half of the same
   // question — the row above says who may hold a seat, this says who the
-  // sessions were built for. Unlike Audience the school pages offer it too
-  // (owner decision, 2026-08-12): Type and Audience are withheld there
+  // sessions were built for. Unlike Audience the school pages offer it too:
+  // Type and Audience are withheld there
   // because everything on a school page is that school's own gamers-only club
   // and both rows would have one answer, but a tag is orthogonal to that
   // structure — one school can offer a beginner club beside a neuroinclusive
@@ -351,36 +352,23 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
   });
 
   // Days matches any product whose schedule touches a selected weekday — a
-  // club's recurring slot, a camp's day, an event's date all carry one. Chip
-  // labels are responsive: the short weekday where the row is narrow, the full
-  // name once there is width for it, and the short form again inside the rail,
-  // where a Finnish "keskiviikko" would blow the column open. Both come from
-  // Intl via `formatWeekday`, and the full name is what a screen reader is
-  // given either way, as the chip's accessible name. That name still contains
-  // the word on screen at every width: in every locale we ship, each short
-  // form is the start of its full name, a French one adding only the full
-  // stop that marks it as an abbreviation.
+  // club's recurring slot, a camp's day, an event's date all carry one. The
+  // row stands in the finder bar at every width, so a chip shows the short
+  // weekday from Intl via `formatWeekday`: seven of them make a phone's week
+  // strip and share the desktop bar's one line with Age and Language. The
+  // full name is what a screen reader is given, as the chip's accessible name,
+  // and it contains the word on screen: in every locale we ship, each short
+  // form is the start of its full name, a French one adding only the full stop
+  // that marks it as an abbreviation.
   rows.push({
     id: "days",
     label: t("days"),
     chips: WEEKDAYS.map((w) => ({
       key: String(w),
       text: formatWeekday(w, locale, "long"),
-      label: (
-        <>
-          <span className="sm:hidden lg:inline">
-            {formatWeekday(w, locale, "short")}
-          </span>
-          <span className="hidden sm:inline lg:hidden">
-            {formatWeekday(w, locale, "long")}
-          </span>
-        </>
-      ),
-      // Fixed, centered width so all seven chips line up like the Age row. One
-      // width per label form: ~3-char short, or the full weekday name. 5.5rem
-      // fits the en/sv full names; the longest fi name slightly exceeds it and
-      // that one chip grows past the floor.
-      className: "min-w-[2.75rem] justify-center sm:min-w-[5.5rem] lg:min-w-[2.75rem]",
+      label: formatWeekday(w, locale, "short"),
+      // A fixed, centred width, so the seven chips line up like the Age row.
+      className: "min-w-[2.75rem] justify-center",
       active: selectedDays.includes(w),
       toggle: () => toggleDay(w),
     })),

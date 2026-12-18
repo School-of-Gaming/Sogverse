@@ -37,8 +37,8 @@ describe("buildPricingOption", () => {
 
 // purchaseShapeFor maps the one pricing option a product offers to the purchase
 // shape the create-participation route expects. The `external` case is the
-// municipality-club fix: it used to return null, which made the Register button
-// a no-op (the submit handler bails on a null shape).
+// municipality club's: a null there would make the Register button a no-op
+// (the submit handler bails on a null shape).
 
 describe("purchaseShapeFor", () => {
   it.each<[PricingOption, string]>([

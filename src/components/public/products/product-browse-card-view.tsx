@@ -1,8 +1,7 @@
 "use client";
 
-import { Globe, MapPin } from "lucide-react";
+import { CalendarClock } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { LanguageFlag } from "@/components/ui/language-flag";
 import { ProductBanner } from "@/components/ui/product-banner";
 import {
   BrowseCardFooter,
@@ -11,6 +10,8 @@ import {
   type ProductBrowseCardViewProps,
 } from "./browse-card-shell";
 import { ProductMediaChips } from "./product-chips";
+import { ProductFacts } from "./product-facts";
+import { ScheduleLine } from "./schedule-line";
 import { Heading } from "@sog/ui";
 
 // Pure presentational browse card. Takes already-resolved display props —
@@ -32,19 +33,15 @@ import { Heading } from "@sog/ui";
  *   whole width. A product with no image gets the same wordmark treatment at
  *   the same ratio, so an imaged card and an un-imaged one are the same height
  *   on the grid.
- * - **Two overlaid chips, in two corners, one fact each.** The tag — who the
- *   product is *designed* for (`product-tag.ts`) — sits bottom-left. The
- *   top-right slot holds the audience badge, or the age range when there is no
- *   badge: **one slot, exclusive**. So a parents-only card shows "For parents",
- *   a family one "For families", and an ordinary gamers-only one "Ages 9–12" —
- *   never two of those at once, and the age line does not appear in the meta
- *   list at all.
- * - **Filled chips, not the outline `StatusChip`.** These sit on a photograph,
- *   where an outline pill with a translucent-looking ground is exactly the
- *   thing that stops being legible. Solid semantic fills instead — the shared
- *   vocabulary in `product-chips.tsx`, which the detail hero wears too, so a
- *   parent meets the same pill in the same corner on the page a card sent them
- *   to.
+ * - **When it runs comes first.** The body opens on the schedule, above the
+ *   name: product names are not unique (one club runs in several languages,
+ *   for several ages, on several days), and the time is what tells two cards
+ *   of the same name apart. The grids are ordered by it too.
+ * - **One chip on the picture: the tag**, bottom-left, who the product is
+ *   *designed* for (`product-tag.ts`), in the corner the detail hero wears it.
+ *   Who may hold the seat (the audience badge, or the age range when there is
+ *   no badge, never both) is one of the compact facts under the name, with the
+ *   game, the language and the place (`product-facts.tsx`).
  * - **The description sits below the facts, not above them.** It runs beneath
  *   the meta rows at `line-clamp-3` — two lines was tried and overruled: a real
  *   short description is a sentence or two of prose, and clamping it at two
@@ -63,7 +60,8 @@ export function ProductBrowseCardView({
   name,
   description,
   topicLabel,
-  scheduleLines,
+  whenLead,
+  whenDetail,
   ageLine,
   audienceLabel,
   locationLine,
@@ -79,9 +77,8 @@ export function ProductBrowseCardView({
   // shared rather than restated here.
   const shell = useBrowseCardShell(state, detailHref);
 
-  // The top-right slot, resolved once. The badge is the coarser fact and wins
-  // when both exist; the range fills the slot on the ordinary gamers-only card,
-  // which is what stops that corner reading as empty on most of the grid.
+  // Who it is for, resolved once: the badge is the coarser fact and wins when
+  // both exist, and the range stands in on the ordinary gamers-only card.
   const whoLabel = audienceLabel ?? ageLine;
 
   return (
@@ -101,75 +98,60 @@ export function ProductBrowseCardView({
             fetches a card-sized file rather than a viewport-sized one. Read
             off the grid in `product-browse-results.tsx`: one column in a
             `px-4` container below `sm`; two columns from `sm` inside the
-            640/768 container caps (296px, then 360px); two columns from `lg`
-            in the ~688–944px cards track (336–464px); three from `xl`
-            (~304–330px, so 352 covers it). Rounded up, never down — an
-            under-claimed width is a blurry card. */}
+            640/768 container caps (296px, then 360px); three from `lg` in
+            the column capped at `max-w-6xl` (~320px at 1024, ~362px once the
+            cap is reached, so one 368 covers all of it). Rounded up, never
+            down — an under-claimed width is a blurry card. */}
         <ProductBanner
           src={imageSrc}
           zoomOnHover={shell.openHref !== undefined}
-          sizes="(min-width: 1280px) 352px, (min-width: 1024px) 464px, (min-width: 768px) 360px, (min-width: 640px) 296px, calc(100vw - 2rem)"
+          sizes="(min-width: 1024px) 368px, (min-width: 768px) 360px, (min-width: 640px) 296px, calc(100vw - 2rem)"
         />
 
-        {/* Opposite corners, one fact each, so neither chip has to reserve room
-            for the other and a card wearing only one of them has no hole where
-            the other would be. Nothing else is ever overlaid — the price stays
-            in the footer, where a seat bar can take its place. */}
-        <ProductMediaChips tag={tag} whoLabel={whoLabel} />
+        {/* Only the tag rides on the picture. Who the product is for moved
+            down into the facts beside the language and the place, where a
+            parent comparing same-named cards reads it with the rest. Nothing
+            else is ever overlaid: the price stays in the footer, where a seat
+            bar can take its place. */}
+        <ProductMediaChips tag={tag} whoLabel={null} />
       </div>
 
       <CardContent className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex flex-col gap-1.5">
-          {/* The title gets a row of its own, full card width. The clamp stays
-              — a name has no upper bound — but at this width it should be rare,
-              which is the point of the media-top layout and is what the
-              long-name fixture on the shop scene is there to check. */}
+          {/* When it runs leads, above the name: the same name appears on
+              several cards (another language, another age, another day), and
+              the time is what tells them apart. */}
+          <p className="flex items-start gap-1.5 text-sm font-semibold text-foreground">
+            <CalendarClock
+              className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="min-w-0">
+              <ScheduleLine line={whenLead} />
+            </span>
+          </p>
+
+          {/* The clamp stays (a name has no upper bound), but at full card
+              width it should be rare, which is what the long-name fixture on
+              the shop scene is there to check. */}
           <div className="line-clamp-2">
             <Heading level={titleLevel} step="card-title">
               {name}
             </Heading>
           </div>
 
-          {/* Topic left, delivery language right — the flag stays down here
-              rather than joining the chips on the image: it is a standing fact
-              about the product, not a label somebody browses for. Dropped
-              entirely when there is no topic and no flag to hang it on. */}
-          <div className="flex items-center gap-2">
-            {topicLabel !== null && (
-              <p className="text-xs font-medium uppercase tracking-wide text-act">
-                {topicLabel}
-              </p>
-            )}
-            <LanguageFlag className="ml-auto" code={spokenLanguageCode} />
-          </div>
+          <ProductFacts
+            topicLabel={topicLabel}
+            spokenLanguageCode={spokenLanguageCode}
+            whoLabel={whoLabel}
+            locationLine={locationLine}
+          />
 
-          {/* Schedule and place. The age range is deliberately absent — it is
-              up in the top-right chip, or it has yielded that slot to the
-              audience badge. */}
-          <ul className="space-y-0.5 text-xs text-muted-foreground">
-            {scheduleLines.map((line, idx) => (
-              <li key={idx} className="line-clamp-1">
-                {line}
-              </li>
-            ))}
-            <li className="flex items-center gap-1 line-clamp-1">
-              {locationLine.kind === "in_person" ||
-              locationLine.kind === "hybrid" ? (
-                <MapPin className="h-3 w-3 shrink-0" aria-hidden />
-              ) : (
-                <Globe className="h-3 w-3 shrink-0" aria-hidden />
-              )}
-              <span className="truncate">{locationLine.label}</span>
-              {/* The site truncates and the "Online" after it does not: it is
-                  the shorter half, and the one that says the card is hybrid. */}
-              {locationLine.kind === "hybrid" && (
-                <>
-                  <Globe className="ml-1 h-3 w-3 shrink-0" aria-hidden />
-                  <span className="shrink-0">{locationLine.onlineLabel}</span>
-                </>
-              )}
-            </li>
-          </ul>
+          {whenDetail !== null && (
+            <p className="text-xs text-muted-foreground">
+              <ScheduleLine line={whenDetail} />
+            </p>
+          )}
         </div>
 
         {/* Truthiness, not a null check, for the same reason the image

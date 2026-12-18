@@ -1,9 +1,11 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { buildProductMetadata } from "@/lib/products/product-metadata";
 import { ProductDetailPage } from "@/components/public/products/product-detail-page";
+import { carriedSessionDate } from "@/components/public/products/session-date-choices";
 
 interface PageProps {
   params: Promise<{ municipalityName: string; id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 // A municipality club's detail page, reached from its `/schools/<slug>` listing.
@@ -16,15 +18,15 @@ interface PageProps {
 // detail page, which builds the back link's href from it and takes the label's
 // municipality name off the product row it is already fetching — the embed
 // carries the municipality's `name`/`name_i18n` at depth 0 (online club) or 1
-// (in-person), so the name costs nothing extra. This route used to read every
-// Finnish municipality here to turn the slug into that one string, which was
-// most of its cold TTFB.
+// (in-person), so the name costs nothing extra. Reading every Finnish
+// municipality here to turn the slug into that one string would be most of the
+// route's cold TTFB.
 //
 // Two consequences of that, both deliberate:
 //
-//   - **The slug is not validated, and an unknown one no longer 404s.** It never
-//     gated the product — it only decided where "back" goes — so a hand-typed
-//     slug now renders the club with a back link to a listing that 404s itself.
+//   - **The slug is not validated, and an unknown one does not 404.** It never
+//     gates the product — it only decides where "back" goes — so a hand-typed
+//     slug renders the club with a back link to a listing that 404s itself.
 //     Accepted: the route is noindex and normal navigation always pairs the
 //     right slug with the right club.
 //   - **The href still comes from the URL slug, never from the product's own
@@ -48,15 +50,24 @@ interface PageProps {
  * This is now the route's only server-side read.
  */
 export async function generateMetadata(
-  { params }: PageProps,
+  { params }: Pick<PageProps, "params">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
   const { id } = await params;
   return buildProductMetadata(id, parent, false);
 }
 
-export default async function MunicipalityClubDetailPage({ params }: PageProps) {
+export default async function MunicipalityClubDetailPage({
+  params,
+  searchParams,
+}: PageProps) {
   const { municipalityName, id } = await params;
 
-  return <ProductDetailPage productId={id} municipalitySlug={municipalityName} />;
+  return (
+    <ProductDetailPage
+      productId={id}
+      municipalitySlug={municipalityName}
+      carriedDate={carriedSessionDate(await searchParams)}
+    />
+  );
 }

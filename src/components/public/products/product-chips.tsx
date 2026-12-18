@@ -44,9 +44,9 @@ const TAG_ICON: Record<ProductTag, LucideIcon> = {
 /**
  * A chip that sits on a photograph.
  *
- * **It is a chip, on glass.** It used to be a solid brand fill, on the argument
- * that a fill is the only thing legible over a bright sky and a night scene
- * alike — but a fill is what a hand presses, and neither of these is pressed;
+ * **It is a chip, on glass.** A solid brand fill is the obvious answer, on the
+ * argument that a fill is the only thing legible over a bright sky and a night
+ * scene alike — but a fill is what a hand presses, and neither of these is pressed;
  * each names a fact about the picture it is lying on. So the shape is the
  * figure chip the rest of the app draws — a neutral edge, the word and its
  * glyph in ink or in one colour — and what carries it over a photograph is the
@@ -97,8 +97,10 @@ function MediaChip({
  *
  * **The corner exclusivity rule lives in `whoLabel`:** the top-right slot is
  * the audience badge when there is one and the age range otherwise — never
- * both. The caller resolves it (`audienceLabel ?? ageLine`) so the card and the
- * detail hero cannot show different halves of the pair.
+ * both. The caller resolves it (`audienceLabel ?? ageLine`). The browse card
+ * passes null: it states the same pair among its facts under the name, where a
+ * parent comparing cards of the same name reads it beside the language and
+ * the place.
  *
  * Opposite corners, one fact each, so neither chip reserves room for the other
  * and a picture wearing only one of them has no hole where the other would be.
@@ -134,8 +136,8 @@ export function ProductMediaChips({
 /**
  * The tag's icon alone, for the one surface that speaks the tag in running text
  * rather than as a pill: the tag note leads with icon + name inline, because a
- * second pill an inch under the hero's chip read as double-labeling
- * (owner-flagged). Routing it through here keeps the glyph and the chips on the
+ * second pill an inch under the hero's chip read as double-labeling.
+ * Routing it through here keeps the glyph and the chips on the
  * same map — a caller cannot pair a tag with the wrong icon.
  */
 export function TagGlyph({

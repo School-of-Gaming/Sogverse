@@ -173,8 +173,8 @@ describe("POST /api/gamers/create — birth month validation", () => {
   });
 
   it("should return 400 for a date where the year and month go", async () => {
-    // A day has nowhere to go: a body still shaped the old way is refused
-    // rather than read for its year and month.
+    // A day has nowhere to go: a body carrying a full date is refused rather
+    // than read for its year and month.
     mockAuthenticated();
 
     const { birthYear: _y, birthMonth: _m, ...rest } = validBody;

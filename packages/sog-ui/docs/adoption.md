@@ -257,8 +257,7 @@ steps and the button label did not move. About 275 headings across some 145 file
 converted, `CardTitle` is deleted, and the dialog and sheet titles render `Heading` and
 take no class of their own.
 
-The rulings came from six principles the owner approved before any step was ruled, and
-every step and every converted site answers to one of them. **Size shows rank**, and
+The rulings came from six principles, and every step and every converted site answers to one of them. **Size shows rank**, and
 nothing else does. **Two registers**: the story register — a public page, at `hero` and
 `display` — and the work register — an app page, topping out at `page-title` — on one
 scale, differing only in where it tops out. **Calm and few**: one heading weight, no
@@ -274,9 +273,8 @@ hero splits into columns at `lg` while its heading changes alignment at `md`, so
 to 1023px a start-aligned headline sits over centred words. It is left until the
 landing-page design is settled, since no landing page is live yet.
 
-**Spotlighting is opt-in** (owner, 2026-10-15: a page's main heading need not be
-spotlighted). The table had been read as a floor, so every app page's title stood at
-`page-title`; each level's top is a ceiling, and a heading takes the quietest step that
+**Spotlighting is opt-in**: a page's main heading need not be spotlighted. Each level's
+top is a ceiling, not a floor, and a heading takes the quietest step that
 still reads as a title. An app page's title is `section`, and `page-title` stays on the pages whose title is
 their point: the gamer's greeting, the profile picker, a Library article, a team member's
 profile, the policy pages and the gedu contract (each one document a reader came to read),
@@ -289,7 +287,7 @@ A page that is one small object, a call screen or a not-found state, titles at
 level under the page title, and the scale's one step left, `label`, sits under the
 clauses' own size.
 
-**`item-title` was added (2026-10-19)** for the FAQ questions, 16px at 600, offered at `h2`
+**`item-title` titles the FAQ questions**, 16px at 600, offered at `h2`
 to `h4`: `card-title`'s 18 matched the dashboards' 18px FAQ heading above the questions,
 and `label`'s 14 was smaller than the answers they title, so each broke one of the two
 rules.

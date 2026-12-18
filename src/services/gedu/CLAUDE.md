@@ -5,9 +5,9 @@ before they can be assigned to work. This directory owns the gedu extension tabl
 service + the registration contract; the flow spans a public page, an API route, and
 three DB objects.
 
-**The word is "certified", and it is not the same thing as email verification.** These
-columns and identifiers were once called `verified*`; the rename freed "verified"
-for `profiles.email_verified_at`, which is about an address rather than a person. The two
+**The word is "certified", and it is not the same thing as email verification.**
+"Verified" belongs to `profiles.email_verified_at`, which is about an address rather than
+a person. The two
 can be true independently and neither implies the other, so a surface showing both gives
 them different marks — a shield for the certified educator, a green check for the
 confirmed address — in a fixed order, and never one glyph standing for both.
@@ -83,7 +83,7 @@ not gate the platform, and an uncertified gedu still signs in, reads My SOG, edi
 profile and coverage, and accepts the contract. **The authoritative list of what it gates
 is the code**: the `requireCertifiedGedu` routes in the route posture registry plus the
 assignment and session-substitution gates below. An enumeration here would be a
-second list to keep current, and the last one was wrong.
+second list to keep current, and one such list has already gone wrong.
 
 - **`set_gedu_certified(gedu_id, certified)` RPC** — admin-only (guard-first `assert_admin()`),
   stamps `certified_at = now()` / `certified_by = auth.uid()` server-side. Granted to
@@ -133,7 +133,7 @@ people read — it is one of the two standing flags the admin list view carries 
 list or picker holds a certification map of its own; the detail card reads the whole
 extension row, seeded with a server fetch. The consequence for writes: the certify and
 record-check mutations invalidate the gedu-profiles root **and** the people-list key,
-because the fact now lives on rows under both.
+because the fact lives on rows under both.
 
 ### Trainee seats
 
@@ -221,7 +221,7 @@ de-certifying asks nothing. The dashboard's Gedu section carries a second
 standing chip per row beside the contract's. Both certify affordances share one
 confirm dialog that names whichever prerequisites are missing, one warning line
 each, so a row missing both is asked once rather than twice. The users list
-gains a **negative-only** warning mark on gedu rows — nothing when the check is
+carries a **negative-only** warning mark on gedu rows — nothing when the check is
 recorded, a tinted mark when it is not — shown regardless of certification,
 because the accounts worth finding are the legacy ones certified before either
 fact was ever recorded.
@@ -239,13 +239,13 @@ order they happen.
 words carrying whether the check stands. Three facts about one educator can
 appear on one row, so each needs a mark nobody confuses with another — and
 *shape family* is what does that work at 16px, not the tick or cross drawn
-inside it. The clipboard pair this replaces failed on exactly that: a clipboard
-and the contract's `FileCheck` / `FileWarning` are the same
-rectangle-with-lines, and admins could not tell the two subjects apart in a
-scanned column. Scales are a different silhouette and read "law" cold. One glyph
-rather than two is the second half: the state is already in the colour
-(`text-success` / `text-warning`, muted where the queue chip is muted) and in
-the words beside it, and a check/cross variant was only ever restating them.
+inside it. A clipboard fails on exactly that: it and the contract's
+`FileCheck` / `FileWarning` are the same rectangle-with-lines, and admins cannot
+tell the two subjects apart in a scanned column. Scales are a different
+silhouette and read "law" cold. One glyph rather than two is the second half:
+the state is already in the colour (`text-success` / `text-warning`, muted where
+the queue chip is muted) and in the words beside it, and a check/cross variant
+would only restate them.
 
 ### Reads and writes
 
@@ -281,7 +281,7 @@ the platform**. What is stored is the whole of what a lawyer asked for and nothi
 else: which version was accepted — in which language — when, and who signed: the
 facts that decide a dispute.
 
-**Rule: acceptance gates nothing.** Certification remains the platform's only
+**Rule: acceptance gates nothing.** Certification is the platform's only
 blocking lever over an educator, and keeping it the only one is deliberate — two
 independent gates on the same person is how an account ends up in a state nobody
 can explain. An unsigned educator keeps every permission a signed one has, and is
@@ -317,9 +317,9 @@ holds one row per language, both sharing the base label and the added-at moment
 that decides which version is current, and an acceptance stores the whole encoded
 string.
 
-Encoding it into the existing value rather than adding a column is what keeps
-everything downstream unchanged: the acceptance is still one text field and one
-foreign key, still the whole of what was signed in one value, and every surface
+Encoding it into the version value rather than adding a column is what keeps
+everything downstream simple: the acceptance is one text field and one
+foreign key, the whole of what was signed in one value, and every surface
 that displays a signature shows that value **verbatim** rather than reassembling
 it from parts.
 
@@ -410,7 +410,7 @@ admin user-detail page seed it *optionally*: a read that throws answers `null`,
 no `initialData` is passed, the browser fetches on mount, and the panel or the
 standing line shows nothing until it does — the page around it is worth
 rendering without them. The settings page seeds it *mandatorily*: there is no
-`null`, a failed read throws and the route errors, which is an owner-ruled
+`null`, a failed read throws and the route errors, which is a
 deviation for a low-traffic page that already hard-depends on a server identity
 read — and what it buys is a card with exactly two states in code rather than a
 third that only a rare error ever renders. That seed also carries the moment it

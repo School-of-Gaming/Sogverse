@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
  * site — the About page's and the three role dashboards'.
  *
  * **An answer's block structure lives in the message, not in the component.**
- * The renderer used to wrap each answer in one hardcoded `<p>`, which made
- * "break this into paragraphs" a code change and a numbered list impossible to
- * express at all. Now the catalog says where the paragraphs fall, so a locale
+ * One hardcoded `<p>` around each answer would make "break this into
+ * paragraphs" a code change and a numbered list impossible to express at all.
+ * The catalog says where the paragraphs fall, so a locale
  * can break its own copy where its own sentences want breaking — which is not
  * always where English's do, since a translated answer routinely merges or
  * splits a sentence.

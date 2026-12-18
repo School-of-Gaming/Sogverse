@@ -3,22 +3,16 @@ import { act, fireEvent, render } from "@testing-library/react";
 import { mockSupabaseClient } from "../../setup";
 
 /**
- * Parent registration moved off `supabase.auth.signUp` and onto a server route,
- * because only the server can mint the verification token and send the welcome
- * mail. This file pins what that move must not have cost, and the three things
- * it added.
- *
- * What must not have changed:
+ * Parent registration goes through a server route rather than
+ * `supabase.auth.signUp`, because only the server can mint the verification
+ * token and send the welcome mail. This file pins:
  *  - the button is busy from the click all the way to the navigation, and comes
  *    back only on the outcomes where the parent has to try again;
  *  - success is a FULL-PAGE navigation, because the browser Supabase client
  *    seeds its session from cookies at construction and only a document unload
  *    rebuilds it (`src/CLAUDE.md`, auth state);
- *  - a registration that fails leaves the form usable and says why.
- *
- * What is new:
- *  - the request carries the optional home location and the UI locale, which
- *    used to be a second client write and nothing at all respectively;
+ *  - a registration that fails leaves the form usable and says why;
+ *  - the request carries the optional home location and the UI locale;
  *  - a 409 is the "you already have an account" case, and it gets the
  *    translated message rather than whatever the server wrote;
  *  - a 400 carrying the weak-password code is the other refusal the parent can
@@ -52,15 +46,12 @@ vi.mock("@/providers", () => ({
 }));
 
 // The navigation itself is the hook's job and jsdom cannot perform it; what
-// this file is about is that the form asks for it, once, with the right
-// fallback.
-const mockNavigateAfterAuth = vi.fn();
+// this file is about is that the form asks for it, once, as the right role.
+const mockCompleteSignIn = vi.fn();
 vi.mock("@/hooks/use-auth-redirect", () => ({
-  useAuthRedirect: (redirect: string | null) => ({
-    redirect,
-    safeRedirect: redirect,
+  useAuthRedirect: () => ({
     status: null,
-    navigateAfterAuth: (...args: unknown[]) => mockNavigateAfterAuth(...args),
+    completeSignIn: (...args: unknown[]) => mockCompleteSignIn(...args),
   }),
 }));
 
@@ -77,7 +68,6 @@ vi.mock("@/components/locations/home-location-field", () => ({
 
 import { RegisterForm } from "@/components/auth/register-form";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
-import { ROUTES } from "@/lib/constants/routes";
 
 const mockFetch = vi.fn();
 
@@ -89,7 +79,7 @@ const mockFetch = vi.fn();
  * it is not about.
  */
 function renderForm({ acceptTerms = true }: { acceptTerms?: boolean } = {}) {
-  const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+  const view = render(<RegisterForm resolvedTarget={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
   function fill(id: string, value: string) {
     const input = view.container.querySelector<HTMLInputElement>(`#${id}`);
@@ -107,8 +97,7 @@ function renderForm({ acceptTerms = true }: { acceptTerms?: boolean } = {}) {
   if (!form) throw new Error("no form");
 
   // Two checkboxes, both rendered by the shared `CheckboxRow`, which generates
-  // its own ids — so they are found by position rather than by a literal id the
-  // form no longer chooses. **The order is the assertion**: the required
+  // its own ids — so they are found by position rather than by a literal id. **The order is the assertion**: the required
   // acknowledgement is first because it sits directly above the optional
   // marketing row, and a change that swapped them would put the box that gates
   // the form below the one that does not.
@@ -164,8 +153,8 @@ describe("RegisterForm", () => {
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0][0]).toBe("/api/auth/register");
-    // The old path. It cannot mint a verification token or send mail, which is
-    // the whole reason this moved.
+    // The browser's own sign-up cannot mint a verification token or send mail,
+    // which is the whole reason registration goes through the route.
     expect(mockSupabaseClient.auth.signUp).not.toHaveBeenCalled();
   });
 
@@ -329,7 +318,7 @@ describe("RegisterForm", () => {
       email: "parent@example.test",
       password: "a-long-enough-password",
     });
-    expect(mockNavigateAfterAuth).toHaveBeenCalledWith(ROUTES.selectProfile);
+    expect(mockCompleteSignIn).toHaveBeenCalledWith("customer");
   });
 
   it("leaves the button busy through the navigation", async () => {
@@ -416,7 +405,7 @@ describe("RegisterForm", () => {
     consoleError.mockRestore();
     expect(mockUnfreezeAuthState).toHaveBeenCalled();
     expect(form.button().disabled).toBe(false);
-    expect(mockNavigateAfterAuth).not.toHaveBeenCalled();
+    expect(mockCompleteSignIn).not.toHaveBeenCalled();
   });
 
   it("refuses locally, and posts nothing, when the passwords disagree", async () => {
@@ -436,7 +425,7 @@ describe("the parent register page's Google button", () => {
   // path; the Google button comes directly after it and before any field, then
   // the "or" divider, then the fields, then the submit at the bottom.
   it("sits under the parent-account alert, above the divider, the fields and the submit", () => {
-    const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+    const view = render(<RegisterForm resolvedTarget={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
     const alert = view.getByText("register.parentAccountAlertTitle");
     const google = view.getByRole("button", { name: "continue" });
@@ -460,7 +449,7 @@ describe("the parent register page's Google button", () => {
       data: { provider: "google", url: "https://accounts.google.test" },
       error: null,
     });
-    const view = render(<RegisterForm redirect={redirect} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+    const view = render(<RegisterForm resolvedTarget={redirect} phoneField={NO_COUNTRY_PHONE_FIELD} />);
     const button = [...view.container.querySelectorAll("button")].find(
       (candidate) => candidate.textContent.includes("continue"),
     );
@@ -483,14 +472,14 @@ describe("the parent register page's Google button", () => {
     expect(callback.pathname).toBe("/api/auth/callback");
     expect(callback.searchParams.get("as")).toBe("parent");
     expect(callback.searchParams.get("locale")).toBe("fi");
-    expect(callback.searchParams.has("next")).toBe(false);
+    expect(callback.searchParams.has("redirect")).toBe(false);
   });
 
   // A parent who came from a product lands back on it once the account
-  // exists, so the page's safe `?redirect=` rides along as `next`.
-  it("carries the page's product-page redirect as next", async () => {
+  // exists, so the page's return target rides along.
+  it("carries the page's return target", async () => {
     const callback = await pressGoogle("/fi/kauppa/abc-123");
 
-    expect(callback.searchParams.get("next")).toBe("/fi/kauppa/abc-123");
+    expect(callback.searchParams.get("redirect")).toBe("/fi/kauppa/abc-123");
   });
 });

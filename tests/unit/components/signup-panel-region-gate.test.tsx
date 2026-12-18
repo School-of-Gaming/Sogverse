@@ -129,9 +129,8 @@ const setLocationButton = (c: HTMLElement) =>
 /**
  * The blocks the region-lock surfaces render inside.
  *
- * These used to be found by their `border-info/*` edge. The border sweep left
- * every block in the app on the one neutral border, so the family is found the
- * way a reader now finds it: the block's own geometry (`rounded-md`, `border`,
+ * Every block in the app sits on the one neutral border, so the family is
+ * found the way a reader finds it: the block's own geometry (`rounded-md`, `border`,
  * `p-4`) plus the info-coloured glyph anchoring it. A wrapper around one of
  * these carries the anchor too — see `anchorGlyphs` — which is what the
  * geometry filter is for.
@@ -430,9 +429,9 @@ describe("eligible", () => {
  * is wrong. A parent who meets two of them in one visit (asked for a location,
  * then told it fits) should recognise the second as the same voice as the
  * first, so all three wear the same bordered block and an `info`-coloured
- * glyph anchoring it. The eligible line in particular used to carry the panel's
- * *action* colour, which said "you can act on this" about the one state that
- * offers nothing to act on.
+ * glyph anchoring it. The eligible line in particular must not carry the
+ * panel's *action* colour, which would say "you can act on this" about the one
+ * state that offers nothing to act on.
  *
  * The hue marks the *subject*, not inactionability — the question's block holds
  * a button and wears the same edge — so what is pinned per surface is that the

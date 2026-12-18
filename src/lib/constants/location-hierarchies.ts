@@ -71,9 +71,7 @@ export interface CountryConfig {
  * **A country is in this list only once its region/municipality rows are
  * seeded.** There is no speculative entry and no flag saying which entries are
  * real: a declared hierarchy with nothing under it is a country an admin can
- * pick and a family can never match, and the UK's entry — which read
- * Nation → City → Borough for as long as it was speculation, and is not how the
- * UK is governed — is what settled that. Adding a country is four things in one
+ * pick and a family can never match. Adding a country is four things in one
  * change: this entry, its ingestion config, its timezones, and the calendar's
  * transition rules for those zones. The compiler and the tests hold all four
  * together.
@@ -121,9 +119,8 @@ export const SUPPORTED_COUNTRIES = [
     name: "United Kingdom",
     anchor: "municipality",
     timezones: ["Europe/London"],
-    // Nation → local authority. This entry used to read Nation → City →
-    // Borough, back when it was speculation, which is how the UK looks from
-    // outside and not how it is governed: "borough" is one of several words
+    // Nation → local authority. Not Nation → City → Borough, which is how the
+    // UK looks from outside and not how it is governed: "borough" is one of several words
     // for the same rung (Scotland has council areas, Wales principal areas,
     // Northern Ireland districts, England a mixture of counties, unitaries and
     // metropolitan boroughs), and there is no administrative city level above

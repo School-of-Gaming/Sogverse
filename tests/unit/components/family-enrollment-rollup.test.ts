@@ -1026,8 +1026,8 @@ describe("toFamilyEnrollments — a cancelled membership", () => {
    * a monthly sub, and exactly when a parent is most likely to be checking.
    *
    * The membership is still winding down, so the card still says so. What it
-   * does **not** do any more is name a date: see the regression pair below for
-   * why naming one here was a bug rather than a feature.
+   * does **not** do is name a date: see the regression pair below for why
+   * naming one here would be a bug rather than a feature.
    */
   it("keeps the not-renewing mark after the last session has run", () => {
     const summary = mapOne({
@@ -1110,7 +1110,7 @@ describe("toFamilyEnrollments — a cancelled membership", () => {
     expect(summary.cancellation).not.toBeNull();
     // But names no session: the only candidate would be a backward projection
     // off the current schedule, which a mid-term schedule change makes a
-    // fabrication. PREVIOUS_FRIDAY is exactly the date the old code emitted.
+    // fabrication. PREVIOUS_FRIDAY is exactly the date that projection gives.
     expect(summary.cancellation?.lastSessionStart).toBeNull();
     expect(summary.cancellation?.lastSessionStart?.toISOString()).not.toBe(
       PREVIOUS_FRIDAY,
@@ -1261,10 +1261,10 @@ describe("rollUpFamilyEnrollments — the page's shape", () => {
  * **The silent drop.**
  *
  * A product can be sold to a parent, so an enrollment row can be bucketed
- * under the reader's own id. The roll-up used to iterate only the family
- * members whose role was `gamer`, so that bucket matched nobody and vanished —
- * a seat the parent had paid for appeared on no surface at all, which is the
- * bug this whole step exists to close.
+ * under the reader's own id. A roll-up iterating only the family members whose
+ * role is `gamer` would match that bucket to nobody and drop it — a seat the
+ * parent had paid for would appear on no surface at all, which is the bug this
+ * whole step exists to close.
  *
  * The pair of assertions is what makes each case mean something: the seat has
  * to come back, and it has to come back **once**, in its own section rather

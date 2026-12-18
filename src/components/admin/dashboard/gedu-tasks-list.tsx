@@ -59,11 +59,7 @@ import type { GeduCertification, GeduTask } from "./admin-dashboard-data";
  * button stuck at "Certifying…" for the rest of the sitting, because that flag
  * is deliberately never cleared on success.
  *
- * **The receipt lives here, beside the rows it describes.** It used to be held
- * by the attention panel a level up, for one reason: this section was mortal —
- * it was rendered only while it had rows or a receipt, so certifying the last
- * Gedu unmounted it and took the confirmation away at the moment there was most
- * to confirm. That is over. The Gedu section is permanent on the page whether
+ * **The receipt lives here, beside the rows it describes.** The Gedu section is permanent on the page whether
  * or not anybody is listed, so it cannot unmount out from under its own
  * receipt.
  */

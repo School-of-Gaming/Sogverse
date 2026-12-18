@@ -239,7 +239,7 @@ describe("GameUsernameEditableRow", () => {
     expect(input()?.getAttribute("placeholder")).toBe("e.g. builderman");
   });
 
-  // There is no Verify button any more: the commit is the lookup.
+  // There is no Verify button: the commit is the lookup.
   it("runs the lookup on commit and shows checking in the status square", async () => {
     const { container, type, press } = setup({ autoEdit: true });
 

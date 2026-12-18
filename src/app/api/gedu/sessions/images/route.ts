@@ -59,8 +59,8 @@ function ingestRefusal({ detail, status, reason }: ImageIngestRefusal): ApiError
  * `sharp` pass, which bakes the EXIF orientation into the pixels and drops
  * every scrap of metadata with them.
  *
- * That pass arrived with chat images and was extended here on purpose *(owner
- * request)*: the browser's own normalization already strips EXIF/GPS on the
+ * That pass arrived with chat images and was extended here on purpose: the
+ * browser's own normalization already strips EXIF/GPS on the
  * honest path, but a modified client can simply not run it, and the safeguarding
  * rule allows only *verified* mechanisms to carry safeguarding weight. One
  * server-side strip covering both upload routes is what makes "a photo of a

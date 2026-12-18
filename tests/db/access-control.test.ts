@@ -10,16 +10,16 @@ import { createAdminTestClient } from "./helpers";
  * that every table has RLS, that no materialized view exists, and that every
  * view answers as its caller.
  *
- * The *function*-grant allowlists that used to live here are gone. They proved
+ * *Function* grants are not held to an allowlist here. An allowlist proves
  * someone had meant to expose a function, not that its body enforced anything —
- * an admin-only RPC with a forgotten role check passed them. They are superseded
- * by authorization-spine.test.ts (docs/architecture/db-authorization.md §3.4),
- * whose checks 1, 2 and 5 together require every function exposed to
+ * an admin-only RPC with a forgotten role check would pass it. Functions are
+ * held by authorization-spine.test.ts (docs/architecture/db-authorization.md
+ * §3.4), whose checks 1, 2 and 5 together require every function exposed to
  * `authenticated` to be classified as role-gated (and then behaviourally proven
  * to refuse every other role) or self-scoping (and then named to a scope test),
  * with the anon surface pinned the same way. That is a strict superset of what
- * the allowlists asserted, so keeping both would be two places to update and one
- * of them weaker.
+ * an allowlist would assert, so adding one would be two places to update and
+ * one of them weaker.
  */
 const tableGrantRows = z.array(
   z.object({

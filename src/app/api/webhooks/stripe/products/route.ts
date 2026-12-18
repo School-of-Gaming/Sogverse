@@ -77,11 +77,11 @@ export async function POST(request: Request) {
         await handleSubscriptionDeleted(admin, event);
         break;
 
-      // No `charge.refunded` case on purpose either: it used to write a local
-      // refunds ledger that nothing ever read back, so both the ledger and the
-      // handler were removed. Stripe is the system of record for refunds and
-      // retains them indefinitely, so the data is backfillable if a reader is
-      // ever built. The event now falls through to the default below.
+      // No `charge.refunded` case on purpose either: nothing here reads
+      // refunds, so nothing keeps a local copy of them. Stripe is the system of
+      // record for refunds and retains them indefinitely, so the data is
+      // backfillable if a reader is ever built. The event falls through to the
+      // default below.
 
       default:
         // Unhandled type — fine.
@@ -631,9 +631,9 @@ async function handleSubscriptionUpdated(
       cancel_at: cancelAtOf(sub),
     })
     .eq("id", ours.id);
-  // Checked, like every other write in this route. It used to be dropped, which
-  // turned a rejected status into a no-op the route still answered 200 to: the
-  // row silently kept its previous status forever and nothing anywhere said so.
+  // Checked, like every other write in this route. Dropped, it would turn a
+  // rejected status into a no-op the route still answered 200 to: the row would
+  // silently keep its previous status forever and nothing anywhere would say so.
   if (error) throw error;
 
   await reconcileSeatPause(admin, event, {

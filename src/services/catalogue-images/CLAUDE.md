@@ -211,7 +211,7 @@ admin-facing English verbatim, as the neighbouring product routes do.
 contracts module; every caller reaches it through the one resolver rather than restating
 the pairs. Two copies of one list drift — and an object literal keyed by a
 caller-supplied filename fragment answers `constructor` and `__proto__` from its
-prototype chain, which is how a file named `castle.constructor` once passed the 415 gate.
+prototype chain, so a file named `castle.constructor` would pass the 415 gate.
 A `Map` has no inherited keys.
 
 The database holds the only other copy, in the `path` CHECK described above. Uploads are

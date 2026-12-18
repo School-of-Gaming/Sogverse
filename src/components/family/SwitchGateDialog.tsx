@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { KeyRound, Loader2, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ROUTES } from "@/lib/constants/routes";
+import { authStepUrl } from "@/lib/navigation/return-target";
 import {
   Dialog,
   DialogContent,
@@ -88,8 +88,8 @@ interface SwitchGateBodyProps {
   /**
    * Where the sign-in that follows a sign-out should land, for a host that
    * exists to reach one page as the other person: the emailed cancel link
-   * hands its own path, so the parent signs in and is back on it. It must be
-   * a path the post-sign-in allowlist admits, or the sign-in lands on the
+   * hands its own path, so the parent signs in and is back on it. It is read
+   * as a return target, so a value that is none lands the sign-in on the
    * dashboard as it does when this is omitted.
    */
   signInRedirect?: string;
@@ -338,8 +338,8 @@ function SignOutToSwitch({
           <DialogTitle align="start">{t("switchGate.signOutTitle")}</DialogTitle>
         </div>
         {/* Both sentences are the dialog's description, so both live inside
-            `DialogDescription` — the second used to be a sibling paragraph
-            beside it, which put half the explanation outside the description a
+            `DialogDescription` — a sibling paragraph beside it would put
+            half the explanation outside the description a
             screen reader is handed. A `<p>` cannot hold a `<p>`, so the second
             sentence is a block `span` rather than a paragraph of its own; the
             two still read as two lines. */}
@@ -390,11 +390,7 @@ function SignOutToSwitch({
         <input
           type="hidden"
           name="next"
-          value={
-            signInRedirect === undefined
-              ? ROUTES.login
-              : `${ROUTES.login}?${new URLSearchParams({ redirect: signInRedirect })}`
-          }
+          value={authStepUrl("login", signInRedirect ?? null)}
         />
         <DialogFooter>
           <Button

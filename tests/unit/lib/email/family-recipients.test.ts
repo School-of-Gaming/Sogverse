@@ -9,8 +9,8 @@ import {
  * Who a family mail goes to. The rule under test has two halves — the parent
  * always, the child only when their sign-in is their own email address — and
  * every case here is one way of getting the second half wrong: a mode that has
- * no inbox behind it, a child with nobody to write to first, and the case that
- * used to be withheld and no longer is (a real address nobody has verified).
+ * no inbox behind it, a child with nobody to write to first, and the case a
+ * reader might expect to be withheld (a real address nobody has verified).
  */
 
 const parent = { email: "marja@example.test", firstName: "Marja", locale: "fi" };

@@ -278,10 +278,9 @@ export function ProductDetailPageBody({
           container that holds the two panels. Never the gutter tracks: a band
           that includes them anchors the title to the viewport edge while every
           column below starts hundreds of pixels further in, which reads as the
-          page coming apart (owner-flagged, and how the first cut shipped).
+          page coming apart (how the first cut shipped).
 
-          Each header element sits above the column it belongs to (owner
-          ruling): the back link right-aligned over the facts rail, the title
+          Each header element sits above the column it belongs to: the back link right-aligned over the facts rail, the title
           left-aligned over the hero, the type · topic eyebrow left-aligned
           over the signup panel. The band is an inner grid whose template and
           gap MIRROR the outer content tracks exactly — the band item spans
@@ -585,7 +584,7 @@ export function BackLink({
         )
       : base;
 
-  // **The label names what you are leaving, not where you land** *(owner)* — a
+  // **The label names what you are leaving, not where you land** — a
   // club's page says "Back to clubs" whatever the restored grid is filtered to.
   // Spelling the destination instead would mean copy that changes with the
   // chips, and a link whose words move under the reader is worse than one that

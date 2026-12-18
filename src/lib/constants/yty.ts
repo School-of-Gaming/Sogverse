@@ -24,15 +24,13 @@ import { YTY_ELEMENT_GRAMMAR } from "@sog/ui";
  * token inks the accent line, draws the ring and draws the edge, at that value
  * and no other.
  *
- * **A family has no ground here, and it used to have two.** The tile behind an
- * element's mark was a 10% wash of the family and the card behind it a gradient
- * from 10% to 5% — a colour exists at its authored value or not at all, and a
- * fraction of it over the dark ground is a duller colour than the family. The
- * mark carries the family at full value, the square behind it is the lifted
- * grey every other tile in the app sits on, and the gradient is gone with no
- * replacement: nothing was reading it.
+ * **A family has no ground here.** Neither the tile behind an element's mark
+ * nor the card behind it is a wash of the family — a colour exists at its
+ * authored value or not at all, and a fraction of it over the dark ground is a
+ * duller colour than the family. The mark carries the family at full value, and
+ * the square behind it is the lifted grey every other tile in the app sits on.
  *
- * **`edge` is what the tile gained instead of that ground.** A glyph tile is
+ * **`edge` is what the tile carries instead of a ground.** A glyph tile is
  * the lifted neutral with a border in its glyph's hue, so the family reaches
  * the reader twice at full value — as the mark and as the line around it — and
  * never as a fraction of itself.

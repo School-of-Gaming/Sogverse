@@ -38,8 +38,8 @@ export type SwitchGate =
  * a switch costs is a fact about the *caller's* session and nothing else: an own
  * session is refused whoever it reaches for, and a family session pays the same
  * PIN whoever it reaches for. A signature that took the target would invite a
- * surface to believe some targets are cheaper than others, which is exactly the
- * shape the previous design had and the route no longer enforces.
+ * surface to believe some targets are cheaper than others, which the route does
+ * not enforce.
  *
  * `viewerRole` and `provenance` are both allowed to be absent, and absence is
  * not the same as a value. A gamer whose provenance has not landed gets

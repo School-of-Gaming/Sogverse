@@ -41,9 +41,8 @@ const mockHolderLookup = vi.fn(
 );
 
 // No `from` here on purpose: the route reaches the database only through the
-// account-creation RPC. It used to query `minecraft_accounts` first to reject
-// an already-linked account; sharing one is allowed now, so that read is gone.
-// The leftover delete and the holder lookup are the shared create helper's,
+// account-creation RPC. Sharing an already-linked Minecraft account is
+// allowed, so nothing reads `minecraft_accounts` first. The leftover delete and the holder lookup are the shared create helper's,
 // asked after a failed create.
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -428,9 +427,8 @@ describe("POST /api/gedu/register", () => {
   });
 
   /**
-   * **A field the educator opened and left blank registers no account at all,
-   * and that is the direction that changed.** A blank handle used to be refused
-   * by a format rule; it now means the same thing as a field never touched, so
+   * **A field the educator opened and left blank registers no account at all.**
+   * A blank handle means the same thing as a field never touched, so
    * both spellings have to land on the RPC's empty sentinels — which is what
    * makes the function skip the account row rather than insert an empty one —
    * and neither may cost a call to a platform. The invisible case is the one

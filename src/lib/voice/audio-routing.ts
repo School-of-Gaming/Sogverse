@@ -59,8 +59,8 @@ export interface RemoteAudioState {
  * The full routing decision as a pure projection: every remote's audibility from
  * the current zone map + local listener state. The provider applies this on
  * *every* participant update, so a remote changing zones (a `userData` change
- * with no track change) re-routes the listener — the gap that previously let
- * cross-zone audio leak. Exhaustively unit-testable because it's just data in →
+ * with no track change) re-routes the listener; routing only on track changes
+ * would let cross-zone audio leak. Exhaustively unit-testable because it's just data in →
  * `Map` out, no Daily/DOM. `true` = audible, `false` = muted.
  */
 export function computeZoneAudibility(

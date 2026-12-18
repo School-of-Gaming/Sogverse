@@ -94,8 +94,8 @@ async function settleDeferred(): Promise<void> {
 // --- Stripe mock ---
 //
 // The route's direct Stripe calls are all on Checkout Sessions — every paid
-// signup (single-payment AND subscription) goes through hosted Checkout. There is no `subscriptions.update` inline-add path anymore. The Stripe
-// Product lookup the one-off branch now makes is stubbed at its own module
+// signup (single-payment AND subscription) goes through hosted Checkout. The Stripe
+// Product lookup the one-off branch makes is stubbed at its own module
 // boundary below, alongside the other I/O helpers.
 
 const { stripeMock } = await vi.hoisted(async () => ({
@@ -569,8 +569,7 @@ describe("POST /api/checkout/products/create", () => {
 
   it("returns 400 when purchaseShape is not in the allowed set", async () => {
     mockAuthenticatedCustomer();
-    // bundle_4 used to be a valid shape; bundles are gone, so the route now
-    // rejects it as an unsupported shape.
+    // A plausible-looking shape the route does not sell.
     const res = await POST(
       createRequest({ ...VALID_BODY, purchaseShape: "bundle_4" }),
     );
@@ -1065,8 +1064,8 @@ describe("POST /api/checkout/products/create", () => {
     );
     // Cancel bounces straight back to the product page so the parent can retry.
     expect(params.cancel_url).toBe(`http://localhost:3000/shop/${PRODUCT_ID}`);
-    // `expires_at` no longer pins a reservation lifetime — nothing is held — but
-    // it still bounds a stale tab, because the Session freezes the amount at
+    // `expires_at` pins no reservation lifetime — nothing is held — but it
+    // bounds a stale tab, because the Session freezes the amount at
     // creation. Thirty minutes is Stripe's floor; assert the window rather than
     // an exact second, since the clock moves between the call and the assertion.
     const nowSeconds = Math.floor(Date.now() / 1000);
@@ -1103,8 +1102,7 @@ describe("POST /api/checkout/products/create", () => {
   });
 
   it("reports a server fault plainly when anything in the checkout block throws", async () => {
-    // There is nothing to reclaim on this path any more; what the block still
-    // owes the parent is a deliberate status and a message that isn't raw
+    // There is nothing to reclaim on this path; what the block owes the parent is a deliberate status and a message that isn't raw
     // database text (this route discloses its error messages).
     mockAuthenticatedCustomer();
     mockAdmin({ product: PAID_CAMP });
@@ -1212,7 +1210,7 @@ describe("POST /api/checkout/products/create", () => {
       quantity: 1,
       price: STRIPE_PRICE_ID,
     });
-    // The session and the subscription no longer share one metadata object.
+    // The session and the subscription do not share one metadata object.
     // The session keeps exactly its camelCase keys (the webhook and the
     // confirmation page read those), and the subscription carries them *plus*
     // the finance snapshot — because nothing propagates from a session to the
@@ -1918,7 +1916,7 @@ describe("POST /api/checkout/products/create", () => {
   // ── redirect URLs ─────────────────────────────────────────────────
 
   it("derives the cancel URL from the product, ignoring any caller-supplied path", async () => {
-    // Cancel is no longer caller-influenced: it's always the product page,
+    // Cancel is not caller-influenced: it's always the product page,
     // built server-side from productId. A stray `returnPath` in the body is
     // ignored, so there's no open-redirect surface to sanitize.
     mockAuthenticatedCustomer();
@@ -2648,8 +2646,7 @@ describe("POST /api/checkout/products/create", () => {
       expect(data.code).not.toBe("trial_already_booked");
     });
 
-    // Owner and CEO ruling: a free trial is not a registration for the thing
-    // itself, so it is reported as a trial started and never as an enrolment.
+    // A free trial is not a registration for the thing itself, so it is reported as a trial started and never as an enrolment.
     it("reports a trial started, under the panel's id, instead of an enrolment", async () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: FREE_TRIAL });

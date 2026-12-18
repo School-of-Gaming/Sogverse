@@ -31,8 +31,8 @@ import { deleteSessionImageParams } from "@/services/gedu-sessions/gedu-sessions
  * Deleting the object is the kill switch for every emailed copy of the URL, so
  * it is the half that must not be skipped when it is merely inconvenient.
  *
- * Object first means the row delete is no longer what proves the caller may do
- * this, so authorization moves in front of the storage call:
+ * Object first means the row delete cannot be what proves the caller may do
+ * this, so authorization comes in front of the storage call:
  *
  * 1. `assert_can_delete_session_image` on the USER'S client — mutates nothing,
  *    and refuses exactly as the delete RPC would. The admin client below never

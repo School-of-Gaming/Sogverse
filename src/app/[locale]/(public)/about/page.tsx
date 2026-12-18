@@ -27,10 +27,9 @@ export async function generateMetadata(): Promise<Metadata> {
  * last because it is the idea behind the offer rather than an answer to
  * anything they asked.
  *
- * This copy used to be two anchored sections on the home page, which put it out
- * of reach of every family who has an account — the proxy bounces a signed-in
- * reader off `/` to their dashboard. It lives on its own route so the header
- * can point everyone at it, signed in or not.
+ * This copy lives on its own route, not on the home page, so the header can
+ * point everyone at it, signed in or not: the proxy bounces a signed-in reader
+ * off `/` to their dashboard.
  *
  * The page title is an `sr-only` `h1`. The four sections keep the heading
  * levels they were written with (each opens at `h2`), so the outline reads

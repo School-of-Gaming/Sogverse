@@ -21,10 +21,8 @@ export interface InstantRoomModerator {
  * `null` for a guest.
  *
  * The token route is the only consumer: it mints the owner token from the
- * returned identity. The `/voice/[code]` page used to read it too, to decide
- * whether the lobby asked for a name — that need is gone now that the name
- * input turns on sign-in rather than on moderator status, so there is no second
- * surface left to drift from this one.
+ * returned identity. The `/voice/[code]` lobby's name input turns on sign-in
+ * rather than on moderator status, so it has no need to read this.
  *
  * The rule: admin → moderator; gedu → moderator **only if** admin-certified;
  * everyone else (signed-out, parent, gamer) → guest. **Fails closed to `null`

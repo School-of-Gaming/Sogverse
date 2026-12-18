@@ -43,7 +43,7 @@ export type ChatViewHandlers = Omit<ChatLogHandlers, "onReply"> & {
  * **It also owns the surface's budget.** The height its container grants is the
  * height of the *whole* thing — log, reply strip and composer in one column —
  * and nothing inside may take more. A chat is placed somewhere with only that
- * space to spend *(owner ruling)*, so every interaction is paid for out of the
+ * space to spend, so every interaction is paid for out of the
  * log: a reply strip appearing, a composer growing to five lines. What is below
  * the chat on the page belongs to somebody else and never moves.
  */
@@ -128,7 +128,7 @@ export function ChatView({
           never changes size: starting a reply, adding a fifth line to a draft,
           staging a row of thumbnails. A chat is placed somewhere with only this
           much space granted, and whatever happens inside it happens in there
-          *(owner ruling)* — so nothing below the chat on the page can be moved
+          — so nothing below the chat on the page can be moved
           by anything a person does in it.
 
           The log is glued to its own bottom, so what a reader at the bottom
@@ -192,8 +192,7 @@ export function ChatView({
  * below the composer) the line read as a padding mistake whenever nobody was
  * typing. Absolutely positioned just past the surface's bottom edge, it lands
  * in the container's bottom padding: space that already exists, holds no
- * content to cover, and is not read as a slot when empty (owner rulings,
- * 2026-09-01).
+ * content to cover, and is not read as a slot when empty.
  *
  * **The contract this buys: whatever embeds the chat must leave at least one
  * text line of bottom padding under it.** A `CardContent` does; a future

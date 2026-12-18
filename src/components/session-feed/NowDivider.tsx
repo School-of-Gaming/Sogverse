@@ -8,18 +8,18 @@ import { cn } from "@/lib/cn";
  * The line between what is still to come and what has already happened — and
  * the control that reveals the first of those.
  *
- * **It is a rule, not a card.** The future sessions used to live inside a dashed
- * container that expanded downward within itself, which made them the *contents
- * of a control* rather than part of the feed: same sessions, same states, same
- * editors, rendered in a box that said "this is a widget". Now they are ordinary
- * feed entries with their own timeline markers, and this row is the only thing
- * marking the boundary they sit on. One boundary, one line, nothing framed.
+ * **It is a rule, not a card.** Future sessions inside a dashed container that
+ * expanded downward within itself would be the *contents of a control* rather
+ * than part of the feed: same sessions, same states, same editors, rendered in
+ * a box that said "this is a widget". They are ordinary feed entries with their
+ * own timeline markers, and this row is the only thing marking the boundary
+ * they sit on. One boundary, one line, nothing framed.
  *
  * **It is the single most important row in the column, and it is drawn like
- * it.** This was a hairline rule and an 11px muted label — the same treatment
- * the month boundaries get — and in a scroll of near-identical dated cards it
- * was simply missed: readers went past the boundary between the future and the
- * past without registering that they had crossed one, which is the one mistake
+ * it.** Drawn as a hairline rule and an 11px muted label — the treatment the
+ * month boundaries get — it is simply missed in a scroll of near-identical
+ * dated cards: readers go past the boundary between the future and the past
+ * without registering that they have crossed one, which is the one mistake
  * this feed can make. So the rule is two pixels and tinted, the label is a
  * bordered pill at body size rather than a whisper, and the whole row carries
  * the **info** family — the same blue every future session's tag wears, because

@@ -46,21 +46,19 @@ interface UpcomingEventsProps {
  * the same product in the shop must be reading the same card, with the same
  * schedule, price, seat and audience rules. It also owns every locale, currency
  * and timezone resolution a product row needs, which is why this file does no
- * date maths of its own — the earlier shape took pre-formatted strings for
- * exactly that reason, and the card now discharges it.
+ * date maths of its own.
  *
  * Cards link to `/shop/[id]`, the card's own default, so the detail page a
  * reader lands on is the storefront one with its real signup panel.
  *
- * The cards are a carousel — a horizontally snapping rail — chosen with the
- * owner, reversing what this file used to say. The old note refused one on the
- * grounds that a scrolling row "would hide events behind an interaction on the
- * one section whose whole job is to show what is on offer", and the peek is the
- * answer to exactly that: a card is 85% of the rail on a phone, so the next one
- * is always visibly cut off at the screen edge and a reader can see there is
- * more without touching anything. The grid it replaced hid more, not less —
- * a fourth event was a full scroll of the page below the fold, with nothing at
- * the third card saying it existed. At `lg` the rail fits three cards exactly,
+ * The cards are a carousel — a horizontally snapping rail. A scrolling row
+ * could hide events behind an interaction on the one section whose whole job
+ * is to show what is on offer, and the peek is the answer to exactly that: a
+ * card is 85% of the rail on a phone, so the next one is always visibly cut off
+ * at the screen edge and a reader can see there is more without touching
+ * anything. A grid would hide more, not less — a fourth event would be a full
+ * scroll of the page below the fold, with nothing at the third card saying it
+ * existed. At `lg` the rail fits three cards exactly,
  * so the desktop shape a reader already knows is unchanged; one or two events
  * sit centred in the row rather than against its left edge.
  */

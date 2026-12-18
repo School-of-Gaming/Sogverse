@@ -97,8 +97,8 @@ as the token source.
    interleave: a component is built, shown, adopted and locked before the next begins.
 8. **Lockdown.** The seam lint: Sogverse's source contains no utility class; it composes
    and never paints. `src/CLAUDE.md` carries no UI rule of its own.
-9. **Completion.** The reference branch and its tag are deleted, the Guidebook
-   folder and this file are deleted, the deviations entries the library resolved are removed.
+9. **Completion.** The reference branch and its tag are deleted, and the Guidebook
+   folder and this file are deleted.
 
 ## Acceptance criteria
 

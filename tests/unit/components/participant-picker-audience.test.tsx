@@ -27,8 +27,8 @@ import type { UserRole } from "@/types";
  *
  * The rows themselves are deliberately NOT conditional: a person the product
  * cannot admit is still listed, still named, still has their family block.
- * Only the action goes, and nothing on screen explains why (owner decision —
- * the pattern reads in aggregate), so there is no copy here to assert on.
+ * Only the action goes, and nothing on screen explains why (the
+ * pattern reads in aggregate), so there is no copy here to assert on.
  *
  * Translations echo their keys, so nothing depends on English wording.
  */

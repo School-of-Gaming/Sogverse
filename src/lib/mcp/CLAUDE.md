@@ -10,7 +10,7 @@ the gate (`auth.ts`), the server factory (`server.ts`) and one module per area o
 The endpoint answers an unauthenticated request 401 with a `resource_metadata` pointing at
 `/.well-known/oauth-protected-resource/api/mcp` (served from `src/app/.well-known/`), which
 names the project's own **Supabase Auth OAuth 2.1 server** as the authorization server.
-The client registers itself there (dynamic registration is open, by the owner's ruling),
+The client registers itself there (dynamic registration is open),
 sends the admin through Supabase's authorize step to the app's consent page
 (`/oauth/consent`, at the Auth project's site URL), and exchanges the code for a token.
 The token is an ordinary user JWT plus a `client_id` claim.
@@ -184,7 +184,7 @@ exactly that purpose's size. A host that cannot show views gets the opening tool
 instead, which says so and sends the admin elsewhere — to the Library's editor for a
 cover, to an AI app that shows views for a landing page picture, since landing pages have
 no editor, to the admin Guides tab for a guide; there is no other way to upload from an AI
-app, by the owner's ruling. The server cannot ask the client first — it is stateless, so
+app. The server cannot ask the client first — it is stateless, so
 the initialize capabilities are gone by the next request.
 
 **The picture travels as base64 inside one JSON-RPC request.** The catalogue's cap is 4 MB,

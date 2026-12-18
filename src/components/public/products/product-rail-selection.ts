@@ -11,7 +11,7 @@ import { filterProducts, type BrowseFilters } from "./filter-products";
  * the products the rail shows (`product-rail-prefetch.ts`), the client keeps
  * that listing live in the cache entry keyed on those types and narrows it
  * again (`use-product-rail.ts`), and the cards are the shop's own, in the rail
- * (`product-rail.tsx`). What a surface brings is its types — the shop's three
+ * (`product-rail.tsx`). What a surface brings is its types — the shop's own
  * for a slice of the shop, every type for a landing page — and a selection,
  * applied to the listing on both sides of that boundary by the one function
  * below, so the server's count and the client's cards are always about the

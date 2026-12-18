@@ -167,7 +167,7 @@ import { AdminHub } from "@/components/admin/hubs/admin-hub";
 import {
   PRODUCT_TYPE_ORDER,
   PRODUCT_TYPE_PRESENTATION,
-} from "@/components/admin/dashboard/product-type-presentation";
+} from "@/lib/products/product-type-presentation";
 import { cn } from "@/lib/cn";
 
 /**
@@ -934,8 +934,7 @@ const DEMO_PARTICIPANTS = [
     // fixtures' Marja, so she wears one face everywhere by construction
     // rather than by a copied literal. Her identity slot carries the shared
     // Parent badge where a child's row shows the game identity — the
-    // adult-variant grammar the rosters established, decided by the owner
-    // after judging the unbadged treatment in this very demo. No game
+    // adult-variant grammar the rosters established. No game
     // identity: parents cannot link game accounts, by scope decision, and the
     // row would hide the slot for a customer even if the room had a platform.
     userId: SESSION_FEED_ADULT_ID,
@@ -1536,14 +1535,13 @@ type EnrollmentAudience = (typeof ENROLLMENT_AUDIENCES)[number];
  * memory, which is the one thing this section exists to avoid.
  *
  * **Every other state runs two-up underneath, at a width the card can be read
- * at.** Those states have one wording, not three, so a nine-row matrix spent
- * two of its three columns on dashes to hold a comparison they do not have —
- * a slot held open beside content it will never sit next to — and squeezed the
- * one column that was full to a third of the width. The parent's own seat
- * carries the two extra states it adds in a block of its own below that. No
- * state/audience pair the matrix used to render was dropped in the reshape.
+ * at.** Those states have one wording, not three, so a matrix of them would
+ * spend two of its three columns on dashes to hold a comparison they do not
+ * have — a slot held open beside content it will never sit next to — and squeeze
+ * the one full column to a third of the width. The parent's own seat
+ * carries the two extra states it adds in a block of its own below that.
  *
- * The dashed cells were saying one thing worth keeping: the child never meets a
+ * What those dashes would say is one fact worth keeping: the child never meets a
  * state that is about money, and the parent's own seat renders the rest exactly
  * as the card about their child does. That is a fact about the props rather
  * than about the layout — the child's card cannot be handed a portal or a leave
@@ -2066,9 +2064,9 @@ function ScenarioBrowseCard({
     product,
     buildBrowseCounts(slug, product.id),
     // Every scenario passes its href; the card decides whether to use it, from
-    // the state, exactly as it does in the shop. Withholding it here used to
-    // double as a way of saying "this one is inert", which was the style guide
-    // second-guessing the component about the one thing the component owns.
+    // the state, exactly as it does in the shop. Withholding it here to say
+    // "this one is inert" would be the style guide second-guessing the
+    // component about the one thing the component owns.
     previewSceneHref("products", slug),
     true,
   );

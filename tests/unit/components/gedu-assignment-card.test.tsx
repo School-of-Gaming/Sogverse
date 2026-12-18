@@ -25,9 +25,9 @@ const messages = {
 /**
  * **The card states the product's schedule; the Join states the next session.**
  *
- * The card used to print the next session's own date and time in its most
- * prominent row, immediately above a Join button naming the same evening — the
- * same fact twice, in the row a gedu reads first to work out which of their
+ * The next session's own date and time in the card's most prominent row,
+ * immediately above a Join button naming the same evening, would be the same
+ * fact twice, in the row a gedu reads first to work out which of their
  * activities they are looking at. The schedule ("Thursday · 17:00–18:30") is the
  * answer to that question, and it comes from the shared product-schedule
  * formatter, so it reads identically here, on the product's public page and on
@@ -98,7 +98,7 @@ describe("the schedule is the card's timing row", () => {
     }
   });
 
-  it("no longer repeats the next session's date and time above the Join", () => {
+  it("does not repeat the next session's date and time above the Join", () => {
     const { nextSessionStart, nextSessionEnd } = lockedRemoteCard.assignment;
     expect(nextSessionStart).not.toBeNull();
     expect(nextSessionEnd).not.toBeNull();

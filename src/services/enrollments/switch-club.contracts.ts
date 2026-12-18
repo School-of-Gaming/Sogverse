@@ -125,8 +125,8 @@ export const switchClubSubscriptionCheck = z.object({
    * instant — this is when the subscription runs out; null otherwise.
    *
    * Deliberately NOT a refusal: an admin may well be switching the club of a
-   * family who cancelled and changed their mind, and owner's ruling is that the
-   * flexibility stays. It is a FACT the sheet states, so the admin knows the
+   * family who cancelled and changed their mind, and that flexibility stays.
+   * It is a FACT the sheet states, so the admin knows the
    * subscription they are re-pricing is on its way out and can say so to the
    * parent. The commit does not gate on it.
    */

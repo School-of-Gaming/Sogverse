@@ -1,16 +1,17 @@
 {
-  "pageTitle": "Shop",
   "sections": {
-    "clubs": "Clubs",
-    "camps": "Camps",
+    "trials": "Free sessions",
+    "clubs": "Weekly clubs",
+    "camps": "Holiday camps",
     "events": "Events"
   },
   "filters": {
     "type": "Type",
     "audience": "Audience",
     "designedFor": "Designed for",
-    "typeClubs": "Clubs",
-    "typeCamps": "Camps",
+    "typeTrials": "Free sessions",
+    "typeClubs": "Weekly clubs",
+    "typeCamps": "Holiday camps",
     "typeEvents": "Events",
     "topic": "Topic",
     "format": "Format",
@@ -23,10 +24,10 @@
     "age": "Age",
     "days": "Days",
     "clearAll": "Clear",
-    "filterBy": "Filter by",
     "title": "Filters",
     "activeCount": "{count, plural, one {# filter active} other {# filters active}}",
-    "removeFilter": "Remove {label}"
+    "removeFilter": "Remove {label}",
+    "more": "More filters"
   },
   "card": {
     "ages": "Ages {min}–{max}",
@@ -40,14 +41,65 @@
     "manage": "Manage",
     "fullDisabled": "Full",
     "alreadyEnded": "Already over",
-    "online": "Online"
+    "online": "Online",
+    "weekly": "{day, select, mon {Mondays} tue {Tuesdays} wed {Wednesdays} thu {Thursdays} fri {Fridays} sat {Saturdays} sun {Sundays} other {}}"
   },
   "empty": {
     "noProducts": "Nothing here yet — new ones are on the way.",
-    "noMatches": "No matches. Try clearing your filters."
+    "noMatches": "No matches. Try clearing your filters.",
+    "missing": "No {what} {details} yet",
+    "missingPlain": "No {what} yet",
+    "gameKind": "{games} {kind}",
+    "kinds": {
+      "trials": "free sessions",
+      "clubs": "clubs",
+      "camps": "camps",
+      "events": "events"
+    },
+    "forAges": "for ages {min} to {max}",
+    "inLanguages": "in {languages}",
+    "online": "online",
+    "inPerson": "in person",
+    "onDays": "on {days}"
   },
   "rail": {
     "previous": "Previous",
     "next": "Next"
+  },
+  "hero": {
+    "title": "Gaming, with a grown-up in the room",
+    "subtitle": "Weekly clubs, holiday camps and events in Minecraft, Roblox and more, online and in person.",
+    "trust": {
+      "everyLesson": "A Game Educator leads every lesson",
+      "trained": "Every Game Educator is interviewed and trained",
+      "noPrivateMessages": "No private messages on our platform"
+    }
+  },
+  "doors": {
+    "label": "Shop sections",
+    "clubs": "Same group, same time, every week",
+    "camps": "A few days in the school holidays",
+    "trials": "One session to see if it’s for them",
+    "trialsAction": "See what’s on",
+    "events": "One-off events for gamers and parents",
+    "comingSoon": "Coming soon"
+  },
+  "comingSoon": {
+    "merch": {
+      "name": "Merch",
+      "line": "School of Gaming merch"
+    },
+    "parties": {
+      "name": "Birthday parties",
+      "line": "A birthday party in Minecraft or Roblox",
+      "title": "A birthday they build themselves",
+      "body": "A birthday party in Minecraft or Roblox, hosted by one of our Game Educators."
+    },
+    "gifts": {
+      "name": "Gift cards",
+      "line": "A club, a camp or a party, given as a gift",
+      "title": "A gift that gets played with",
+      "body": "A gift card for a club, a camp or a party."
+    }
   }
 }

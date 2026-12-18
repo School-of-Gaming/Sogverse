@@ -48,10 +48,8 @@ interface UserRowProps {
    * Whether an admin has certified this educator: `true` shows the mark,
    * `false` withholds it.
    *
-   * **Two states, because the flag rides along on the row it is about.** It
-   * used to be three — a `null` for "the certification read failed, so we know
-   * nothing about anybody" — and that state went with the read: the list's own
-   * query carries the flag now, so a row on screen has a definite answer and a
+   * **Two states, because the flag rides along on the row it is about.** The
+   * list's own query carries the flag, so a row on screen has a definite answer and a
    * row with no answer is not on screen at all. Meaningless on a non-gedu row,
    * which is what `role` is for.
    */

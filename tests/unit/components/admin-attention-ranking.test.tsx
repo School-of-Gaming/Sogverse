@@ -17,8 +17,7 @@ import { TimezoneProvider } from "@/providers";
 const messages = { admin: enAdmin, common: enCommon };
 
 /**
- * **The ranking, which is the whole design of the attention queue and until now
- * the only part of it nothing asserted.**
+ * **The ranking, which is the whole design of the attention queue.**
  *
  * `PRODUCT_ISSUE_KINDS` is not a list of kinds, it is an order: the grid sorts a
  * card's lines by a kind's index in it, sorts the products against each other by

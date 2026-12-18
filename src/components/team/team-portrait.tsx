@@ -38,8 +38,8 @@ export function teamPickClasses(pick: TeamProfile["pick"]) {
  * caller can get it wrong. A public photo is the app's photo route at one
  * version of the photo, and the optimiser serves it resized and as WebP from
  * its year-long cache, as it does every other public picture on the site. A
- * hidden profile's photo may go on being served from that cache, which the
- * owner accepted (ruling of 2026-10-05): hiding takes the person off the Team
+ * hidden profile's photo may go on being served from that cache, which is
+ * accepted: hiding takes the person off the Team
  * page and their profile page. In the editor a saved photo is a private object
  * behind a short-lived signed URL, which the optimiser would cache for a year
  * under an unauthenticated address, and a new crop is a local object URL it

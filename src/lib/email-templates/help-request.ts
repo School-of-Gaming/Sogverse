@@ -101,9 +101,9 @@ export function buildHelpRequestEmail(t: EmailTranslator, locale: string, opts: 
 
   // The one facts block every mail here states its facts in — one helper, so a
   // correction to how a staff mail reads reaches this mail, the seat-offer
-  // staff mail and the family ones alike. There is no label width to choose any
-  // more: the column is as narrow as its own longest label, which is what these
-  // four single words wanted from the setting that used to be passed. The block
+  // staff mail and the family ones alike. There is no label width to choose:
+  // the column is as narrow as its own longest label, which is what these four
+  // single words want. The block
   // carries its own bottom margin, so the cell holding it adds none.
   const facts = factList([
     [t("helpRequest.from"), escapedName],
