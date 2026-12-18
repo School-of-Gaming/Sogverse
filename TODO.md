@@ -2,6 +2,8 @@
 
 ## Cleanup
 
+- [ ] **Nothing stops a family-facing component from importing admin code.** A review caught the shop importing the product-type colours from `src/components/admin/`, so a change made for the admin pages could have reached a family's screen unseen; the module moved to `src/lib/products/`, but only a review caught it. ESLint's `import/no-restricted-paths` (already loaded by `eslint-config-next`) holds it in one block: a zone with `target` `src/components/public`, `family`, `parent` and `gamer`, and `from` `src/components/admin`. Tried on the shop redesign branch: no file in those folders breaks it today, and a deliberate violation fails with the rule's message. Decide the wider boundary in the same change: the sidebar (`src/components/layout/sidebar.tsx`), two services (`admin-business`, `leaving-feedback`) and the Finvoice builder (`src/lib/finvoice/`) import from `src/components/admin/` too, and each needs a call on whether what it imports belongs somewhere shared. The preview scenes that render admin pages import them by design.
+
 - [ ] **The substitution notifications drain still stops itself after 45 seconds.** Its outbox drain (`src/lib/substitution-notifications/`) keeps a time budget of its own inside a 60-second `maxDuration`, and whatever is left waits for the next write anywhere. The Klaviyo sync dropped the same pattern on 2026-10-27: a drain the platform stops mid-batch loses nothing (leased rows are retaken once the lease runs out, and every call repeats harmlessly), so the budget only made a backlog wait longer. Check that the same holds for its sends (a Discord DM or Slack message repeated on retry is not harmless the way a Klaviyo upsert is) before removing its budget and the route's `maxDuration` the same way.
 
 - [ ] **Lower the gamers-per-parent cap back down from 20.** `MAX_GAMERS_PER_PARENT` (`src/lib/constants/account-limits.ts`) was raised from 7 to 20 as a special request for a Lynx Educate partner; we plan to lower it again. It is a UI-only cap — only the three add-gamer affordances read it — so lowering it hides the add button and never removes a family's existing children. While the cap is this high, two phone layouts are reachable that are broken at that size (screenshotted at 360px, 2026-10-27): the account menu's height cap ignores the bottom tab bar, so from about 9 household members Settings and Sign out sit behind it; and on a 640px-tall phone the profile picker's title is clipped by the header once the tiles reach four rows.
@@ -498,3 +500,37 @@ through our Stripe account.
   and the refusal copy the page already has (`trialRefusal.*`). **Then, on staging, confirm the
   ad events a family booking fires:** `StartTrial` arrives in Meta's and Reddit's event
   managers, and `start_trial` shows in GA4 so it can be starred as a key event.
+
+## The UI shows the code's component tree instead of what the reader is doing
+
+**A screen built as nested components reaches the reader as nested boxes.** In code a
+UI is a hierarchy: a component wraps a component that wraps a component, and each one
+draws its own frame, padding, heading or section because that's what makes it complete
+on its own. Put together, the reader gets every level of the tree on screen, though
+the levels mean nothing to the task they're doing. It is spec bleed (`src/CLAUDE.md`)
+shown in the layout rather than the copy: the structure that organised the code reaches
+the reader as structure they have to read past. Cards inside cards are the most common
+case, and `src/CLAUDE.md` ("Cards") already rules on that one, but sections, panels,
+headings and insets nest the same way.
+
+- [ ] **Walk the worst-hit surfaces as their readers, on a phone first.** A phone has less
+  width than a desktop, so every level costs more there, and its layout ought to differ
+  from the desktop's rather than be the desktop squeezed narrower. A gedu's session editor
+  is the clearest example: the session is a card in the feed, the report section is a
+  bordered card inside it, and the text editor is a bordered box inside that. At 375px in
+  Finnish, the stacked borders and padding leave the report box too narrow: its long
+  placeholder runs out of the box onto the help text below, and the toolbar's last button
+  (numbered list) sticks out past the toolbar's edge. The feed is shared with parents and
+  gamers (`src/components/session-feed/`). **Start with `/ux-walkthrough`** on it as a
+  gedu, a parent and a gamer at phone width, find each level that means nothing to the
+  reader, and decide the layout from what that finds.
+- [ ] **Work out how to catch it, because it keeps coming back.** The cards rule is
+  prose that a session building a page has to remember, and nothing checks it: SOG-UI
+  has no card or section construct yet, and the reviewer agent doesn't look for nesting.
+  Part of the pattern can be decided without judgment, such as a framed surface directly
+  inside another framed surface outside the rule's listed exceptions. If each allowed
+  kind of inner box has its own component, a check can find that part, and the root
+  `CLAUDE.md`'s correctness-by-mechanism rule applies. Whether a level means something to
+  the reader takes a reading, like spec bleed in copy, so that part belongs to the session
+  writing the change and the reviewer reading it, against a rule written for the whole
+  class rather than for cards.

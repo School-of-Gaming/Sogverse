@@ -12,6 +12,10 @@ type AdminClient = ReturnType<typeof createAdminClient>;
  *
  * Read with the service role, because no session exists (the callback signed
  * it out) and `auth.users` is readable by no API role.
+ *
+ * Every state that ends the sign-up keeps the return target the cookie
+ * carried, when it could be read, so the login page it ends on still leads
+ * there.
  */
 export type PendingSignUpState =
   /** The row is clean and the account can be created from it. */
@@ -24,11 +28,11 @@ export type PendingSignUpState =
       userMetadata: Record<string, unknown>;
     }
   /** No usable cookie, or the auth user it names is gone. */
-  | { kind: "expired" }
+  | { kind: "expired"; redirect: string | null }
   /** The auth user already has a profile: the account was made meanwhile. */
-  | { kind: "exists" }
+  | { kind: "exists"; redirect: string | null }
   /** The row was not clean, and has been deleted. */
-  | { kind: "retry" };
+  | { kind: "retry"; redirect: string | null };
 
 /**
  * Delete an auth row a provider sign-up found it cannot build on. The database
@@ -71,7 +75,8 @@ export async function resolvePendingSignUp(
   nowMs: number = Date.now(),
 ): Promise<PendingSignUpState> {
   const pending = await readPendingSignUp(cookieValue, nowMs);
-  if (!pending) return { kind: "expired" };
+  if (!pending) return { kind: "expired", redirect: null };
+  const { redirect } = pending;
 
   const admin = createAdminClient();
   const userId = pending.authUserId;
@@ -83,19 +88,19 @@ export async function resolvePendingSignUp(
   if (stateError) throw stateError;
 
   const state = rows.at(0);
-  if (!state) return { kind: "expired" };
-  if (state.has_profile) return { kind: "exists" };
+  if (!state) return { kind: "expired", redirect };
+  if (state.has_profile) return { kind: "exists", redirect };
 
   if (!state.is_clean) {
     await deleteUnusableSignUpRow(admin, userId, "[pending-sign-up]");
-    return { kind: "retry" };
+    return { kind: "retry", redirect };
   }
 
   const { data: found, error: userError } =
     await admin.auth.admin.getUserById(userId);
   if (userError) {
     // Deleted between the two reads: the same as never having found it.
-    if (userError.status === 404) return { kind: "expired" };
+    if (userError.status === 404) return { kind: "expired", redirect };
     throw userError;
   }
 

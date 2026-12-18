@@ -43,12 +43,18 @@ export interface ProductBrowseCardViewProps {
   tag: ProductCardTag | null;
   topicLabel: string | null;
   /**
-   * Pre-formatted lines describing when the product runs. Typically 1
-   * (clubs/events) or 2 (camps). Already split by the shared schedule
-   * formatter the adapter calls — the splitting rule lives with the
-   * formatter, beside the separator it splits on, not here.
+   * When the product runs, as the card's first line: what tells one product
+   * apart from another of the same name. A club's weekly day and time
+   * ("Thursdays · 18:00–19:30"), a camp's dates, an event's date and time, or
+   * the words for a time not set yet.
+   * Already formatted in the viewer's zone by the adapter.
    */
-  scheduleLines: readonly string[];
+  whenLead: string;
+  /**
+   * A second schedule line under the facts, where the lead leaves one out: a
+   * camp's weekdays and times beneath its dates. Null on everything else.
+   */
+  whenDetail: string | null;
   /**
    * Null on a product with no age range — an adults-only product has none.
    * Rendered only when `audienceLabel` is null: a badged card shows the badge
@@ -117,8 +123,8 @@ export type SeatBarValue = {
  * *presence* would be the muni signal — a comment doing a type's job, and a
  * price line sitting unread behind every muni card. As a union the slot holds
  * exactly one of the two, and `ProductPriceLine` carries no external shape at
- * all: a product whose cost we do not state cannot be
- * handed to the price block, because there is no line to hand it.
+ * all: a product whose cost we do not state cannot be handed to the price
+ * block, because there is no line to hand it.
  *
  * The seat bar is the *only* seat information any browse card carries, and it
  * is deliberately confined to municipality clubs: schools are the known-scarce
@@ -236,24 +242,7 @@ export function BrowseCardFooter({
            CTA to the price, so the two read as one phrase that has drifted
            apart. They are not one phrase. */
         <div className="flex items-center justify-between gap-6">
-          {/* Seats or a price — the slot's own type says it is exactly one of
-              them, so there is no third combination for this branch to get
-              wrong. A `seats` slot with no cap set renders nothing, leaving the
-              footer-left empty. */}
-          {footerLeft.kind === "seats" ? (
-            <SeatAvailabilityBar
-              className="flex-1"
-              seatCount={footerLeft.seats.total}
-              seatsLeft={
-                footerLeft.seats.total === null
-                  ? 0
-                  : Math.max(0, footerLeft.seats.total - footerLeft.seats.filled)
-              }
-              waitlistEnabled={footerLeft.seats.waitlistEnabled}
-            />
-          ) : (
-            <PriceBlock price={footerLeft.price} />
-          )}
+          <BrowseFooterLeft footerLeft={footerLeft} className="flex-1" />
           {/* An openable card answers with a worded hint and a chevron; a
               dead end answers in the same place, at the same size, muted and
               without one. The chevron's presence is the whole distinction.
@@ -325,7 +314,36 @@ export function StretchedCardLink({
 }
 
 /**
- * The footer's left-hand slot on a priced product.
+ * The price-or-seats slot: what a product costs, or how full a school's club
+ * is. The slot's own type says it is exactly one of them, so there is no third
+ * combination to get wrong; a `seats` slot with no cap set renders nothing.
+ *
+ * Exported for the event rows, which state
+ * the same slot: one renderer, so a row and a card cannot price or fill one
+ * product two ways. `className` sizes the seat bar to where it sits; a price
+ * sizes itself.
+ */
+export function BrowseFooterLeft({
+  footerLeft,
+  className,
+}: {
+  footerLeft: BrowseCardFooterLeft;
+  className?: string;
+}) {
+  if (footerLeft.kind === "price") return <BrowsePrice price={footerLeft.price} />;
+  const { total, filled, waitlistEnabled } = footerLeft.seats;
+  return (
+    <SeatAvailabilityBar
+      className={className}
+      seatCount={total}
+      seatsLeft={total === null ? 0 : Math.max(0, total - filled)}
+      waitlistEnabled={waitlistEnabled}
+    />
+  );
+}
+
+/**
+ * What a priced product costs, in the words a browse card's footer uses.
  *
  * Private to this module: the four branches are the footer's business and
  * nothing outside it has a reason to reach for one, so a second copy could
@@ -333,7 +351,7 @@ export function StretchedCardLink({
  * club takes the seat-bar half of the slot instead, so that case cannot be
  * expressed here.
  */
-function PriceBlock({ price }: { price: ProductPriceLine }) {
+function BrowsePrice({ price }: { price: ProductPriceLine }) {
   const t = useTranslations("productBrowse.card");
 
   switch (price.kind) {

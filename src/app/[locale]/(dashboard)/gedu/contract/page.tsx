@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { GeduContractPage } from "@/components/gedu/contract/GeduContractPage";
 import {
@@ -8,8 +8,8 @@ import {
   geduContractLanguageForLocale,
   getGeduContractDocument,
 } from "@/components/gedu/contract/documents";
-import { ROUTES } from "@/lib/constants/routes";
 import { createClient } from "@/lib/supabase/server";
+import { redirectToSignIn } from "@/lib/navigation/return-target.server";
 // Imported from the service module rather than the package index because that
 // index re-exports `"use client"` query hooks, which a server component would
 // pull in as client references.
@@ -89,7 +89,7 @@ export default async function GeduContractRoute() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims.sub;
-  if (!userId) redirect(ROUTES.login);
+  if (!userId) return redirectToSignIn();
 
   // A locale with no contract text of its own resolves to English, and English
   // itself may not have been transcribed for an older version — so the lookup

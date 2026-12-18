@@ -1,16 +1,17 @@
 {
-  "pageTitle": "Butik",
   "sections": {
-    "clubs": "Klubbar",
-    "camps": "Läger",
+    "trials": "Gratis provpass",
+    "clubs": "Veckoklubbar",
+    "camps": "Lovläger",
     "events": "Evenemang"
   },
   "filters": {
     "type": "Typ",
     "audience": "Målgrupp",
     "designedFor": "Utformad för",
-    "typeClubs": "Klubbar",
-    "typeCamps": "Läger",
+    "typeTrials": "Gratis provpass",
+    "typeClubs": "Veckoklubbar",
+    "typeCamps": "Lovläger",
     "typeEvents": "Evenemang",
     "topic": "Ämne",
     "format": "Format",
@@ -23,10 +24,10 @@
     "age": "Ålder",
     "days": "Dagar",
     "clearAll": "Rensa",
-    "filterBy": "Filtrera",
     "title": "Filter",
     "activeCount": "{count, plural, one {# filter aktivt} other {# filter aktiva}}",
-    "removeFilter": "Ta bort {label}"
+    "removeFilter": "Ta bort {label}",
+    "more": "Fler filter"
   },
   "card": {
     "ages": "Ålder {min}–{max}",
@@ -40,14 +41,65 @@
     "manage": "Hantera",
     "fullDisabled": "Fullt",
     "alreadyEnded": "Avslutat",
-    "online": "Online"
+    "online": "Online",
+    "weekly": "{day, select, mon {Måndagar} tue {Tisdagar} wed {Onsdagar} thu {Torsdagar} fri {Fredagar} sat {Lördagar} sun {Söndagar} other {}}"
   },
   "empty": {
     "noProducts": "Inget här ännu – nya är på väg.",
-    "noMatches": "Inga träffar. Prova att rensa filtren."
+    "noMatches": "Inga träffar. Prova att rensa filtren.",
+    "missing": "Inga {what} {details} än",
+    "missingPlain": "Inga {what} än",
+    "gameKind": "{kind} i {games}",
+    "kinds": {
+      "trials": "gratis provpass",
+      "clubs": "klubbar",
+      "camps": "läger",
+      "events": "evenemang"
+    },
+    "forAges": "för {min}–{max} år",
+    "inLanguages": "på {languages}",
+    "online": "online",
+    "inPerson": "på plats",
+    "onDays": "på {days}"
   },
   "rail": {
     "previous": "Föregående",
     "next": "Nästa"
+  },
+  "hero": {
+    "title": "Spel, med en vuxen i rummet",
+    "subtitle": "Klubbar varje vecka, lovläger och evenemang i Minecraft, Roblox och mer, online och på plats.",
+    "trust": {
+      "everyLesson": "En spelfostrare leder varje tillfälle",
+      "trained": "Varje spelfostrare intervjuas och utbildas",
+      "noPrivateMessages": "Inga privata meddelanden på vår plattform"
+    }
+  },
+  "doors": {
+    "label": "Butikens delar",
+    "clubs": "Samma grupp, samma tid, varje vecka",
+    "camps": "Några dagar under skollovet",
+    "trials": "Ett pass för att se om det passar er",
+    "trialsAction": "Se vad som finns",
+    "events": "Enstaka evenemang för gamers och föräldrar",
+    "comingSoon": "Kommer snart"
+  },
+  "comingSoon": {
+    "merch": {
+      "name": "Merch",
+      "line": "Merch från School of Gaming"
+    },
+    "parties": {
+      "name": "Kalas",
+      "line": "Ett kalas i Minecraft eller Roblox",
+      "title": "Ett kalas de bygger själva",
+      "body": "Ett födelsedagskalas i Minecraft eller Roblox, som en av våra spelfostrare håller i."
+    },
+    "gifts": {
+      "name": "Presentkort",
+      "line": "En klubb, ett läger eller ett kalas i present",
+      "title": "En present som blir spelad",
+      "body": "Ett presentkort till en klubb, ett läger eller ett kalas."
+    }
   }
 }

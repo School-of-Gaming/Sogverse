@@ -27,19 +27,16 @@ vi.mock("next-intl", () => ({
   useLocale: () => "fi",
 }));
 
-// The hook's own job (the allowlist, then the redirect or the fallback) is not
-// this file's; what is, is which redirect the form hands it and which fallback
-// it asks for.
-const mockUseAuthRedirect = vi.fn<(redirect: string | null) => void>();
-const mockNavigateAfterAuth = vi.fn();
+// The hook's own job, the navigation, is not this file's; what is, is which
+// target the form hands it and which role it completes the sign-in as.
+const mockUseAuthRedirect = vi.fn<(resolvedTarget: string | null) => void>();
+const mockCompleteSignIn = vi.fn();
 vi.mock("@/hooks/use-auth-redirect", () => ({
-  useAuthRedirect: (redirect: string | null) => {
-    mockUseAuthRedirect(redirect);
+  useAuthRedirect: (resolvedTarget: string | null) => {
+    mockUseAuthRedirect(resolvedTarget);
     return {
-      redirect,
-      safeRedirect: redirect,
       status: null,
-      navigateAfterAuth: (...args: unknown[]) => mockNavigateAfterAuth(...args),
+      completeSignIn: (...args: unknown[]) => mockCompleteSignIn(...args),
     };
   },
 }));
@@ -86,7 +83,7 @@ vi.mock("@/components/game-account", () => ({
 }));
 
 import { ProviderSignUpForm } from "@/components/auth/provider-sign-up-form";
-import { ROUTES } from "@/lib/constants/routes";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { localizeInternalPath } from "@/lib/navigation/locale-path";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { expectLogged } from "../../helpers/console";
@@ -122,7 +119,7 @@ function renderForm(
       email="parent@example.test"
       initialFirstName="Marja"
       initialLastName="Virtanen"
-      redirect={redirect}
+      resolvedTarget={redirect}
       phoneField={NO_COUNTRY_PHONE_FIELD}
     />,
   );
@@ -214,6 +211,18 @@ describe("ProviderSignUpForm", () => {
     ).toBe("fi");
   });
 
+  it("posts the page the sign-in set out for with the way out, when there is one", () => {
+    const hidden = (view: ReturnType<typeof render>) =>
+      view.container.querySelector<HTMLInputElement>(
+        `form[action="${CANCEL_ACTION}"] input[type="hidden"][name="redirect"]`,
+      );
+
+    expect(hidden(renderForm("parent").view)).toBeNull();
+    expect(
+      hidden(renderForm("parent", { redirect: "/fi/gedu/clubs/abc-123" }).view)?.value,
+    ).toBe("/fi/gedu/clubs/abc-123");
+  });
+
   it("refuses the parent submit without the terms tick, and posts nothing", async () => {
     const { view, submit, submitButton } = renderForm("parent");
 
@@ -249,11 +258,11 @@ describe("ProviderSignUpForm", () => {
           event: "sign_up",
           event_id: eventId,
           ecommerce: null,
-          page_path: ROUTES.register,
+          page_path: AUTH_STEP_PAGES.register,
         },
       ],
     ]);
-    expect(mockNavigateAfterAuth).toHaveBeenCalledWith(ROUTES.selectProfile);
+    expect(mockCompleteSignIn).toHaveBeenCalledWith("customer");
     // The document is unloading: the button stays busy.
     expect(submitButton().disabled).toBe(true);
   });
@@ -279,7 +288,7 @@ describe("ProviderSignUpForm", () => {
       locationIds: [],
     });
     expect(mockPushGtmEvent).not.toHaveBeenCalled();
-    expect(mockNavigateAfterAuth).toHaveBeenCalledWith(ROUTES.gedu.dashboard);
+    expect(mockCompleteSignIn).toHaveBeenCalledWith("gedu");
   });
 
   // A Gedu is offered substitutions only in a language they speak, so the
@@ -308,7 +317,7 @@ describe("ProviderSignUpForm", () => {
       await submit();
 
       expect(mockUseAuthRedirect).toHaveBeenLastCalledWith("/fi/kauppa/abc-123");
-      expect(mockNavigateAfterAuth).toHaveBeenCalledTimes(1);
+      expect(mockCompleteSignIn).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -323,12 +332,42 @@ describe("ProviderSignUpForm", () => {
 
       // In the page's own language: a reader mid-sign-up has no stored one.
       expect(window.location.href).toBe(
-        `${localizeInternalPath(ROUTES.login, "fi")}?error=${error}`,
+        `${localizeInternalPath(AUTH_STEP_PAGES.login, "fi")}?error=${error}`,
       );
       // Still busy: the document is about to unload.
       expect(submitButton().disabled).toBe(true);
-      expect(mockNavigateAfterAuth).not.toHaveBeenCalled();
+      expect(mockCompleteSignIn).not.toHaveBeenCalled();
       expect(mockPushGtmEvent).not.toHaveBeenCalled();
+    });
+
+    it("carries the page the sign-in set out for to login", async () => {
+      refusedWith(401, "SIGN_UP_EXPIRED");
+      const { view, submit } = renderForm("parent", {
+        redirect: "/fi/gedu/clubs/abc-123?groupId=g",
+      });
+      tickTerms(view);
+
+      await submit();
+
+      const login = new URL(window.location.href, "http://localhost");
+      expect(login.pathname).toBe(localizeInternalPath(AUTH_STEP_PAGES.login, "fi"));
+      expect(login.searchParams.get("error")).toBe("sign_up_expired");
+      expect(login.searchParams.get("redirect")).toBe("/fi/gedu/clubs/abc-123?groupId=g");
+    });
+
+    it("links to a login that carries the page the sign-in set out for", async () => {
+      refusedWith(409, "ACCOUNT_EXISTS");
+      const { view, submit } = renderForm("parent", { redirect: "/fi/parent/billing" });
+      tickTerms(view);
+
+      await submit();
+
+      const link = [...view.container.querySelectorAll("a")].find(
+        (anchor) => anchor.textContent === "alreadyExists",
+      );
+      expect(link?.getAttribute("href")).toBe(
+        `${AUTH_STEP_PAGES.login}?redirect=${encodeURIComponent("/fi/parent/billing")}`,
+      );
     });
 
     it.each([
@@ -344,11 +383,11 @@ describe("ProviderSignUpForm", () => {
         const link = [...view.container.querySelectorAll("a")].find(
           (anchor) => anchor.textContent === key,
         );
-        expect(link?.getAttribute("href")).toBe(ROUTES.login);
+        expect(link?.getAttribute("href")).toBe(AUTH_STEP_PAGES.login);
         // Sending again would be refused: the account exists.
         expect(submitButton().disabled).toBe(true);
         expect(window.location.href).toBe("http://localhost/");
-        expect(mockNavigateAfterAuth).not.toHaveBeenCalled();
+        expect(mockCompleteSignIn).not.toHaveBeenCalled();
       },
     );
 
@@ -360,7 +399,7 @@ describe("ProviderSignUpForm", () => {
       expect(view.container.textContent).toContain("failed");
       expect(view.container.textContent).not.toContain("Refused in English");
       expect(submitButton().disabled).toBe(false);
-      expect(mockNavigateAfterAuth).not.toHaveBeenCalled();
+      expect(mockCompleteSignIn).not.toHaveBeenCalled();
       expectLogged("error", "[provider-sign-up-form] sign-up refused: 500 Refused in English");
     });
   });
@@ -387,7 +426,7 @@ describe("ProviderSignUpForm", () => {
     if (!link) throw new Error("no switch link");
     const url = new URL(link.getAttribute("href") ?? "", "https://internal.invalid");
     expect(link.textContent).toBe("switchToParent");
-    expect(url.pathname).toBe(ROUTES.signUp);
+    expect(url.pathname).toBe(AUTH_STEP_PAGES.signUp);
     expect(url.searchParams.get("as")).toBe("parent");
   });
 });

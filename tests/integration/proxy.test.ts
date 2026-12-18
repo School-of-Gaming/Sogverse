@@ -5,12 +5,8 @@
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { NextRequest, type NextResponse } from "next/server";
+import { type NextRequest, type NextResponse } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
-
-// pin-session reads PIN_COOKIE_SECRET lazily, so setting it before importing the
-// proxy is enough for the HMAC unlock-token helpers used below.
-process.env.PIN_COOKIE_SECRET = "test-pin-cookie-secret";
 
 import { config, proxy } from "@/proxy";
 import { PIN_COOKIE_NAME, pinTokenFor } from "@/lib/pin-session";
@@ -26,131 +22,32 @@ import {
   normalizeExternalPath,
   toInternalPathname,
 } from "@/lib/navigation/locale-path";
+import {
+  SESSION_COOKIE,
+  TEST_USER_ID,
+  cookieHandlers,
+  createBareRequest,
+  createNextRequest,
+  getRedirectUrl,
+  mockGetClaims,
+  mockNoUser,
+  mockProfileQuery,
+  mockProfileReadFailure,
+  mockSessionWithoutProfile,
+  mockSignOut,
+  mockUser,
+  resetProxySession,
+  unlockedCustomerRequest,
+} from "../mocks/proxy-session";
 
-const TEST_USER_ID = "test-user-id";
-const TEST_SESSION_ID = "test-session-id";
-
-// --- Mocks ---
-
-const mockGetClaims = vi.fn();
-const mockProfileQuery = vi.fn();
-let capturedCookieHandlers: {
-  getAll: () => { name: string; value: string }[];
-  setAll: (
-    cookies: { name: string; value: string; options?: Record<string, unknown> }[]
-  ) => void;
-} | null = null;
-
-/** The session cookie a signed-in request carries, as Supabase names it. */
-const SESSION_COOKIE = "sb-test-auth-token";
-
-// Signing out through the cookie-bound client writes the session cookie's
-// removal through the handler, as `@supabase/ssr` does.
-const mockSignOut = vi.fn(async () => {
-  capturedCookieHandlers!.setAll([
-    { name: SESSION_COOKIE, value: "", options: { path: "/", maxAge: 0 } },
-  ]);
-  return { error: null };
-});
-
-vi.mock("@supabase/ssr", () => ({
-  createServerClient: vi.fn(
-    (_url: string, _key: string, options: { cookies: typeof capturedCookieHandlers }) => {
-      capturedCookieHandlers = options.cookies;
-      return {
-        auth: { getClaims: mockGetClaims, signOut: mockSignOut },
-        from: vi.fn(() => ({
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              maybeSingle: mockProfileQuery,
-            })),
-          })),
-        })),
-      };
-    }
-  ),
-}));
-
-// --- Helpers ---
-
-/** A request for exactly the URL given — no locale prefix added. */
-function createBareRequest(
-  pathname: string,
-  cookie?: string,
-  extraHeaders?: Record<string, string>,
-): NextRequest {
-  const headers = { ...(cookie ? { cookie } : {}), ...extraHeaders };
-  return new NextRequest(new URL(pathname, "http://localhost:3000"), {
-    headers: Object.keys(headers).length > 0 ? headers : undefined,
-  });
-}
-
-/**
- * A request for a page, as a browser inside the app makes it: locale-prefixed.
- *
- * Every page URL carries its locale now, so the prefix is applied here rather
- * than restated in a hundred cases — what those cases are about is the gate,
- * not the language. A path that already carries a prefix is left alone, and so
- * is `/api/*`, which is outside the intl system entirely. Tests about the
- * ladder itself use `createBareRequest`, because a bare path is exactly their
- * subject.
- */
-function createNextRequest(
-  pathname: string,
-  cookie?: string,
-  extraHeaders?: Record<string, string>,
-): NextRequest {
-  const [path, search] = pathname.split("?");
-  const url =
-    path.startsWith("/api/") || normalizeExternalPath(path).locale !== null
-      ? pathname
-      : localizeInternalPath(path, "en") + (search ? `?${search}` : "");
-  return createBareRequest(url, cookie, extraHeaders);
-}
-
-function mockUser(role: string) {
-  mockGetClaims.mockResolvedValue({
-    data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
-    error: null,
-  });
-  mockProfileQuery.mockResolvedValue({ data: { role }, error: null });
-}
-
-// A session whose auth row has no profile behind it: no account exists.
-function mockSessionWithoutProfile() {
-  mockGetClaims.mockResolvedValue({
-    data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
-    error: null,
-  });
-  mockProfileQuery.mockResolvedValue({ data: null, error: null });
-}
-
-// A request carrying a valid parent-PIN unlock cookie for the test customer —
-// i.e. an UNLOCKED customer session (the normal state after entering the PIN).
-async function unlockedCustomerRequest(pathname: string): Promise<NextRequest> {
-  const token = await pinTokenFor(TEST_USER_ID, TEST_SESSION_ID);
-  return createNextRequest(pathname, `${PIN_COOKIE_NAME}=${token}`);
-}
-
-function mockNoUser() {
-  mockGetClaims.mockResolvedValue({
-    data: null,
-    error: null,
-  });
-}
-
-function getRedirectUrl(response: Response): URL {
-  const location = response.headers.get("location");
-  if (!location) throw new Error("No Location header on response");
-  return new URL(location);
-}
+vi.mock("@supabase/ssr", () => import("../mocks/proxy-session"));
 
 // --- Tests ---
 
 describe("proxy", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    capturedCookieHandlers = null;
+    resetProxySession();
   });
 
   // --- Public routes ---
@@ -191,8 +88,9 @@ describe("proxy", () => {
   // --- (public) route-group ⇄ proxy PUBLIC_ROUTES drift guard ---
   //
   // A page lives in the `src/app/[locale]/(public)` route group to declare itself
-  // public, but the proxy gates by URL via its hand-maintained PUBLIC_ROUTES
-  // array — the route group means nothing to it. The two drift silently: add a
+  // public, but the proxy gates by URL via the hand-maintained PUBLIC_ROUTES
+  // list in `src/lib/navigation/public-pages.ts` — the route group means
+  // nothing to it. The two drift silently: add a
   // page under (public) and forget to register its path, and it ships behind
   // the auth gate (the /schools regression, and not the first). This test
   // derives every (public) page's URL from the filesystem and asserts the
@@ -341,6 +239,118 @@ describe("proxy", () => {
       expect(response.status).toBe(307);
       expect(getRedirectUrl(response).pathname).toBe("/fi/parent");
     });
+
+    // Signed in already, so there is nothing to sign in to: the visitor goes
+    // on to where the auth page was taking them.
+    it("sends a signed-in visitor on to the target an auth page carries", async () => {
+      mockUser("gedu");
+      const target = "/fi/gedu/clubs/abc-123?groupId=g";
+      const response = await proxy(
+        createNextRequest(`/fi/login?redirect=${encodeURIComponent(target)}`),
+      );
+      expect(response.status).toBe(307);
+      const url = getRedirectUrl(response);
+      expect(`${url.pathname}${url.search}`).toBe(target);
+    });
+
+    it.each([
+      ["off-site", "https://evil.example/fi/gedu"],
+      ["an auth step", "/fi/register"],
+      ["not a page", "/api/auth/signout"],
+      ["a target carrying a target", "/fi/gedu?redirect=%2Ffi%2Fadmin"],
+    ])("sends a signed-in visitor to their dashboard for %s", async (_kind, target) => {
+      mockUser("gedu");
+      const response = await proxy(
+        createNextRequest(`/fi/login?redirect=${encodeURIComponent(target)}`),
+      );
+      const url = getRedirectUrl(response);
+      expect(url.origin).toBe("http://localhost:3000");
+      expect(`${url.pathname}${url.search}`).toBe("/fi/gedu");
+    });
+
+    it("sends a signed-in visitor to their dashboard for a repeated target", async () => {
+      mockUser("gedu");
+      const response = await proxy(
+        createNextRequest("/fi/login?redirect=%2Ffi%2Fgedu%2Fclubs%2Fa&redirect=%2Ffi%2Fgedu%2Fclubs%2Fb"),
+      );
+      const url = getRedirectUrl(response);
+      expect(`${url.pathname}${url.search}`).toBe("/fi/gedu");
+    });
+
+    // The target is where they go next; the PIN gate then stands in front of
+    // it, carrying it on.
+    it("sends a locked customer on to the target, where the PIN gate applies", async () => {
+      mockUser("customer");
+      const target = "/fi/parent/change-pin";
+      const onLogin = await proxy(
+        createNextRequest(`/fi/login?redirect=${encodeURIComponent(target)}`),
+      );
+      const next = getRedirectUrl(onLogin);
+      expect(next.pathname).toBe(target);
+
+      const onTarget = await proxy(createNextRequest(next.pathname));
+      const unlock = getRedirectUrl(onTarget);
+      expect(unlock.pathname).toBe("/fi/parent/unlock");
+      expect(unlock.searchParams.get("redirect")).toBe(target);
+    });
+
+    // The same judgement a fresh sign-in makes: a page under another role's
+    // dashboard is one the proxy would only send this role away from.
+    it("sends a signed-in parent to their dashboard for a gamer's page, where the PIN gate applies", async () => {
+      mockUser("customer");
+      const target = "/fi/gamer/clubs/7c1e4b2a-9d3f-4e8a-b6c5-1f0a2d3e4b5c";
+      const onLogin = await proxy(
+        createNextRequest(`/fi/login?redirect=${encodeURIComponent(target)}`),
+      );
+      const next = getRedirectUrl(onLogin);
+      expect(`${next.pathname}${next.search}`).toBe("/fi/parent");
+
+      const onDashboard = await proxy(createNextRequest(next.pathname));
+      expect(getRedirectUrl(onDashboard).pathname).toBe("/fi/parent/unlock");
+    });
+
+    it.each([
+      ["their own role's page", "/fi/parent/gamers/7c1e4b2a-9d3f-4e8a-b6c5-1f0a2d3e4b5c?tab=sessions"],
+      ["a shop page", "/fi/kauppa/5b0f1c2e-8d4a-4f6b-9c3e-2a7d1e0b4f58?date=2026-12-26"],
+    ])("sends a signed-in parent on to %s", async (_kind, target) => {
+      mockUser("customer");
+      const response = await proxy(
+        createNextRequest(`/fi/login?redirect=${encodeURIComponent(target)}`),
+      );
+      const url = getRedirectUrl(response);
+      expect(`${url.pathname}${url.search}`).toBe(target);
+    });
+  });
+
+  // --- A path that only resembles a sign-in page ---
+  //
+  // A sign-in page is matched exactly. A path beneath one, or one only
+  // beginning with its name, names no page at all, and must not borrow the
+  // sign-in page's treatment: served to a signed-out visitor, sent on from by
+  // a signed-in one, exempt from the PIN.
+
+  describe("a path that only resembles a sign-in page", () => {
+    const lookalikes = ["/fi/login/anything", "/fi/loginx"];
+
+    it.each(lookalikes)("bounces a signed-out visitor from %s to login", async (path) => {
+      mockNoUser();
+      const response = await proxy(createNextRequest(path));
+      expect(response.status).toBe(307);
+      expect(getRedirectUrl(response).pathname).toBe("/fi/login");
+    });
+
+    it.each(lookalikes)("lets a signed-in gedu through %s", async (path) => {
+      mockUser("gedu");
+      const response = await proxy(createNextRequest(path));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
+    });
+
+    it.each(lookalikes)("sends a locked parent from %s to the unlock page", async (path) => {
+      mockUser("customer");
+      const response = await proxy(createNextRequest(path));
+      expect(getRedirectUrl(response).pathname).toBe("/fi/parent/unlock");
+    });
   });
 
   // --- Forgot password (public in BOTH auth states) ---
@@ -417,13 +427,54 @@ describe("proxy", () => {
       expect(url.searchParams.get("redirect")).toBe("/en/admin");
     });
 
-    it("redirects /parent/purchases to /login with redirect param", async () => {
+    it("redirects /parent/change-pin to /login with redirect param", async () => {
       mockNoUser();
-      const response = await proxy(createNextRequest("/parent/purchases"));
+      const response = await proxy(createNextRequest("/parent/change-pin"));
       expect(response.status).toBe(307);
       const url = getRedirectUrl(response);
       expect(url.pathname).toBe("/en/login");
-      expect(url.searchParams.get("redirect")).toBe("/en/parent/purchases");
+      expect(url.searchParams.get("redirect")).toBe("/en/parent/change-pin");
+    });
+
+    // Every page is a return target, query and all: the sign-in lands where
+    // the visitor was going, whatever page that was.
+    it("carries the path and its query to login", async () => {
+      mockNoUser();
+      const response = await proxy(createNextRequest("/fi/gedu/invoicing?month=2026-11"));
+      expect(response.status).toBe(307);
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/fi/login");
+      expect(url.searchParams.get("redirect")).toBe("/fi/gedu/invoicing?month=2026-11");
+    });
+
+    it("keeps the path and drops the query when the whole is too long to carry", async () => {
+      mockNoUser();
+      const response = await proxy(
+        createNextRequest(`/fi/gedu/invoicing?q=${"x".repeat(2000)}`),
+      );
+      expect(getRedirectUrl(response).searchParams.get("redirect")).toBe("/fi/gedu/invoicing");
+    });
+
+    it("carries no target from a path that names no page", async () => {
+      mockNoUser();
+      const response = await proxy(createNextRequest("/fi/no-such-page"));
+      expect(response.status).toBe(307);
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/fi/login");
+      expect(url.searchParams.has("redirect")).toBe(false);
+    });
+
+    // A session that expired on the unlock page comes back to the page the
+    // unlock was guarding, never to the unlock page itself: targets never nest.
+    it("carries an expired unlock page's own target to login, not the unlock page", async () => {
+      mockNoUser();
+      const target = "/fi/kauppa/5b0f1c2e-8d4a-4f6b-9c3e-2a7d1e0b4f58?date=2026-12-26";
+      const response = await proxy(
+        createNextRequest(`/fi/parent/unlock?redirect=${encodeURIComponent(target)}`),
+      );
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/fi/login");
+      expect(url.searchParams.get("redirect")).toBe(target);
     });
 
     // A gated link pasted in a chat app must preview as nothing, not as the
@@ -468,6 +519,77 @@ describe("proxy", () => {
         createNextRequest("/shop", undefined, { "user-agent": LINK_PREVIEW_USER_AGENTS.WhatsApp }),
       );
       expect(response.status).toBe(200);
+    });
+  });
+
+  // --- The pages an outside app links an admin or a Gedu to ---
+  //
+  // The OAuth consent page and the Discord and Slack link pages carry their
+  // capability in the query, which the login bounce keeps, so they are gated
+  // like any other page: signed out to login with the whole address, and every
+  // signed-in role through to the page, whose own refusal card answers anyone
+  // the page is not for.
+  describe("the consent and link pages", () => {
+    it.each([
+      ["/fi/oauth/consent?authorization_id=auth-1"],
+      ["/fi/link-discord?token=tok-1"],
+      ["/fi/link-slack?token=tok-1"],
+    ])("sends a signed-out visitor on %s to login, carrying the whole address", async (path) => {
+      mockNoUser();
+      const response = await proxy(createNextRequest(path));
+      expect(response.status).toBe(307);
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/fi/login");
+      expect(url.searchParams.get("redirect")).toBe(path);
+    });
+
+    // Supabase's OAuth server sends the admin to the bare path: the ladder
+    // localizes it with the query, and the next hop's bounce carries both.
+    it("carries the bare consent address through the ladder and the login bounce", async () => {
+      mockNoUser();
+      const ladder = await proxy(
+        createBareRequest("/oauth/consent?authorization_id=auth-1", "locale=fi"),
+      );
+      expect(ladder.status).toBe(307);
+      const localized = getRedirectUrl(ladder);
+      expect(`${localized.pathname}${localized.search}`).toBe(
+        "/fi/oauth/consent?authorization_id=auth-1",
+      );
+
+      const bounce = await proxy(
+        createBareRequest(`${localized.pathname}${localized.search}`, "locale=fi"),
+      );
+      const login = getRedirectUrl(bounce);
+      expect(login.pathname).toBe("/fi/login");
+      expect(login.searchParams.get("redirect")).toBe(
+        "/fi/oauth/consent?authorization_id=auth-1",
+      );
+    });
+
+    it.each(["/en/oauth/consent?authorization_id=x", "/en/link-discord?token=x", "/en/link-slack?token=x"])(
+      "answers a link-preview crawler on %s with a 404",
+      async (path) => {
+        mockNoUser();
+        const response = await proxy(
+          createNextRequest(path, undefined, { "user-agent": "Slackbot-LinkExpanding 1.0" }),
+        );
+        expect(response.status).toBe(404);
+      },
+    );
+
+    it.each([
+      ["gedu", "/en/link-discord?token=x"],
+      ["admin", "/en/link-slack?token=x"],
+      ["admin", "/en/oauth/consent?authorization_id=x"],
+      // Roles the page refuses reach it too, so its refusal card answers them
+      // rather than a bounce to their dashboard.
+      ["gamer", "/en/link-discord?token=x"],
+      ["gedu", "/en/oauth/consent?authorization_id=x"],
+    ])("lets a %s through to %s", async (role, path) => {
+      mockUser(role);
+      const response = await proxy(createNextRequest(path));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
     });
   });
 
@@ -760,25 +882,17 @@ describe("proxy", () => {
       },
     );
 
-    // The password pages are exempt for a sharper reason than "not trapped":
-    // the unlock bounce carries `?redirect=<pathname>`, and a pathname has no
-    // query string, so gating /reset-password would silently drop the
-    // single-use token_hash — the parent would enter their PIN and arrive at
-    // a bare reset page that could only tell them the link had expired. The
-    // it.each above pins the exemption itself; this pins its premise, on a
-    // path that IS still gated: the bounce really does lose the query. If
-    // this fails because the bounce learned to carry the search string, the
-    // exemption is no longer what protects the token — revisit the comment on
-    // isPinExemptPath rather than just updating the assertion.
-    it("drops the query string when bouncing a gated path to the unlock gate", async () => {
+    // The bounce returns the parent to the page as they had it: a trial date
+    // picked in the shop before signing in rides the product URL's `?date=`,
+    // and entering the PIN must land them on that date, not the first one.
+    it("carries the path and its query to the unlock gate (a shop trial's ?date=)", async () => {
       mockUser("customer");
-      const response = await proxy(
-        createNextRequest("/parent?token_hash=abc123&type=recovery"),
-      );
+      const product = "/fi/kauppa/5b0f1c2e-8d4a-4f6b-9c3e-2a7d1e0b4f58?date=2026-12-26";
+      const response = await proxy(createNextRequest(product));
       expect(response.status).toBe(307);
       const redirect = getRedirectUrl(response);
-      expect(redirect.pathname).toBe("/en/parent/unlock");
-      expect(redirect.searchParams.get("redirect")).toBe("/en/parent");
+      expect(redirect.pathname).toBe("/fi/parent/unlock");
+      expect(redirect.searchParams.get("redirect")).toBe(product);
     });
 
     it("treats a cookie bound to a different session as locked (stale after switch/re-login)", async () => {
@@ -899,11 +1013,7 @@ describe("proxy", () => {
     });
 
     it("is not a failed read, which keeps its session", async () => {
-      mockGetClaims.mockResolvedValue({
-        data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
-        error: null,
-      });
-      mockProfileQuery.mockResolvedValue({ data: null, error: { message: "down" } });
+      mockProfileReadFailure();
       const response = await proxy(signedInRequest("/parent"));
       expect(response.status).toBe(307);
       expect(getRedirectUrl(response).pathname).toBe("/en/login");
@@ -1244,7 +1354,7 @@ describe("proxy", () => {
 
     it("survives a session refresh recreating the response", async () => {
       mockGetClaims.mockImplementation(async () => {
-        capturedCookieHandlers?.setAll([
+        cookieHandlers().setAll([
           { name: "sb-token", value: "refreshed", options: { path: "/" } },
         ]);
         return { data: null, error: null };
@@ -1264,11 +1374,7 @@ describe("proxy", () => {
     });
 
     it("is not written for a session whose role could not be read", async () => {
-      mockGetClaims.mockResolvedValue({
-        data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
-        error: null,
-      });
-      mockProfileQuery.mockResolvedValue({ data: null, error: { message: "down" } });
+      mockProfileReadFailure();
       const response = await proxy(createNextRequest(TAGGED, GRANTED));
       expect(keptBy(response)).toBeUndefined();
     });
@@ -1284,34 +1390,43 @@ describe("proxy", () => {
     });
   });
 
+  // --- The return target a server component's own sign-in bounce reads ---
+
+  describe("the return target header", () => {
+    it("is stamped with the page's path and query", async () => {
+      mockUser("gedu");
+      const request = createNextRequest("/fi/gedu/invoicing?month=2026-11");
+      await proxy(request);
+      expect(request.headers.get("x-return-target")).toBe("/fi/gedu/invoicing?month=2026-11");
+    });
+
+    it("replaces one the browser sent, and is absent where the request names no page", async () => {
+      mockNoUser();
+      const forged = { "x-return-target": "https://evil.example" };
+      const page = createNextRequest("/fi/kauppa", undefined, forged);
+      await proxy(page);
+      expect(page.headers.get("x-return-target")).toBe("/fi/kauppa");
+
+      const api = createNextRequest("/api/auth/signout", undefined, forged);
+      await proxy(api);
+      expect(api.headers.has("x-return-target")).toBe(false);
+    });
+  });
+
   // --- Edge cases ---
 
   describe("edge cases", () => {
     it("redirects to /login when authenticated but the profile read fails", async () => {
-      mockGetClaims.mockResolvedValue({
-        data: { claims: { sub: "test-user-id" } },
-        error: null,
-      });
-      mockProfileQuery.mockResolvedValue({
-        data: null,
-        error: { message: "Not found" },
-      });
-
-      const response = await proxy(createNextRequest("/admin"));
+      mockProfileReadFailure();
+      const response = await proxy(createNextRequest("/fi/gedu/invoicing?month=2026-11"));
       expect(response.status).toBe(307);
-      expect(getRedirectUrl(response).pathname).toBe("/en/login");
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/fi/login");
+      expect(url.searchParams.get("redirect")).toBe("/fi/gedu/invoicing?month=2026-11");
     });
 
     it("passes through auth route when authenticated but profile query fails", async () => {
-      mockGetClaims.mockResolvedValue({
-        data: { claims: { sub: "test-user-id" } },
-        error: null,
-      });
-      mockProfileQuery.mockResolvedValue({
-        data: null,
-        error: { message: "DB error" },
-      });
-
+      mockProfileReadFailure();
       const response = await proxy(createNextRequest("/login"));
       expect(response.status).toBe(200);
     });
@@ -1320,7 +1435,7 @@ describe("proxy", () => {
       // Simulate Supabase SSR refreshing tokens during getClaims — its internal
       // getSession() refreshes a near-expiry token and writes new cookies.
       mockGetClaims.mockImplementation(async () => {
-        capturedCookieHandlers!.setAll([
+        cookieHandlers().setAll([
           { name: "sb-access-token", value: "new-access", options: { path: "/" } },
           { name: "sb-refresh-token", value: "new-refresh", options: { path: "/" } },
         ]);
@@ -1781,11 +1896,7 @@ describe("proxy", () => {
     );
 
     it("stays strict for a signed-in session whose role cannot be read", async () => {
-      mockGetClaims.mockResolvedValue({
-        data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
-        error: null,
-      });
-      mockProfileQuery.mockResolvedValue({ data: null, error: { message: "down" } });
+      mockProfileReadFailure();
       const shape = await shapeOf(createNextRequest("/shop"));
       expect(shape.response.status).toBe(200);
       expectStrict(shape);
@@ -1802,6 +1913,31 @@ describe("proxy", () => {
       mockNoUser();
       const redirect = encodeURIComponent("/en/link-discord?token=x");
       expectStrict(await shapeOf(createNextRequest(`/en/login?redirect=${redirect}`)));
+    });
+
+    it("stays strict on a sign-in page returning to a page behind the sign-in", async () => {
+      mockNoUser();
+      const redirect = encodeURIComponent("/fi/gedu/invoicing?month=2026-11");
+      expectStrict(await shapeOf(createNextRequest(`/fi/login?redirect=${redirect}`)));
+    });
+
+    it("opens on a sign-in page returning to the shop", async () => {
+      mockNoUser();
+      const redirect = encodeURIComponent("/fi/kauppa/5b0f1c2e-8d4a-4f6b-9c3e-2a7d1e0b4f58");
+      expectOpen(await shapeOf(createNextRequest(`/fi/register?redirect=${redirect}`)));
+    });
+
+    it("opens on a sign-in page with no target", async () => {
+      mockNoUser();
+      expectOpen(await shapeOf(createNextRequest("/fi/login")));
+    });
+
+    it("stays strict on the unlock page returning to a parent page", async () => {
+      mockUser("customer");
+      const redirect = encodeURIComponent("/fi/parent/settings");
+      const shape = await shapeOf(createNextRequest(`/fi/parent/unlock?redirect=${redirect}`));
+      expect(shape.response.status).toBe(200);
+      expectStrict(shape);
     });
 
     it("stays strict for an API request", async () => {
@@ -2036,6 +2172,18 @@ describe("proxy", () => {
       const response = await proxy(createBareRequest("/fi/%E0%A4%A"));
       expect(response.status).toBe(400);
     });
+
+    it.each([["/fi/kauppa?back=/.//"], ["/fi/login?redirect=/.//"]])(
+      "serves %s, whose target resolves to `//` and a host that does not parse",
+      async (path) => {
+        // Every request's target is read on the way through, so one the URL
+        // parser cannot read back is refused there rather than failing the
+        // request.
+        mockNoUser();
+        const response = await proxy(createNextRequest(path));
+        expect(response.status).toBe(200);
+      },
+    );
   });
 
   // --- Refreshed auth cookies keep their attributes -------------------------
@@ -2059,7 +2207,7 @@ describe("proxy", () => {
 
     function refreshOnClaims() {
       mockGetClaims.mockImplementation(async () => {
-        capturedCookieHandlers!.setAll([REFRESHED]);
+        cookieHandlers().setAll([REFRESHED]);
         return { data: null, error: null };
       });
     }

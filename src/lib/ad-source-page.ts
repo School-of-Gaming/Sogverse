@@ -1,4 +1,4 @@
-import { carriesToken } from "@/lib/ad-tracking-scope";
+import { addressMayBeReported } from "@/lib/ad-tracking-scope";
 import { resolveInternalPath } from "@/lib/navigation/internal-path";
 import { normalizeExternalPath } from "@/lib/navigation/locale-path";
 
@@ -19,8 +19,8 @@ const PARSE_BASE = "https://internal.invalid";
  * trailing `/`) for the matcher to skip and no `%` at all, which the matcher
  * would decode — a `%2F` hidden in one segment reads as one id — and it must
  * carry no fragment, which `location.pathname + location.search` never does.
- * No page the app links to needs any of these. Then it must not be a token
- * page, an unknown path, or a page whose query returns to one.
+ * No page the app links to needs any of these. Then its address must be one
+ * the advertising scope lets a report name.
  */
 export function reportablePage(
   value: string,
@@ -33,6 +33,6 @@ export function reportablePage(
     return null;
   }
   if (fragment !== "") return null;
-  if (carriesToken(pathname, search)) return null;
+  if (!addressMayBeReported(pathname, search)) return null;
   return { internalPath: normalizeExternalPath(pathname).pathname, search };
 }

@@ -4,7 +4,8 @@ import {
   type ProductPriceFilter,
 } from "@/components/public/products/filter-products";
 import type { ProductRailSelection } from "@/components/public/products/product-rail-selection";
-import type { ProductTopic } from "@/types";
+import { SHOP_PRODUCT_TYPES } from "@/components/public/products/shop-categories";
+import type { ProductTopic, ProductType } from "@/types";
 
 // Which storefront products belong to the Roblox programme. The programme has
 // no catalogue of its own — it is a slice of the ordinary shop — so these
@@ -25,6 +26,17 @@ import type { ProductTopic } from "@/types";
 //
 // The browse-filter hook parses the CTA hrefs back into this same shape, so the
 // URL and these constants say one thing in two grammars. Keep them in sync.
+
+/**
+ * The product types the programme's carousel draws from: the shop's, less the
+ * trial. The programme runs its own try-it-free sessions as free events, so a
+ * trial product there would be a second kind of free session beside them.
+ * Moving the programme onto trials is a change to
+ * its pages, made with that move.
+ */
+export const PROGRAMME_PRODUCT_TYPES: ProductType[] = SHOP_PRODUCT_TYPES.filter(
+  (type) => type !== "trial",
+);
 
 /** The programme's topic — one value of the `product_topic` enum. */
 export const PROGRAMME_TOPIC: ProductTopic = "roblox_studio";

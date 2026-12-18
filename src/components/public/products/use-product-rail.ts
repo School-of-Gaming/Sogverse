@@ -17,7 +17,7 @@ import {
  * Same shape as the shop's browse client: one fetch of every product of the
  * surface's `types` — the set its server prefetch read, since the seed lands
  * on the entry keyed on it — narrowed client-side by the rail's selection. A
- * rail over the shop's three types shares `/shop`'s own *products* cache
+ * rail over the shop's types shares `/shop`'s own *products* cache
  * entry, so a reader moving between them inside the provider's staleTime
  * reads the list once; a rail over another set keeps an entry of its own.
  * (The counts query is keyed on the id set it covers — the rail's own ids

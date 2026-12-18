@@ -1,9 +1,12 @@
 "use client";
 
 import type { ProductRailSeed } from "@/components/public/products/product-rail-selection";
-import { SHOP_PRODUCT_TYPES } from "@/components/public/products/shop-categories";
 import { useProductRail } from "@/components/public/products/use-product-rail";
-import { PROGRAMME_RAIL_SELECTIONS, type ProgrammeFormat } from "./programme-filters";
+import {
+  PROGRAMME_PRODUCT_TYPES,
+  PROGRAMME_RAIL_SELECTIONS,
+  type ProgrammeFormat,
+} from "./programme-filters";
 import { UpcomingEvents } from "./upcoming-events";
 
 /**
@@ -26,7 +29,7 @@ export function UpcomingEventsBrowse({
   seed: ProductRailSeed;
 }) {
   const { products, counts } = useProductRail(
-    SHOP_PRODUCT_TYPES,
+    PROGRAMME_PRODUCT_TYPES,
     PROGRAMME_RAIL_SELECTIONS[format],
     seed,
   );

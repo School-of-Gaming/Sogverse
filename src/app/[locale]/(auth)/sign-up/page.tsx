@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
-import { ROUTES } from "@/lib/constants/routes";
+import { authStepHref } from "@/lib/navigation/return-target";
 import { PENDING_SIGN_UP_COOKIE_NAME } from "@/lib/pending-sign-up";
 import { resolvePendingSignUp } from "@/lib/pending-sign-up.server";
 import { namesFromProviderMetadata } from "@/lib/provider-identity.server";
@@ -38,9 +38,10 @@ export default async function SignUpPage({
     getLocale(),
   ]);
 
-  const toLogin = (error?: OAuthLoginError) => {
+  // Every way out to login carries the page the sign-in set out for.
+  const toLogin = (target: string | null, error?: OAuthLoginError) => {
     redirect({
-      href: { pathname: ROUTES.login, query: error ? { error } : {} },
+      href: authStepHref("login", target, error ? { error } : {}),
       locale,
     });
   };
@@ -50,14 +51,14 @@ export default async function SignUpPage({
   );
   switch (state.kind) {
     case "expired":
-      toLogin("sign_up_expired");
+      toLogin(state.redirect, "sign_up_expired");
       return null;
     // The account exists now: signing in reaches it.
     case "exists":
-      toLogin();
+      toLogin(state.redirect);
       return null;
     case "retry":
-      toLogin("sign_up_retry");
+      toLogin(state.redirect, "sign_up_retry");
       return null;
     case "ready":
       break;
@@ -72,7 +73,7 @@ export default async function SignUpPage({
       email={state.email}
       initialFirstName={firstName}
       initialLastName={lastName}
-      redirect={state.pending.redirect}
+      resolvedTarget={state.pending.redirect}
       phoneField={phoneField}
     />
   );

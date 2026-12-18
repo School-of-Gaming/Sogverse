@@ -35,7 +35,7 @@ import {
 } from "@/services/enrollments/switch-club.queries";
 import { usePlacesForGamers } from "@/services/enrollments/enrollments.queries";
 import { filterProductsBySearch } from "../product-name-search";
-import { PRODUCT_TYPE_PRESENTATION } from "@/components/admin/dashboard/product-type-presentation";
+import { PRODUCT_TYPE_PRESENTATION } from "@/lib/products/product-type-presentation";
 import {
   heldProductIds,
   isSwitchTarget,

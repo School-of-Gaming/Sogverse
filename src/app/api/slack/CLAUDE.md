@@ -67,7 +67,7 @@ token minted. The link replies carry a fixed `preview` token that no row holds.
 
 Copied from Discord's linking (`src/app/api/discord/`), admins only. The command mints a
 one-time token, stores only its SHA-256, and replies with a button to `/link-slack`, which
-gates itself and spends nothing on render; its confirm POSTs to `/api/slack/link`, which
+needs a session, refuses anyone but an admin and spends nothing on render; its confirm POSTs to `/api/slack/link`, which
 spends the token on the admin's own session. A token lasts ten minutes and works once. The
 link carries two capabilities: a press on Accept acts as that admin, and feedback is filed
 in their name.

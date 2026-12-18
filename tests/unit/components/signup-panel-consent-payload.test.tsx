@@ -159,6 +159,8 @@ describe("the agreed documents reach the enrolment request", () => {
         homeLocationName={null}
         onLocationConfirmed={() => {}}
         onCheckoutStart={() => {}}
+        sessionDates={null}
+        carriedDate={null}
       />,
     );
 
@@ -186,6 +188,8 @@ describe("the agreed documents reach the enrolment request", () => {
         homeLocationName={null}
         onLocationConfirmed={() => {}}
         onCheckoutStart={() => {}}
+        sessionDates={null}
+        carriedDate={null}
       />,
     );
 
@@ -218,6 +222,8 @@ describe("the agreed documents reach the enrolment request", () => {
         homeLocationName={null}
         onLocationConfirmed={() => {}}
         onCheckoutStart={() => {}}
+        sessionDates={null}
+        carriedDate={null}
       />,
     );
 

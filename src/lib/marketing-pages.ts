@@ -13,6 +13,7 @@
  */
 
 import type { InternalPathname } from "@/i18n/pathnames";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { resolveInternalPath } from "@/lib/navigation/internal-path";
 import { normalizeExternalPath } from "@/lib/navigation/locale-path";
 
@@ -25,8 +26,8 @@ export const MARKETING_PAGES = [
   "/shop",
   "/shop/[id]",
   "/discover/[idOrSlug]",
-  "/register",
-  "/login",
+  AUTH_STEP_PAGES.register,
+  AUTH_STEP_PAGES.login,
 ] as const satisfies readonly InternalPathname[];
 
 /** Any absolute base: the value has already been resolved to an internal path. */

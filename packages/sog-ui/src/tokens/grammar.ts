@@ -49,12 +49,15 @@
 
 import {
   Brain,
+  Cake,
   Gamepad2,
+  Gift,
   Handshake,
   Heart,
   Lighthouse,
   PartyPopper,
   School,
+  Shirt,
   Tent,
   Ticket,
   type LucideIcon,
@@ -85,13 +88,16 @@ export interface GrammarRow {
 /**
  * Product kind → Yty family and glyph.
  *
- * **Colour-coding product kinds is an admin-only operational convenience and is
- * never shown to a family.** That is what lets these hues be the Yty families'
- * own rather than a fifth categorical palette: one-meaning-per-hue holds per
- * surface, an admin table shows no Yty elements at all, and where an admin does
- * meet both — the voice page's Yty zones — the glyph-and-label rule is what
- * carries the meaning. A parent or a gamer never sees a product coloured by its
- * kind, so no reader is ever asked to hold two meanings for one hue at once.
+ * **A kind is coloured only on a surface that shows no Yty element.** That is
+ * what lets these hues be the Yty families' own rather than a fifth
+ * categorical palette: one-meaning-per-hue holds per surface. An admin table
+ * shows no Yty elements at all, and nor does the shop, whose doors draw each
+ * kind's glyph in its family beside the kind's name, as they do the shop's
+ * offerings in the table below this one. Where an admin does meet
+ * both, on the voice page's Yty zones, the glyph-and-label rule is what
+ * carries the meaning. A family surface that shows Yty elements, a gamer's
+ * dashboard among them, never colours a product by its kind, so no family
+ * reader is asked to hold two meanings for one hue at once.
  *
  * The glyphs are the marks an admin already navigates by, which is why the key
  * these rows draw teaches something that transfers rather than something local
@@ -138,15 +144,41 @@ export const PRODUCT_KIND_GRAMMAR = {
    * Glow, as the consumer club it is a first taste of: the same community, met
    * once. Its mark is the ticket — one session, booked.
    *
-   * Sharing the club's family is settled only for the surfaces that draw this
-   * row today, which are all admin surfaces, where the glyph is enough to tell
-   * a trial row from a club row. The first surface that shows a product kind
-   * to families reopens it as an owner decision: whether a trial needs a
-   * family of its own there, or a lighter treatment of glow that reads as a
-   * taste of a club.
+   * It shares the club's family on families' surfaces too: on the shop's
+   * doors the free sessions door sits beside the weekly clubs door in glow,
+   * and the two are told apart by their glyphs and their names, as an admin
+   * tells the rows apart.
    */
   trial: { family: "glow", glyph: Ticket },
 } as const satisfies Record<ProductKindId, GrammarRow>;
+
+/** Something the shop shows a door for before it is a product kind. */
+export type ShopOfferingId = "birthday_party" | "gift_card" | "merch";
+
+/**
+ * Shop offering → Yty family and glyph: what the shop's coming-soon doors
+ * wear, beside the product kinds' doors.
+ *
+ * The same rules hold as for the kinds above: coloured only where no Yty
+ * element is shown, and only beside the offering's own name. **When an
+ * offering becomes a product kind, its row moves to the kind table with the
+ * same family and glyph**, so a parent who met it coming soon meets it in the
+ * colour they already know.
+ */
+export const SHOP_OFFERING_GRAMMAR = {
+  /** Harmony, as the event a party is a kind of: a one-off occasion. */
+  birthday_party: { family: "harmony", glyph: Cake },
+  /** Glow, the relationship with others: a gift card is given from one
+   *  person to another. */
+  gift_card: { family: "glow", glyph: Gift },
+  /**
+   * No family's meaning is about merchandise. Merch takes wit because it is
+   * the one family no other door in the shop wears, so the four families each
+   * appear on the doors at least once; that is stated rather than dressed up
+   * as a fit, as the event row's is.
+   */
+  merch: { family: "wit", glyph: Shirt },
+} as const satisfies Record<ShopOfferingId, GrammarRow>;
 
 /**
  * The mark a Yty element carries.

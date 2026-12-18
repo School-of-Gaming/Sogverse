@@ -28,7 +28,7 @@
  */
 
 import { parentAdUserData, type AdParent } from "@/lib/ad-user-data";
-import { carriesToken } from "@/lib/ad-tracking-scope";
+import { addressMayBeReported } from "@/lib/ad-tracking-scope";
 import type { ConsentState } from "@/lib/consent";
 import {
   GTM_EVENTS,
@@ -342,9 +342,10 @@ function pushToDataLayer(event: GtmEvent): void {
 /**
  * The one way a tracked moment leaves the browser: push it, and send its
  * server twin (`@/lib/page-events`). Refused — answering `false` — on a page
- * that carries a token (`@/lib/ad-tracking-scope`), the one check made at the
- * moment of the event rather than once per render, because the gate above it
- * holds for a document and the tab can client-navigate onto such a page.
+ * whose address may not be reported (`@/lib/ad-tracking-scope`), the one check
+ * made at the moment of the event rather than once per render, because the
+ * gate above it holds for a document and the tab can client-navigate onto such
+ * a page.
  *
  * The twin is sent whether or not the container loaded, held for the vendors'
  * browser ids unless `immediately`.
@@ -356,7 +357,7 @@ function emit(
 ): boolean {
   if (typeof window === "undefined") return false;
   const { pathname, search } = window.location;
-  if (carriesToken(pathname, search)) return false;
+  if (!addressMayBeReported(pathname, search)) return false;
   prepareDocument(session);
   const event = build(normalizeExternalPath(pathname).pathname);
   pushToDataLayer(event);

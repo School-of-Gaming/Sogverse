@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { SITE_ORIGIN } from "../../mocks/site-origin";
 
 // The sign-out route is deliberately session-mutating-public: clearing a session
 // must work even when the session is already unusable, so requiring a valid one
@@ -22,14 +23,25 @@ vi.mock("next/headers", () => ({
 import { POST } from "@/app/api/auth/signout/route";
 import { FAMILY_SESSION_COOKIE_NAME, PIN_COOKIE_NAME } from "@/lib/pin-session";
 
-function signoutRequest(url = "http://localhost:3000/api/auth/signout") {
-  return new Request(url, { method: "POST" });
+// The redirect's origin comes from getOrigin(), which honours a trusted Host
+// and otherwise falls back to NEXT_PUBLIC_SITE_URL. These requests carry no
+// Host header unless a case sets one, so they land on the configured site.
+function signoutRequest(host?: string) {
+  return new Request(`${SITE_ORIGIN}/api/auth/signout`, {
+    method: "POST",
+    headers: host === undefined ? {} : { host },
+  });
 }
 
 describe("POST /api/auth/signout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
     mockSignOut.mockResolvedValue({ error: null });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("is reachable with no session at all", async () => {
@@ -75,20 +87,26 @@ describe("POST /api/auth/signout", () => {
     const response = await POST(signoutRequest());
 
     expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`${SITE_ORIGIN}/`);
+  });
+
+  it("stays on the host the browser is on when that host is trusted", async () => {
+    // Outside production the local dev server's host is trusted, so a sign-out
+    // on it lands back on it rather than on the configured site.
+    const response = await POST(signoutRequest("localhost:3000"));
+
     expect(response.headers.get("location")).toBe("http://localhost:3000/");
   });
 
-  it("redirects within the request's own origin", async () => {
-    const response = await POST(
-      signoutRequest("https://app.example.test/api/auth/signout"),
-    );
+  it("lands on our own site when the Host header names another one", async () => {
+    const response = await POST(signoutRequest("evil.example"));
 
-    expect(response.headers.get("location")).toBe("https://app.example.test/");
+    expect(response.headers.get("location")).toBe(`${SITE_ORIGIN}/`);
   });
 
   describe("the form's `next` field", () => {
     function formSignoutRequest(next: string) {
-      return new Request("http://localhost:3000/api/auth/signout", {
+      return new Request(`${SITE_ORIGIN}/api/auth/signout`, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ next }).toString(),
@@ -101,9 +119,7 @@ describe("POST /api/auth/signout", () => {
       const response = await POST(formSignoutRequest("/login"));
 
       expect(response.status).toBe(303);
-      expect(response.headers.get("location")).toBe(
-        "http://localhost:3000/login",
-      );
+      expect(response.headers.get("location")).toBe(`${SITE_ORIGIN}/login`);
     });
 
     it("falls back to the site root for anything that is not an internal path", async () => {
@@ -115,24 +131,24 @@ describe("POST /api/auth/signout", () => {
         "/\\evil.example",
       ]) {
         const response = await POST(formSignoutRequest(next));
-        expect(response.headers.get("location")).toBe("http://localhost:3000/");
+        expect(response.headers.get("location")).toBe(`${SITE_ORIGIN}/`);
       }
     });
 
-    it("never leaves the request's own origin, whatever the field spells", async () => {
+    it("never leaves our own site, whatever the field spells", async () => {
       // `https:/evil.example` (one slash) is the variant string matching loses
       // to. The parser resolves it as a *path* on our own origin, which is the
       // safe reading — it lands somewhere internal, never on another host.
       const response = await POST(formSignoutRequest("https:/evil.example"));
 
       expect(new URL(response.headers.get("location")!).origin).toBe(
-        "http://localhost:3000",
+        SITE_ORIGIN,
       );
     });
 
     it("still signs out and lands at home when the body is not a form", async () => {
       const response = await POST(
-        new Request("http://localhost:3000/api/auth/signout", {
+        new Request(`${SITE_ORIGIN}/api/auth/signout`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: "{",
@@ -140,7 +156,7 @@ describe("POST /api/auth/signout", () => {
       );
 
       expect(mockSignOut).toHaveBeenCalledTimes(1);
-      expect(response.headers.get("location")).toBe("http://localhost:3000/");
+      expect(response.headers.get("location")).toBe(`${SITE_ORIGIN}/`);
     });
   });
 });

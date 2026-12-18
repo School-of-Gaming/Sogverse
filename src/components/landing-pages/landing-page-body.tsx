@@ -82,11 +82,10 @@ export interface LandingPageBodyProps {
 // - **A card's gutter** is `minmax(rail + gap, 1fr)`: the card, 20rem
 //   (`--landing-rail-width`), in a layer with 1rem of padding outward and
 //   0.5rem toward the content. That 0.5rem and the section's own 1rem are the
-//   1.5rem gap (`--landing-rail-gap`, the product page's and the shop's
-//   `gap-6`) between card and measure, the card pinned against the content as
-//   the shop's filter rail is; its 1rem outward is the page's edge, as the
-//   shop's, and the card's whole distance from the window when its gutter is
-//   at the floor.
+//   1.5rem gap (`--landing-rail-gap`, the product page's `gap-6`) between
+//   card and measure, the card pinned against the content; its 1rem outward
+//   is the page's edge, and the card's whole distance from the window when
+//   its gutter is at the floor.
 // - **A gutter with no card** is `minmax(0, 1fr)`, free to close entirely.
 //
 // Both gutters are `1fr`, so the content is dead centre wherever they can be

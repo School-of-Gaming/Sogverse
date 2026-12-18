@@ -314,6 +314,7 @@ describe("sitemap", () => {
 
   it("reads the shop's own listing", () => {
     expect(mockListVisibleListingByTypes).toHaveBeenCalledWith([
+      "trial",
       "consumer_club",
       "camp",
       "event",

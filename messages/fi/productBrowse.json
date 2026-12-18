@@ -1,16 +1,17 @@
 {
-  "pageTitle": "Kauppa",
   "sections": {
-    "clubs": "Kerhot",
-    "camps": "Leirit",
+    "trials": "Maksuttomat kokeilukerrat",
+    "clubs": "Viikkokerhot",
+    "camps": "Lomaleirit",
     "events": "Tapahtumat"
   },
   "filters": {
     "type": "Tyyppi",
     "audience": "Kohderyhmä",
     "designedFor": "Kenelle",
-    "typeClubs": "Kerhot",
-    "typeCamps": "Leirit",
+    "typeTrials": "Maksuttomat kokeilukerrat",
+    "typeClubs": "Viikkokerhot",
+    "typeCamps": "Lomaleirit",
     "typeEvents": "Tapahtumat",
     "topic": "Aihe",
     "format": "Muoto",
@@ -23,10 +24,10 @@
     "age": "Ikä",
     "days": "Päivät",
     "clearAll": "Tyhjennä",
-    "filterBy": "Suodata",
     "title": "Suodattimet",
     "activeCount": "{count, plural, one {# suodatin valittuna} other {# suodatinta valittuna}}",
-    "removeFilter": "Poista {label}"
+    "removeFilter": "Poista {label}",
+    "more": "Lisää suodattimia"
   },
   "card": {
     "ages": "Ikä {min}–{max}",
@@ -40,14 +41,65 @@
     "manage": "Hallitse",
     "fullDisabled": "Täynnä",
     "alreadyEnded": "Päättynyt",
-    "online": "Verkossa"
+    "online": "Verkossa",
+    "weekly": "{day, select, mon {Maanantaisin} tue {Tiistaisin} wed {Keskiviikkoisin} thu {Torstaisin} fri {Perjantaisin} sat {Lauantaisin} sun {Sunnuntaisin} other {}}"
   },
   "empty": {
     "noProducts": "Täällä ei ole vielä mitään – uusia on tulossa.",
-    "noMatches": "Ei osumia. Kokeile tyhjentää suodattimet."
+    "noMatches": "Ei osumia. Kokeile tyhjentää suodattimet.",
+    "missing": "Ei vielä {what} {details}",
+    "missingPlain": "Ei vielä {what}",
+    "gameKind": "{kind} pelissä {games}",
+    "kinds": {
+      "trials": "maksuttomia kokeilukertoja",
+      "clubs": "kerhoja",
+      "camps": "leirejä",
+      "events": "tapahtumia"
+    },
+    "forAges": "{min}–{max}-vuotiaille",
+    "inLanguages": "opetuskielenä {languages}",
+    "online": "verkossa",
+    "inPerson": "paikan päällä",
+    "onDays": "viikonpäivänä {days}"
   },
   "rail": {
     "previous": "Edelliset",
     "next": "Seuraavat"
+  },
+  "hero": {
+    "title": "Pelaamista turvallisen aikuisen kanssa",
+    "subtitle": "Viikoittaiset kerhot, lomaleirit ja tapahtumat Minecraftissa, Robloxissa ja muissa peleissä, verkossa ja paikan päällä.",
+    "trust": {
+      "everyLesson": "Pelikasvattaja ohjaa jokaista kertaa",
+      "trained": "Jokainen pelikasvattaja haastatellaan ja koulutetaan",
+      "noPrivateMessages": "Alustallamme ei ole yksityisviestejä"
+    }
+  },
+  "doors": {
+    "label": "Kaupan osiot",
+    "clubs": "Sama porukka, sama aika, joka viikko",
+    "camps": "Muutama päivä koulujen lomilla",
+    "trials": "Yhdellä kerralla näette, sopiiko tämä teille",
+    "trialsAction": "Katso tarjonta",
+    "events": "Kertatapahtumia lapsille ja vanhemmille",
+    "comingSoon": "Tulossa"
+  },
+  "comingSoon": {
+    "merch": {
+      "name": "Merch",
+      "line": "Tuotteita School of Gamingilta"
+    },
+    "parties": {
+      "name": "Synttärit",
+      "line": "Synttärijuhlat Minecraftissa tai Robloxissa",
+      "title": "Synttärit, jotka lapsi rakentaa itse",
+      "body": "Synttärijuhlat Minecraftissa tai Robloxissa, ja juhlia vetää yksi pelikasvattajistamme."
+    },
+    "gifts": {
+      "name": "Lahjakortit",
+      "line": "Kerho, leiri tai synttärit lahjaksi",
+      "title": "Lahja, joka ei jää kaappiin",
+      "body": "Lahjakortti kerhoon, leirille tai synttäreille."
+    }
   }
 }

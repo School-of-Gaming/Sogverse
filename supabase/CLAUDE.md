@@ -337,7 +337,9 @@ every command does — the things its usage text does not say:
   claims, which is the split the real upload route makes. `up` and `reset` run it after
   the seed. A file is named for a `product_topic` value, so which picture a product gets
   follows its topic; a topic with no file fails the step by name rather than leaving a
-  stack with holes in it. A file named `library-<category>.jpg` is a Library cover
+  stack with holes in it. A file named `<topic>@<min>-<max>` is that topic's picture for
+  the products whose whole age range falls inside it, the narrowest covering range
+  winning, as the real catalogue splits a topic by age. A file named `library-<category>.jpg` is a Library cover
   instead, uploaded to the `library-covers` bucket (JPEG only, like every upload) and
   linked to both copies of every seeded article in that category; the one live article
   in a category with no file is how the stack shows a live article with no cover. The

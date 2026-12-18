@@ -30,6 +30,9 @@ import {
   useSeatCounts,
   useProductSeatCountsRealtime,
 } from "@/services/enrollments/enrollments.queries";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
+import { sessionDateChoices } from "./session-date-choices";
+import { useSessionDateRows } from "./use-session-date-rows";
 import {
   deriveRegistrationState,
   registrationCtaKind,
@@ -82,18 +85,24 @@ interface ProductDetailPageProps {
    * the canonical `helsinki`.
    */
   municipalitySlug?: string;
+  /**
+   * The session date this page's URL carried (`SESSION_DATE_PARAM`), read by
+   * the route from its own search params: the date a visitor picked before
+   * signing in, carried back by the sign-in. `null` when the URL carried none.
+   */
+  carriedDate: string | null;
 }
 
 export function ProductDetailPage({
   productId,
   municipalitySlug,
+  carriedDate,
 }: ProductDetailPageProps) {
-  const pathname = usePathname();
   // The **raw external** pathname, embedded in a URL rather than compared
   // against a route — so it comes from `next/navigation`'s own `usePathname`
-  // (see the import comment) and is carried as the href object's query, which
-  // the wrapped `Link` encodes.
-  const redirectQuery = { redirect: pathname };
+  // (see the import comment). It is the page a signed-out visitor's sign-in
+  // returns to.
+  const pathname = usePathname();
   // The viewer's own locale, for the one string on this page built from a
   // database row rather than a message file: the home location's name.
   //
@@ -219,6 +228,36 @@ export function ProductDetailPage({
     product ? [product] : [],
   );
   const myCount = counts?.[0];
+
+  // ---------------------------------------------------------------------
+  // The dates a family can book, on a product that sells its seats by session
+  //
+  // The signup form asks which date, so it needs every bookable date with its
+  // room. Read for a visitor the form is drawn for — a parent, or a signed-out
+  // visitor, who picks a date before signing in (the read is granted to anon,
+  // and answers every caller alike) — once the row has said how the product
+  // sells its seats. A signed-in reader who is not a parent meets a note where
+  // the form was, so no date is a question of theirs and nothing is read. The page
+  // waits for it like the reads around it: the date rows sit above the consent
+  // section and the button, so a list landing after paint would push both
+  // down, and the default pick is taken from it when the panel mounts. The
+  // wait is a first resolution only: a refetch (a booking anywhere on the
+  // product, window focus) keeps the previous answer on screen until the new
+  // one lands. The new one can still add and remove rows — a session ends,
+  // every group cancels a date, a date enters the booking horizon — and a
+  // picked date that leaves the list lapses rather than moving to another.
+  // Its fail-open is latched as theirs is, but only while nothing has
+  // arrived: a failed first read shows no dates for this mount rather than
+  // inserting a list later, and a failed refetch keeps the dates already shown.
+  // ---------------------------------------------------------------------
+  const datesApply =
+    (!user || isCustomer) &&
+    product != null &&
+    sellsSeatsBySession(product.product_type);
+  const { rows: sessionRows, pending: sessionsPending } = useSessionDateRows(
+    product?.id ?? "",
+    datesApply,
+  );
 
   // ---------------------------------------------------------------------
   // Where the family lives, for the region lock
@@ -361,6 +400,7 @@ export function ProductDetailPage({
     (isCustomer && gamersLoading) ||
     (isCustomer && birthsNeverResolved && !birthsReadFailed) ||
     (isCustomer && countsLoading) ||
+    (datesApply && sessionsPending) ||
     (isCustomer &&
       product?.region_lock_country != null &&
       homeLocationId !== null &&
@@ -387,11 +427,7 @@ export function ProductDetailPage({
 
   const authState: AuthState = (() => {
     if (!user) {
-      return {
-        kind: "unauthenticated",
-        signInHref: { pathname: ROUTES.login, query: redirectQuery },
-        createAccountHref: { pathname: ROUTES.register, query: redirectQuery },
-      };
+      return { kind: "unauthenticated", returnPath: pathname };
     }
     // `profile` is re-tested rather than leaning on `isCustomer`: the parent's
     // own row is built from it, so the narrowing has to be one the compiler
@@ -556,6 +592,15 @@ export function ProductDetailPage({
             }
             onLocationConfirmed={setConfirmedLocation}
             onCheckoutStart={reportCheckoutStart}
+            sessionDates={
+              datesApply
+                ? sessionDateChoices(sessionRows, {
+                    seatCount: product.seat_count,
+                    waitlistEnabled: product.waitlist_enabled,
+                  })
+                : null
+            }
+            carriedDate={carriedDate}
           />
         }
         // The panel is where the region block is explained, so the phone-width

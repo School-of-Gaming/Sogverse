@@ -239,8 +239,8 @@ TypeScript rule and the SQL check, which a DB test compares.
 **A sticky section is an ordinary section that from `2xl` is also its gutter's sticky
 card.** Below `2xl` it is drawn at its place in the structure, on its own background,
 exactly as the same section without `sticky`. From `2xl` the same element is lifted into
-the gutter on its side, outside the sections' content box and pinned under the header as
-the shop's filter rail is; its background is not drawn there, since the card carries its
+the gutter on its side, outside the sections' content box and pinned under the header;
+its background is not drawn there, since the card carries its
 own edge, and the rows around it close up, so two `card` sections either side of it meet
 as one band — accepted. Each section is in the document once, at its structure position,
 so the outline follows the structure at every width; the look switches by `2xl` classes on
@@ -263,7 +263,7 @@ on the server, once for all of them, before its HTML** — the live page and the
 alike, with no Suspense boundary — so the cards, or a section's absence, are in the first
 byte and nothing below them moves; a failed read seeds nothing, and the cards then arrive
 with the client's own fetch. That listing seeds a cache entry of its own, keyed on its
-types, and never the shop's, whose key promises the shop's three types alone. Its
+types, and never the shop's, whose key promises the shop's types alone. Its
 structured data gains one shop-style `ItemList` per products section, naming the cards it
 draws whose page is promoted — never a municipality club, whose `/schools` page is
 reachable and not promoted — and never repeats a product's own markup, which stays on the

@@ -19,6 +19,16 @@ import {
   localizeInternalPath,
   normalizeExternalPath,
 } from "@/lib/navigation/locale-path";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
+import {
+  RETURN_TARGET_HEADER,
+  SIGN_IN_PATHS,
+  authStepUrl,
+  requestedTarget,
+  signInTarget,
+  type AuthStep,
+} from "@/lib/navigation/return-target";
+import { isAdminOnlySurface, isPublicPage } from "@/lib/navigation/public-pages";
 import { PIN_COOKIE_NAME, isPinTokenValid } from "@/lib/pin-session";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent";
 import { AD_SCRIPTS_HEADER, mayCarryAdScripts } from "@/lib/ad-tracking-scope";
@@ -95,26 +105,23 @@ function isNonPagePath(pathname: string): boolean {
 // an emailed link points at. `verifyEmail` is exempt for the same reason
 // `resetPin` is: the signed token in the URL is the authorization, the page
 // grants nothing a parent's session would have granted, and bouncing a parent
-// who opened their inbox on a locked device to the PIN pad would just lose the
-// link.
+// who opened their inbox on a locked device to the PIN pad would stand a PIN
+// between them and a link that needs none — for `resetPin`, the very PIN they
+// have forgotten.
 //
-// `resetPassword` and `forgotPassword` are exempt on exactly that reasoning,
-// and the "lose the link" half is literal rather than figurative here: the
-// bounce below redirects to the unlock gate carrying `?redirect=<pathname>`,
-// and a pathname has no query string — so `?token_hash=…` is dropped on the
-// way, and entering the PIN then lands the parent on a bare /reset-password
-// that can only tell them their link expired. The gate buys nothing in return.
+// `resetPassword` and `forgotPassword` are exempt on exactly that reasoning.
 // Both pages are public, so a signed-out visitor walks onto them regardless,
 // and the reset is authorized by possession of the mailbox, not by the parent
 // session — a locked session reaching them is no more than a locked one
-// could already do by signing out first. The settings-page flow makes this the common
-// case rather than the edge one: the parent presses the button while unlocked,
-// then opens the mail an hour later, or on their phone, where the session has
-// re-locked or never existed.
+// could already do by signing out first, so the gate would cost the parent a
+// PIN on the way to a new password and buy nothing. The settings-page flow
+// makes this the common case rather than the edge one: the parent presses the
+// button while unlocked, then opens the mail an hour later, or on their phone,
+// where the session has re-locked or never existed.
 function isPinExemptPath(pathname: string, isAuthRoute: boolean): boolean {
   if (isNonPagePath(pathname) || isAuthRoute) return true;
   const exempt = [
-    ROUTES.customer.unlock,
+    AUTH_STEP_PAGES.unlock,
     ROUTES.selectProfile,
     ROUTES.resetPin,
     ROUTES.verifyEmail,
@@ -124,73 +131,6 @@ function isPinExemptPath(pathname: string, isAuthRoute: boolean): boolean {
   ];
   return exempt.some((route) => pathname === route || pathname.startsWith(`${route}/`));
 }
-
-// Routes that don't require authentication
-// resetPassword is public (not an auth route) because the page is reached from
-// an emailed link carrying a single-use token, and the person holding that link
-// may be in EITHER auth state: signed out because they forgot their password,
-// or signed in because they asked for the mail from their own settings page. An
-// auth route bounces the signed-in half to their dashboard, which would eat the
-// token before the page read it.
-// forgotPassword is public for the second half of that same story: when a link
-// is expired or already used, the dead-link card sends the visitor here for a
-// fresh one, and a signed-in visitor bounced to their dashboard has no way to
-// ask for one. The form is harmless with a session — it only mails a link to
-// the address typed into it, and the route behind it answers the same 200 to
-// everyone regardless.
-// ROUTES.voice.prefix is public because instant voice rooms are share-via-link
-// by design — see src/components/voice/instant/CLAUDE.md. The authenticated group voice
-// room at /voice/group/[id] is carved back out below — it shares the prefix
-// but must require a session.
-// ROUTES.shop covers the storefront and its product-detail pages (/shop/[id])
-// via the prefix match below.
-// ROUTES.schools is the public municipality-club discovery page; the prefix
-// match also covers the per-municipality pages (/schools/[slug]).
-// ROUTES.roblox is the Roblox programme landing page — public so it can be
-// shared with Lynx and Roblox, but kept out of robots.txt and the sitemap
-// rather than gated. ROUTES.robloxOnline and ROUTES.robloxAll are the same page
-// at their own addresses, which the prefix match below does not reach.
-// ROUTES.verifyEmail is public rather than an AUTH_ROUTE: an auth route bounces
-// a signed-in visitor to their dashboard, and the person clicking a
-// verification link is very often already signed in — that bounce would eat the
-// token before the page ever read it.
-// ROUTES.seatOffer is public on the same reasoning, with one thing more: the
-// reader is a parent on a shared family device, so they may be signed in as
-// their own child. The signed token in the URL is the authorization, the page
-// renders identically in every auth state, and a gate would only cost the link.
-// ROUTES.library is the Library index, and its prefix match covers each
-// article (/library/[idOrSlug]). The admin's preview beneath an article is held out
-// of that match by `isAdminOnlySurface` below.
-// ROUTES.team is the Team index, and its prefix match covers each person's
-// page at either address (/team/[idOrSlug]).
-// ROUTES.discover is the landing pages' index, and its prefix match covers
-// each landing page (/discover/[idOrSlug]). The admin's preview beneath a page
-// is held out of that match by `isAdminOnlySurface` below.
-// ROUTES.oauthConsent is where an AI app sends an admin to approve it, and it
-// is listed here only because the login bounce below keeps the pathname alone:
-// it would drop `?authorization_id=`, which is the whole of the request. The
-// page gates itself — signed out to login with the full path and query, anyone
-// but an admin refused — so being public here grants nothing.
-// ROUTES.linkDiscord is the same shape: the Discord bot's `/link` reply sends a
-// Gedu or an admin there with a one-time `?token=` the login bounce would drop.
-// The page gates itself, and spending the token is a role-gated POST.
-// ROUTES.linkSlack is the Slack app's twin of it, for admins.
-const PUBLIC_ROUTES = [ROUTES.home, ROUTES.shop, ROUTES.schools, ROUTES.about, ROUTES.library, ROUTES.team, ROUTES.discover, ROUTES.privacy, ROUTES.termsAndConditions, ROUTES.antiBullying, ROUTES.attributions, ROUTES.docs, ROUTES.forgotPassword, ROUTES.resetPassword, ROUTES.resetPin, ROUTES.verifyEmail, ROUTES.seatOffer, ROUTES.roblox, ROUTES.robloxOnline, ROUTES.robloxAll, ROUTES.voice.prefix, ROUTES.oauthConsent, ROUTES.linkDiscord, ROUTES.linkSlack];
-
-// The /voice/* prefix is public for instant rooms, but /voice/group/[id] is
-// the authenticated group voice room — seat-holders (a gamer, or a parent on
-// their own seat) join as participants, gedus and admins as moderators. Every
-// signed-in role may load the page; the token endpoint enforces membership and
-// decides moderator rights. (A locked customer is still bounced to the PIN
-// unlock screen by the parent-PIN gate below, like anywhere else.) We still
-// gate at the proxy so unauthenticated visitors get redirected
-// to /login instead of landing on a page that can't mint a token. Pulled
-// from `ROUTES.voice.groupSessionPrefix` so a rename of the route helper
-// stays in sync with the proxy carve-out.
-const AUTH_REQUIRED_VOICE_PREFIX = ROUTES.voice.groupSessionPrefix;
-
-// Routes for authentication (login, register, etc.)
-const AUTH_ROUTES = [ROUTES.login, ROUTES.register, ROUTES.registerGedu, ROUTES.signUp];
 
 // The crawlers that fetch a pasted link to draw its preview card, matched on the
 // token each one's User-Agent carries: Slack, WhatsApp, Discord, Telegram, Meta's
@@ -486,10 +426,22 @@ export async function proxy(request: NextRequest) {
       : null;
 
   // The URL as the visitor typed it: locale-prefixed, with that locale's slug.
-  // Only two things use it — the bare-path ladder below, and the `?redirect=`
-  // values a bounce carries, which must return the reader to the localized page
-  // they were actually on rather than to its English internal twin.
+  // The return target a bounce carries starts from it, so the reader
+  // returns to the localized page they were actually on rather than to its
+  // English internal twin.
   const externalPathname = request.nextUrl.pathname;
+
+  // The page this request comes back to after an auth step, carried by every
+  // bounce to one below and stamped on the request for a server component's
+  // own sign-in bounce. Deleted first and set only from the request's own URL,
+  // for the reason the UTM header is: a header the browser sent itself must
+  // never reach the page. A request naming no page (`/api/*`, a file) has
+  // none, so the header is only ever on a page request.
+  request.headers.delete(RETURN_TARGET_HEADER);
+  const returnTarget = requestedTarget(externalPathname, request.nextUrl.search);
+  if (returnTarget !== null) {
+    request.headers.set(RETURN_TARGET_HEADER, returnTarget);
+  }
 
   // **A pathname this proxy cannot read is refused, not guessed at.** Next
   // hands the path still percent-encoded and next-intl opens by decoding it,
@@ -557,8 +509,11 @@ export async function proxy(request: NextRequest) {
   // Helper: keep the landing link's tag on the response actually being
   // returned. `setAll` above replaces `supabaseResponse`, so it is set here, on
   // the final response, and `redirect` and `proceed` both call this: a bounce
-  // such as the home page's or the PIN gate's drops the query, and this is the
-  // tag's only chance to be kept. The two responses that skip it serve no page.
+  // such as the home page's drops the query, so this is the tag's only chance
+  // to be kept. The PIN gate's carries it inside `?redirect=`, which the unlock
+  // page does not read as a tag, and a parent who never enters the PIN never
+  // reaches the page that would, so it is written on the bounce. The two
+  // responses that skip it serve no page.
   //
   // **Never for a signed-in gamer, nor for a session whose role is not known**,
   // the same doubt the advertising gates resolve the same way. A redirect ahead
@@ -667,29 +622,23 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // The admin-only pages that live outside `/admin`: the preview scenes, and
-  // the previews of a Library article's and a landing page's saved working
-  // copy. The article preview sits under the public `/library/[idOrSlug]` it
-  // previews, so it is matched by its own template and held out of the
-  // public-route list below, whose `/library` prefix match would otherwise
-  // reach it.
-  const isAdminOnlySurface =
-    pathname.startsWith("/preview/") ||
-    template === "/library/[idOrSlug]/preview" ||
-    template === "/discover/[idOrSlug]/preview";
+  // A bounce to an auth step, carrying the page this request comes back to
+  // once the step is done.
+  function bounceTo(step: AuthStep) {
+    return redirect(
+      new URL(authStepUrl(step, returnTarget, { locale: requestLocale }), request.url),
+    );
+  }
 
   // Check if route is public. A non-page path always passes (an API handler
   // owns its own auth; a `/_vercel/*` or `/.well-known/*` file has none).
-  // The /voice/group/[id] branch is excluded so its public-prefix match here
-  // can't shadow the authenticated-route handling below.
-  const isPublicRoute =
-    isNonPagePath(pathname) ||
-    (!pathname.startsWith(AUTH_REQUIRED_VOICE_PREFIX) &&
-      !isAdminOnlySurface &&
-      PUBLIC_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`)));
+  const isPublicRoute = isNonPagePath(pathname) || isPublicPage(pathname, template);
 
-  // Check if route is for authentication
-  const isAuthRoute = AUTH_ROUTES.some((route) => pathname.startsWith(route));
+  // Whether this is a page that signs a visitor in. Matched exactly: a path
+  // beneath one, or one only beginning with its name (`/login/x`, `/loginx`),
+  // is no sign-in page, and so gets neither the PIN exemption nor the
+  // signed-in visitor's send-on below.
+  const isAuthRoute = SIGN_IN_PATHS.includes(pathname);
 
   // Resolve the caller's role once (when authenticated) and reuse it for every
   // routing decision below. A valid PIN-unlock cookie is itself proof of a
@@ -739,13 +688,7 @@ export async function proxy(request: NextRequest) {
         // ANYWHERE — including public pages like /shop — so this runs before the
         // public-route early return. The boundary is the session's state, not the
         // route. API routes are gated separately in requireRole().
-        const unlockUrl = localizedUrl(ROUTES.customer.unlock);
-        // The **raw external** path — what was in the address bar — so a parent
-        // bounced off `/fi/kauppa` returns to `/fi/kauppa`, not to English
-        // `/shop`. Consumers that match this value against route shapes
-        // normalize it themselves.
-        unlockUrl.searchParams.set("redirect", externalPathname);
-        return redirect(unlockUrl);
+        return bounceTo("unlock");
       }
     }
   }
@@ -756,7 +699,8 @@ export async function proxy(request: NextRequest) {
   // the container then loads in that same document, so the open shape goes to
   // every document that could come to load it — by role and page. The raw
   // pathname and query are what the rule reads, locale prefix included, so a
-  // sign-in bounce off a token page stays strict through its `?redirect=`.
+  // sign-in bounce off a token page, or off any page behind the sign-in, stays
+  // strict through its `?redirect=`.
   // Only the response's policy opens: the forwarded request keeps the strict
   // shape set above, which is all the SSR pipeline needs for the nonce.
   //
@@ -783,9 +727,19 @@ export async function proxy(request: NextRequest) {
     request.headers.set(AD_SCRIPTS_HEADER, "1");
   }
 
-  // Logged-in users on auth routes go to their dashboard.
+  // A signed-in visitor on an auth route has nothing to sign in to. The target
+  // it carries is judged as a fresh sign-in judges one — their own dashboard
+  // root or a page under another role's counts as none — and they go on to it,
+  // or, without a usable one, to their dashboard. Whatever stands between them
+  // and the target, such as the PIN, is the next request's to decide. On a
+  // sign-in page the request's own return target is the one its query carries.
   if (userId && isAuthRoute && userRole) {
-    return redirect(localizedUrl(ROLE_DASHBOARD_PATHS[userRole]));
+    const target = signInTarget(returnTarget, userRole);
+    return redirect(
+      target === null
+        ? localizedUrl(ROLE_DASHBOARD_PATHS[userRole])
+        : new URL(target, request.url),
+    );
   }
 
   // Signed-in users visiting the home page get bounced to their dashboard, so
@@ -806,20 +760,18 @@ export async function proxy(request: NextRequest) {
     // the bounce previews every gated link as the sign-in page's card, and with
     // nothing to fetch the app draws no card at all. These paths are already
     // disallowed to crawlers in robots.txt, which Slack at least does not honour
-    // across the redirect; a human still gets the bounce with `?redirect=`.
+    // across the redirect; a human still gets the bounce with its target.
     if (LINK_PREVIEW_CRAWLER.test(request.headers.get("user-agent") ?? "")) {
       const notFound = new NextResponse(null, { status: 404 });
       notFound.headers.set("Content-Security-Policy", cspHeader);
       return notFound;
     }
-    const loginUrl = localizedUrl(ROUTES.login);
-    loginUrl.searchParams.set("redirect", externalPathname);
-    return redirect(loginUrl);
+    return bounceTo("login");
   }
 
   // Protected route but the role lookup failed → bounce to login.
   if (!userRole) {
-    return redirect(localizedUrl(ROUTES.login));
+    return bounceTo("login");
   }
 
   // /settings is shared across roles — accessible to any authenticated user.
@@ -834,7 +786,7 @@ export async function proxy(request: NextRequest) {
   // should be able to reach any of them. Non-admins bounce to their own
   // dashboard; unauthenticated users were already redirected to /login above.
   // The prefix match covers every future scene.
-  if (isAdminOnlySurface && userRole !== "admin") {
+  if (isAdminOnlySurface(pathname, template) && userRole !== "admin") {
     return redirect(localizedUrl(ROLE_DASHBOARD_PATHS[userRole]));
   }
 

@@ -97,8 +97,10 @@ function MediaChip({
  *
  * **The corner exclusivity rule lives in `whoLabel`:** the top-right slot is
  * the audience badge when there is one and the age range otherwise — never
- * both. The caller resolves it (`audienceLabel ?? ageLine`) so the card and the
- * detail hero cannot show different halves of the pair.
+ * both. The caller resolves it (`audienceLabel ?? ageLine`). The browse card
+ * passes null: it states the same pair among its facts under the name, where a
+ * parent comparing cards of the same name reads it beside the language and
+ * the place.
  *
  * Opposite corners, one fact each, so neither chip reserves room for the other
  * and a picture wearing only one of them has no hole where the other would be.

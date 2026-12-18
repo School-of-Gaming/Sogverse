@@ -1,9 +1,10 @@
 /**
  * Safe resolution of a caller-supplied redirect target to an *internal*
  * path. The recurring problem this solves: we frequently want to bounce a
- * user to a destination carried in a query param (`?back=`, `?next=`,
- * `?redirect=`) — but only ever to a page inside our own app, never to an
- * attacker-controlled external origin (open-redirect → phishing).
+ * user to a destination carried in a query param (`?redirect=`, `?back=`)
+ * or a form field (the sign-out form's `next`) — but only ever to a page
+ * inside our own app, never to an attacker-controlled external origin
+ * (open-redirect → phishing).
  *
  * The robust approach is NOT string pattern-matching (`startsWith("//")`
  * and friends always lose to a variant you didn't think of — `/\evil.com`,
@@ -21,6 +22,8 @@
  * (→ fallback): `//evil.com`, `/\evil.com` (backslashes normalize to
  * slashes for special schemes), `https://evil.com`, `https:/evil.com`,
  * `\t//evil.com` (the parser strips tabs/newlines, then it's `//evil.com`).
+ * So is a candidate that stays on the origin but resolves to a path another
+ * parser reads off it: `/.//evil.com` resolves to `//evil.com`.
  * A genuine in-app path like `/gedu/clubs/123?x=1#h` stays on the sentinel
  * origin and is returned as `/gedu/clubs/123?x=1#h`.
  */
@@ -58,5 +61,41 @@ export function resolveInternalPath(
   // backslash, absolute-URL, and whitespace-smuggling variant.
   if (url.origin !== SENTINEL_ORIGIN) return fallback;
 
-  return `${url.pathname}${url.search}${url.hash}`;
+  // The path is what the next reader parses — a browser following a
+  // redirect, or a route handler resolving it against the request — so it
+  // has to read back as itself. A dot segment or a backslash can collapse
+  // into a pathname that opens with `//` (`/.//evil.com`, `/a/..//evil.com`,
+  // `/./\evil.com`), which stayed on the sentinel origin as the candidate
+  // was written but is a protocol-relative URL to whoever reads the result —
+  // or one whose host does not parse at all (`/.//`, `/.//a b`), which is
+  // refused like any other path that fails to read back.
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  let reread: URL;
+  try {
+    reread = new URL(path, SENTINEL_ORIGIN);
+  } catch {
+    return fallback;
+  }
+  if (
+    reread.origin !== SENTINEL_ORIGIN ||
+    `${reread.pathname}${reread.search}${reread.hash}` !== path
+  ) {
+    return fallback;
+  }
+  return path;
+}
+
+/**
+ * The pathname of a path `resolveInternalPath` returned, without its query and
+ * hash: the part a caller matches against a route, while it navigates to the
+ * whole path. The input is already proved same-origin, so parsing it against
+ * the sentinel only splits it.
+ */
+export function internalPathname(resolvedPath: string): string {
+  return new URL(resolvedPath, SENTINEL_ORIGIN).pathname;
+}
+
+/** The query of a path `resolveInternalPath` returned, parsed. */
+export function internalSearchParams(resolvedPath: string): URLSearchParams {
+  return new URL(resolvedPath, SENTINEL_ORIGIN).searchParams;
 }

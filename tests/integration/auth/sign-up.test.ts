@@ -126,6 +126,7 @@ import { CONSENT_COOKIE_NAME } from "@/lib/consent";
 import { REGISTRATION_CONSENT_DOCUMENTS } from "@/lib/constants/consent-documents";
 import { ROUTES } from "@/lib/constants/routes";
 import { expectLogged } from "../../helpers/console";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 
 const USER_ID = "77777777-7777-4777-8777-777777777777";
 const EMAIL = "parent@example.test";
@@ -455,7 +456,7 @@ describe("POST /api/auth/sign-up", () => {
         {
           event: "account_created",
           product: { id: "abc-123" },
-          sourcePath: ROUTES.register,
+          sourcePath: AUTH_STEP_PAGES.register,
           eventId: parentBody.eventId,
         },
         { id: USER_ID },

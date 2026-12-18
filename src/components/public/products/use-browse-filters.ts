@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
-
 import { findAgeBand, type AgeBand } from "@/lib/constants/gamer-age";
+import { useBrowseSearch } from "./browse-search";
 import type { ProductFormat, ProductPriceFilter } from "./filter-products";
 import {
   isAudienceFilterValue,
@@ -143,10 +142,10 @@ function parseAge(raw: string | null): AgeBand | null {
 // read here and written back here, and a filter added to the grid gets its
 // param in this hook alongside the rest.
 //
-// Toggling a chip writes via `window.history.replaceState` — no history
-// entries pushed, no scroll jerk, no RSC navigation (see the note inside
-// `writeNext`). Other query params (e.g. `?mock=1`) are preserved across
-// writes.
+// Toggling a chip writes the URL through the page's `BrowseSearchProvider`
+// (`browse-search.tsx`): no history entries pushed, no RSC navigation, and the
+// new filters read back in the same render as the tap. Other query params
+// (e.g. `?mock=1`) are preserved across writes.
 //
 // Format and price are single-valued — toggling a chip on with the other one
 // active replaces, not adds. Selecting the active chip clears the filter.
@@ -156,14 +155,7 @@ function parseAge(raw: string | null): AgeBand | null {
 // "Clear all" means every filter including Type. See the note on `clear`.
 
 export function useBrowseFilters() {
-  // **Raw `next/navigation`, deliberately.** This pathname is *embedded in a
-  // URL* — `writeNext` hands it to `window.history.replaceState`, so it has to
-  // be the external, locale-prefixed, translated-slug path the reader is
-  // actually on. The wrapped `usePathname` returns the internal form, which
-  // would rewrite `/fi/kauppa` to `/shop` and drop the reader's language on
-  // every chip tap. Comparing → wrapped; embedding → raw (`src/i18n/CLAUDE.md`).
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { searchParams, write } = useBrowseSearch();
 
   const topics = useMemo(
     () => parseTopics(searchParams.get(TOPIC_PARAM)),
@@ -251,21 +243,9 @@ export function useBrowseFilters() {
         else params.set(DAYS_PARAM, next.days.join(","));
       }
       if (options?.clearCategories) params.delete(CATEGORY_PARAM);
-      const qs = params.toString();
-      // Update the URL via the History API rather than `router.replace` so a
-      // chip tap doesn't trigger an RSC navigation. The shop page is a dynamic
-      // async Server Component (it re-runs three RLS-scoped Supabase queries on
-      // every render); routing here would refetch that payload before the
-      // client-side `filterProducts()` — which needs no server data — could
-      // run, making the filter feel laggy. `useSearchParams()` reflects
-      // `replaceState`, so every reader in this hook updates synchronously.
-      window.history.replaceState(
-        null,
-        "",
-        qs ? `${pathname}?${qs}` : pathname,
-      );
+      write(params.toString());
     },
-    [pathname, searchParams],
+    [searchParams, write],
   );
 
   // Toggle a group of topics as one unit. Most chips carry a single topic; the
@@ -361,9 +341,9 @@ export function useBrowseFilters() {
   // an ordinary inclusive filter, so clearing returns to the default view with
   // every section showing. The category param is deleted here rather than by
   // calling into `useShopCategories` because both hooks read a snapshot of
-  // `useSearchParams()` — a second, sequential write would rebuild the query
+  // the page's query — a second, sequential write would rebuild the query
   // string from the pre-clear snapshot and resurrect everything this one just
-  // deleted. One `replaceState`, or nothing. It clears every param, offered
+  // deleted. One write, or nothing. It clears every param, offered
   // on this surface or not: whether the button *shows* is the surface's call
   // (see `useOfferedBrowseFilters`), but once a reader presses it, a stray
   // param the page ignores going too is no loss.

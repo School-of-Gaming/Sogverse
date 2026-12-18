@@ -154,6 +154,7 @@ Before reporting any piece of work complete:
 - DB tests, when the change touches the database, with `npm run test:db:local`,
   which builds and removes a database of its own (`tests/CLAUDE.md`). CI runs the
   suite on every push and remains the authority.
+- Screenshots, when the piece adds or changes UI (Phase 3).
 
 Commit as the work reaches coherent points rather than in one lump at the end.
 Multiline commit messages go through the Bash tool with a heredoc and
@@ -161,14 +162,16 @@ Multiline commit messages go through the Bash tool with a heredoc and
 
 ---
 
-## Phase 3 — Preview (only when a UI change needs looking at)
+## Phase 3 — Preview (whenever the branch adds or changes UI)
 
 A worktree branch is previewed by a dev server started in the worktree: a server
 on the main checkout serves `dev` and cannot show it.
 
-**The user reviews in their own browser.** Start the server from the shell and
-report URLs for them to open — never through an in-app preview or browser pane,
-whatever the harness offers.
+**The owner sees the change in screenshots, then tries it in their own browser.**
+A screenshot shows a state and a browser shows how it behaves under a click, so
+each is owed and neither stands in for the other. Start the server from the
+shell, send the screenshots (below), and report URLs for them to open — never
+through an in-app preview or browser pane, whatever the harness offers.
 
 - **Never restart, kill, or otherwise disturb a server you did not start.**
 - Pick a port no one is already on, and verify it is free before binding rather
@@ -176,13 +179,15 @@ whatever the harness offers.
 - Start it backgrounded: `npx next dev --turbopack -p <port>`.
 - Report the specific URLs worth opening, not just the root.
 
-**A branch that also adds migrations previews against its own database.** `git diff
---name-only --diff-filter=A origin/dev...HEAD -- supabase/migrations/` — non-empty
-output means `npm run db -- up` (about 50s) runs *before* the server, and it runs
-without asking: a stack is free, owner-less and per-checkout, exactly like this dev
-server. It repoints this worktree's `.env.local` at the stack — the three values the
-app reads, nothing else — so the server has to start after it, and a server already
-running has to be restarted to see it. A schema change with nothing to look at gets
+**A previewed branch runs against its own database, built on the rich seed.**
+`npm run db -- up` (about 50s) runs *before* the server, whether or not the branch
+adds a migration, and it runs without asking: a stack is free, owner-less and
+per-checkout, exactly like this dev server. A remote database holds whatever was
+last left in it, so the same screen differs from one run to the next, and a
+difference between two screenshots could be the data. It repoints this worktree's
+`.env.local` at the stack — the three values the app reads, nothing else — so the
+server has to start after it, and a server already running has to be restarted to
+see it. A schema change with nothing to look at gets
 no stack: `npm run db -- generate` is all that kind of branch needs.
 
 - **Sign in as the rich seed's accounts.** `up` builds the stack on
@@ -197,6 +202,82 @@ no stack: `npm run db -- generate` is all that kind of branch needs.
 - **Added a migration** with the stack up: `npm run db -- migrate` (a second).
   **Edited one:** `npm run db -- reset` (about 45s) — the CLI only ever runs a version
   once, so an edited file reaches a running stack no other way.
+
+### Screenshots
+
+**Send the owner a screenshot of every piece of UI the branch added or changed,
+through the `page-screenshots` skill, with the report that the build is
+complete — without being asked.** The owner rules on UI by looking at it. A
+change described in words costs them a sign-in and a hunt for each state before
+they can rule on any of it, and the states they do not think to hunt for go
+unreviewed.
+
+- **A piece is anything a screen renders differently**: a control, a layout, a
+  reworded string, shot where it renders. A branch that changes nothing on
+  screen sends nothing.
+- **A changed mail is a piece, sent as an image of the whole mail** at phone
+  width and at desktop width: the mail itself, rendered by the admin testing
+  page, once per variant the change reaches. A mail has
+  no page of its own, so a session listing screens leaves it out, and it is the
+  surface the owner can least check alone: seeing it otherwise means filling a
+  form and sending a test.
+- **The list is built from the diff, never from memory of the build.** Every
+  component and message file in
+  `git diff --name-only $(git merge-base origin/dev HEAD)..HEAD -- src messages packages/sog-ui`
+  is traced to the surfaces that render it, and each surface is shot in every
+  state the change gave it or altered: on and off, empty and filled, the dialog
+  open, the control disabled with its reason. A build is remembered by its
+  headline screen; what goes missing is what changed on the way, such as a
+  sheet two clicks in or a line on a neighbouring card.
+- **A before shot goes beside the after shot when the after shot alone cannot
+  show what changed** (`--before-after`). A screen that was restyled,
+  rearranged or reworded looks, on its own, as if it had always been that way,
+  and a removal leaves nothing in the picture to point at: the owner would be
+  judging the change against their memory of the old screen. A new piece has no
+  before, and an addition to a screen that is otherwise as it was shows itself;
+  those go alone, because a pair spends half the image on a screen that tells
+  the owner nothing. The test: could the owner say what changed from the after
+  shot alone? The before is shot from a second worktree at the commit the
+  branch was cut from, with a stack of its own, set up for the pair and torn
+  down once it is sent, so both halves show the same seed and differ only by
+  the change (the steps are below).
+- **A piece that could not be shot is named in the reply, with the reason.** A
+  gap nobody mentions reads as full coverage.
+- **An agent takes them and the session sends them.** One `opus` agent is given
+  the diff command and the server's origin; it follows the skill up to the
+  send, and returns the files in order, each with what it shows, and the pieces
+  it could not shoot. The session checks that list against what it knows was
+  built, then sends the files itself, unopened. Images are among the costliest
+  things a context holds, so the reading is delegated; whether a shot shows
+  what its caption says is a reading no gate makes, so it is never delegated
+  below Opus; and an agent cannot send to the owner. Two lists drawn up apart,
+  the agent's from the diff and the session's from the build, catch what either
+  one alone would miss.
+- **A later round that changes a screen already sent re-sends that screen, and
+  only it.** The owner's ruling stands on the image they saw, and a full
+  re-send buries the one that moved.
+
+**The before worktree, when a pair is called for.** The session moves between the
+two worktrees itself, always by `EnterWorktree` with `path` (Phase 1, step 2 has
+why); an agent launched for the shots stays in the branch's worktree and needs
+only the two origins.
+
+1. In the branch's worktree, `git merge-base origin/dev HEAD` — the commit the
+   branch was cut from. The latest `dev` is the wrong before: it may hold work
+   that landed since, which the pair would show as this branch's change.
+2. `ExitWorktree` with `keep`, then from the main checkout
+   `.claude\scripts\worktree-setup.ps1 -Name <short-name>-before -Base <that commit> -SkipFetch`.
+3. `EnterWorktree` into it, `npm run db -- up`, and start its server on a second
+   free port, backgrounded.
+4. `EnterWorktree` back into the branch's worktree and run the shots with
+   `--before-after <before origin> <branch origin>`.
+5. Once the pairs are sent, stop the before server by port (Phase 5, step 3,
+   sub-steps 1 to 5: the teardown removes the stack, so it is not parked),
+   `ExitWorktree` with `keep`,
+   `.claude\scripts\worktree-teardown.ps1 -Worktree <short-name>-before`, and
+   `EnterWorktree` back into the branch's worktree. The teardown deletes the
+   `-before` branch with the worktree; this run made it, so it is this run's to
+   delete.
 
 ---
 
@@ -360,8 +441,12 @@ belong in one call — and prefer the script wherever one exists.
    1. Stop whatever launched it (retires the wrapper; nothing more).
    2. Find the real server: `Get-NetTCPConnection -State Listen -LocalPort
       <port>` → the owning PID.
-   3. Confirm that PID listens on **only** that port — the user runs servers of
-      their own, and the paranoia is aimed at never killing theirs.
+   3. Confirm that PID is this session's server: `<port>` is the only port it
+      listens on beyond loopback. It also holds one random port on
+      `127.0.0.1`, which Turbopack opens for the child process that runs
+      PostCSS (the child's command line names the port; observed 2026-12-18),
+      so that one is expected — the user runs servers of their own, and the
+      paranoia is aimed at never killing theirs.
    4. `taskkill /F /T /PID <pid>` — `/T` is the load-bearing flag: it takes the
       whole process tree (route workers included), where `Stop-Process` has no
       tree mode and can leave grandchildren behind.

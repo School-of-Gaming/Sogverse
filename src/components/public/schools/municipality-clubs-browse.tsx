@@ -14,6 +14,7 @@ import {
   type SeatCounts,
 } from "@/services/enrollments/enrollments.service";
 import type { ProductBrowseRow } from "@/types";
+import { BrowseSearchProvider } from "@/components/public/products/browse-search";
 import { ProductBrowseResults } from "@/components/public/products/product-browse-results";
 import { Heading } from "@sog/ui";
 
@@ -75,19 +76,15 @@ export function MunicipalityClubsBrowse({
   });
 
   const sections = useMemo(
-    () => [{ id: "municipality-clubs", products: clubs }],
+    () => [{ id: "municipality-clubs", kind: "clubs" as const, products: clubs }],
     [clubs],
   );
 
   return (
     <div className="py-8 sm:py-12">
-      {/* The heading stays a centred reading column while the results below
-          break out of it from `lg` up (see <ProductBrowseResults>). Both are
-          centred on the viewport and the heading is narrower than the cards'
-          64rem cap, so it reads as a title over the cards rather than as a
-          second, unrelated width — exactly aligned once the cards' gutters
-          equalise (~1616px), and up to ~128px left of the cards' centre below
-          that, the same tolerance the results grid accepts and documents. */}
+      {/* The heading is a centred reading column over the results' wider
+          centred column (see <ProductBrowseResults>), so the two share one
+          centre and the heading reads as a title over the cards. */}
       <header className="mx-auto max-w-3xl px-4 text-center">
         <Heading level={1} step="section" align="center">
           {t("heading", { name: municipalityName })}
@@ -95,15 +92,17 @@ export function MunicipalityClubsBrowse({
       </header>
 
       <div className="mt-8">
-        <ProductBrowseResults
-          sections={sections}
-          counts={counts ?? []}
-          surface="municipality"
-          productHref={(id) =>
-            ROUTES.schoolMunicipalityProduct(municipalitySlug, id)
-          }
-          municipalityScoped
-        />
+        <BrowseSearchProvider>
+          <ProductBrowseResults
+            sections={sections}
+            counts={counts ?? []}
+            surface="municipality"
+            productHref={(id) =>
+              ROUTES.schoolMunicipalityProduct(municipalitySlug, id)
+            }
+            municipalityScoped
+          />
+        </BrowseSearchProvider>
       </div>
     </div>
   );

@@ -191,3 +191,19 @@ export function trialBookingRefusalCode(
   if (!(error instanceof ApiError) || error.code === undefined) return null;
   return findOption(CODES, error.code) ?? null;
 }
+
+const WAITLIST_CODES: readonly TrialWaitlistRefusalCode[] = [
+  ...CODES,
+  ...Object.values(TRIAL_WAITLIST_REFUSAL_CODES),
+];
+
+/**
+ * The refusal's code when joining a date's waitlist was refused, as the client
+ * receives it: a booking refusal of the date, or one of the waitlist's own.
+ */
+export function trialWaitlistRefusalCode(
+  error: unknown,
+): TrialWaitlistRefusalCode | null {
+  if (!(error instanceof ApiError) || error.code === undefined) return null;
+  return findOption(WAITLIST_CODES, error.code) ?? null;
+}

@@ -53,7 +53,7 @@ describe("SeatAvailabilityBar clamps what it is given", () => {
       <SeatAvailabilityBar seatCount={20} seatsLeft={-2} waitlistEnabled />,
     );
     const fill = container.querySelector<HTMLElement>(
-      "[role=progressbar] > div",
+      "[role=progressbar] > span",
     );
     expect(fill?.style.width).toBe("0%");
   });

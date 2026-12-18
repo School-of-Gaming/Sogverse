@@ -18,8 +18,14 @@ import { audienceLabelKey } from "@/lib/products/product-audience";
 import { formatProductPrice, statesAPrice } from "./format-product-price";
 import {
   formatProductSchedule,
+  pageZoneAbbrev,
+  SCHEDULE_PART_SEPARATOR,
   scheduleCardLines,
+  withTz,
+  type ProductScheduleSummary,
 } from "@/lib/products/format-product-schedule";
+import { formatInTimeZone } from "date-fns-tz";
+import { formatCompactDateRange } from "@/lib/date-format";
 import {
   type BrowseCardFooterLeft,
   type LocationLine,
@@ -126,7 +132,7 @@ export function useBrowseCardViewProps(
 
   const schedule = formatProductSchedule({ product, locale: uiLocale, timeZone, now });
 
-  const scheduleLines = scheduleCardLines(schedule);
+  const { whenLead, whenDetail } = useWhenLines(product, schedule);
 
   // Muni clubs are externally funded — the footer shows a seat-fill bar instead
   // of a price. `total: null` (no seat count set yet) renders nothing, leaving
@@ -192,7 +198,8 @@ export function useBrowseCardViewProps(
         ? null
         : { value: product.tag, label: tTag(productTagLabelKey(product.tag)) },
     topicLabel: topicLabel(product.topic),
-    scheduleLines,
+    whenLead,
+    whenDetail,
     ageLine:
       product.min_age !== null && product.max_age !== null
         ? t("ages", { min: product.min_age, max: product.max_age })
@@ -204,6 +211,73 @@ export function useBrowseCardViewProps(
     state,
     detailHref: detailHref ?? productPageHref(product, uiLocale),
   };
+}
+
+/** The `weekly` message's select keys, by weekday index (0=Mon..6=Sun). */
+const WEEKDAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
+/**
+ * A product's when, as a browse card leads with it.
+ *
+ * Every time in it is the shared schedule formatter's, already in the viewer's
+ * zone, with the zone named on the same terms as every other card line; this
+ * only words it for the card's first line:
+ *
+ * - **A weekly club** reads as a habit: "Thursdays · 18:00–19:30". A time that
+ *   recurs on several days keeps the formatter's short list ("Mon, Wed ·
+ *   16:00–17:30").
+ * - **A camp** leads with its dates ("27–30 Dec"); its weekdays and times
+ *   drop to the detail line. How many days hold a session is not stated: that
+ *   count is the database's session plan (holidays left out), which the browse
+ *   read does not carry, and walking the weekdays here would be a second
+ *   expansion of it.
+ * - **An event** leads with its date and time, the line it always had.
+ */
+function useWhenLines(
+  product: ProductBrowseRow,
+  schedule: ProductScheduleSummary,
+): { whenLead: string; whenDetail: string | null } {
+  const t = useTranslations("productBrowse.card");
+  const uiLocale = resolveLocale(useLocale());
+  const timeZone = useTimezone();
+  const now = useNow();
+
+  switch (schedule.kind) {
+    case "recurring": {
+      const line = schedule.groups
+        .map((group) => {
+          const days =
+            group.weekdays.length === 1
+              ? t("weekly", { day: WEEKDAY_KEYS[group.weekdays[0]] })
+              : group.weekdaysLabel;
+          return `${days}${SCHEDULE_PART_SEPARATOR}${group.startTime}–${group.endTime}`;
+        })
+        .join(", ");
+      return { whenLead: withTz(line, pageZoneAbbrev(schedule)), whenDetail: null };
+    }
+    case "ranged": {
+      const { start_date: start, end_date: end } = product;
+      // A camp's end date is required by the schema (only a weekly club may
+      // run open-ended); the generated type cannot say so.
+      if (end === null) {
+        throw new Error("A ranged schedule belongs to a camp, which has an end date");
+      }
+      // The formatter's second line, where it has one, is the camp's weekdays
+      // and times.
+      const lines = scheduleCardLines(schedule);
+      return {
+        whenLead: formatCompactDateRange(
+          start,
+          end,
+          uiLocale,
+          formatInTimeZone(now, timeZone, "yyyy-MM-dd"),
+        ),
+        whenDetail: lines.length > 1 ? lines[1] : null,
+      };
+    }
+    case "single":
+      return { whenLead: scheduleCardLines(schedule)[0], whenDetail: null };
+  }
 }
 
 // Card stays compact: site name only (no parent) for in-person, the site

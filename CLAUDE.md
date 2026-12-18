@@ -124,6 +124,7 @@ System architecture lives in **colocated `CLAUDE.md` files** next to the code th
 | Session substitutions — absences, offers and the sub an admin seats | `src/services/session-substitution/` |
 | Substitution notifications — the Discord DMs, the Slack message, the outbox and the operator setup | `src/lib/substitution-notifications/` |
 | i18n | `src/i18n/` |
+| Redirect targets and the return target — the page every sign-in and PIN unlock comes back to | `src/lib/navigation/` |
 | Email templates | `src/lib/email-templates/` |
 | Calendar invitations (the mailed `.ics`) | `src/lib/calendar-invitations/` |
 | Supabase clients & paged list reads | `src/lib/supabase/` |
