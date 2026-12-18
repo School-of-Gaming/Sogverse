@@ -60,6 +60,7 @@ import { POST as resetPost } from "@/app/api/auth/pin/reset/route";
 import { createPinResetToken, pinTokenFor } from "@/lib/pin-session";
 // Mocked above; imported here as a handle to assert the reset-link origin.
 import { buildPinResetEmail } from "@/lib/email-templates/pin-reset";
+import { expectLogged } from "../../helpers/console";
 
 // --- Helpers ---
 
@@ -241,12 +242,10 @@ describe("GET /api/auth/pin/status", () => {
   it("returns 500 if the pin_is_set RPC fails", async () => {
     authCustomer();
     setRpc({ pin_is_set: { data: null, error: { message: "boom" } } });
-    // Silence the route's console.error for the expected failure path.
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const res = await statusGet(getRequest("/api/auth/pin/status"));
     expect(res.status).toBe(500);
-    spy.mockRestore();
+    expectLogged("error", "[/api/auth/pin/status] unhandled failure: { message: 'boom' }");
   });
 });
 

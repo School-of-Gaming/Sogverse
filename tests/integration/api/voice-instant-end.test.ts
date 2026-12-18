@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/voice/instant/end/route";
 import { DailyApiError } from "@/lib/daily";
+import { expectLogged } from "../../helpers/console";
 
 const mockRequireRole = vi.fn();
 vi.mock("@/lib/auth", () => ({
@@ -94,6 +95,7 @@ describe("POST /api/voice/instant/end", () => {
     mockDeleteDailyRoom.mockRejectedValue(new DailyApiError(500, "Boom"));
     const response = await POST(endRequest({ code: "K7P2" }));
     expect(response.status).toBe(500);
+    expectLogged("error", "[/api/voice/instant/end] unhandled failure: DailyApiError: Boom");
   });
 
   it("opts into the verified-gedu gate (an unverified gedu can't end rooms either)", async () => {

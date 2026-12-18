@@ -16,6 +16,7 @@ import {
   UTM_COOKIE_NAME,
   type Attribution,
 } from "@/lib/utm";
+import { expectLogged } from "../../helpers/console";
 
 const messages = { consent: enConsent };
 
@@ -776,7 +777,6 @@ describe("ConsentProvider", () => {
   it("clears the cookies even where local storage cannot be read", () => {
     seedGoogleCookies();
     const own = Object.getOwnPropertyDescriptor(window, "localStorage");
-    const reported = vi.spyOn(console, "error").mockImplementation(() => {});
     Object.defineProperty(window, "localStorage", {
       configurable: true,
       get() {
@@ -787,14 +787,17 @@ describe("ConsentProvider", () => {
     try {
       expect(() => mount(null)).not.toThrow();
       expect(document.cookie).not.toContain("_ga_0Q531TML1G");
-      expect(reported).toHaveBeenCalled();
+      const [, error] = expectLogged(
+        "error",
+        "[consent] could not clear the advertising scripts' storage",
+      );
+      expect(error).toMatchObject({ name: "SecurityError" });
     } finally {
       // jsdom keeps `localStorage` on the prototype, so there may be no own
       // descriptor to put back — leaving the throwing one in place would break
       // every case after this.
       if (own) Object.defineProperty(window, "localStorage", own);
       else Reflect.deleteProperty(window, "localStorage");
-      reported.mockRestore();
     }
   });
 });

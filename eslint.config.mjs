@@ -1621,6 +1621,55 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // The console guard owns the console in the unit and integration suites:
+    // a test asserts a line it expects with expectLogged() from
+    // tests/helpers/console.ts, and anything else fails it. A spy, stub or
+    // redefinition put on the console in its place, in a test or in a mock or
+    // helper those suites load, would swallow lines the guard exists to fail
+    // on. The guard's own file is the one place that replaces the methods. No
+    // other block sets this rule for these files, so nothing is restated.
+    files: [
+      "tests/unit/**/*.{ts,tsx}",
+      "tests/integration/**/*.{ts,tsx}",
+      "tests/mocks/**/*.{ts,tsx}",
+      "tests/helpers/**/*.{ts,tsx}",
+      "tests/setup.ts",
+    ],
+    ignores: ["tests/helpers/console.ts"],
+    rules: {
+      "no-restricted-syntax": ["error",
+        {
+          selector: "CallExpression[callee.property.name='spyOn'][arguments.0.name='console']",
+          message: "Assert a console line with expectLogged() from tests/helpers/console.ts; the guard fails the test on any line nothing asserted.",
+        },
+        {
+          selector: "CallExpression[callee.property.name='spyOn'][arguments.0.property.name='console']",
+          message: "Assert a console line with expectLogged() from tests/helpers/console.ts; the guard fails the test on any line nothing asserted.",
+        },
+        {
+          selector: "CallExpression[callee.property.name='stubGlobal'][arguments.0.value='console']",
+          message: "Assert a console line with expectLogged() from tests/helpers/console.ts; the guard fails the test on any line nothing asserted.",
+        },
+        {
+          selector: "CallExpression[callee.object.name='Object'][callee.property.name=/^define(Property|Properties)$/][arguments.0.name='console']",
+          message: "Assert a console line with expectLogged() from tests/helpers/console.ts; the guard fails the test on any line nothing asserted.",
+        },
+        {
+          selector: "AssignmentExpression[left.type='MemberExpression'][left.object.name='console']",
+          message: "Assert a console line with expectLogged() from tests/helpers/console.ts; the guard fails the test on any line nothing asserted.",
+        },
+        {
+          selector: "AssignmentExpression[left.type='MemberExpression'][left.object.property.name='console']",
+          message: "Assert a console line with expectLogged() from tests/helpers/console.ts; the guard fails the test on any line nothing asserted.",
+        },
+        {
+          selector: "AssignmentExpression[left.type='MemberExpression'][left.property.name='console']",
+          message: "Assert a console line with expectLogged() from tests/helpers/console.ts; the guard fails the test on any line nothing asserted.",
+        },
+      ],
+    },
+  },
+  {
     // The one file that builds the pooled clients and hands Node's own `fetch`
     // the pool, so it is the one place allowed to reach for either.
     files: ["tests/db/helpers.ts"],

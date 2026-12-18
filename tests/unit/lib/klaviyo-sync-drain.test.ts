@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
+import { expectLogged } from "../../helpers/console";
 import type {
   KlaviyoParentSnapshot,
   KlaviyoSeatRecord,
@@ -315,8 +316,6 @@ beforeEach(() => {
   created = 0;
   vi.clearAllMocks();
   klaviyo.isKlaviyoConfigured.mockReturnValue(true);
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
-  vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.stubEnv("KLAVIYO_MARKETING_CONSENT_LIST_ID", "list-consent");
   vi.stubEnv("KLAVIYO_ACCOUNT_LIST_ID", "list-account");
   vi.stubEnv("KLAVIYO_SEAT_DATA_SOURCE_ID", "ds-seat");
@@ -336,6 +335,7 @@ describe("drainKlaviyoSync: profiles", () => {
     const result = await drainKlaviyoSync();
 
     expect(result.notConfigured).toBe(true);
+    expectLogged("warn", "Klaviyo sync: KLAVIYO_PRIVATE_API_KEY is not set; the outboxes wait.");
     expect(rpcCalls).toHaveLength(0);
   });
 
@@ -450,6 +450,10 @@ describe("drainKlaviyoSync: profiles", () => {
     const result = await drainKlaviyoSync();
 
     expect(result).toMatchObject({ profilesSynced: 0, failed: 1 });
+    expectLogged(
+      "error",
+      `Klaviyo profile sync failed for ${KEPT}: Error: The address's Klaviyo profile carries another Sogverse account's id`,
+    );
     expect(klaviyo.updateKlaviyoProfile).not.toHaveBeenCalled();
     expect(klaviyo.addKlaviyoProfileToList).not.toHaveBeenCalled();
     expect(calls("bind_klaviyo_profile")).toEqual([]);
@@ -539,6 +543,7 @@ describe("drainKlaviyoSync: profiles", () => {
     const result = await drainKlaviyoSync();
 
     expect(result.failed).toBe(1);
+    expectLogged("error", `Klaviyo profile sync failed for ${KEPT}: Error: KLAVIYO_ACCOUNT_LIST_ID is not set`);
     expect(klaviyo.createKlaviyoProfileByEmail).not.toHaveBeenCalled();
     expect(klaviyo.updateKlaviyoProfile).not.toHaveBeenCalled();
     expect(calls("finish_klaviyo_profile_job")).toEqual([
@@ -562,6 +567,7 @@ describe("drainKlaviyoSync: profiles", () => {
     const result = await drainKlaviyoSync();
 
     expect(result.failed).toBe(1);
+    expectLogged("error", `Klaviyo profile sync failed for ${KEPT}: Error: Klaviyo /profile-import answered 429`);
     const [failed, next] = calls("finish_klaviyo_profile_job");
     expect(failed).toEqual({
       p_customer_id: KEPT,
@@ -633,6 +639,10 @@ describe("drainKlaviyoSync: profiles", () => {
       const failed = await drainKlaviyoSync();
 
       expect(failed.failed).toBe(1);
+      expectLogged(
+        "error",
+        `Klaviyo profile sync failed for ${KEPT}: Error: Klaviyo /profile-subscription-bulk-create-jobs answered 503`,
+      );
       // The address moved, its consent did not, and the row still owes it.
       expect(store.get("kl-kept")).toMatchObject({ email: emailOf(KEPT), consent: "NEVER_SUBSCRIBED" });
       expect(carries.has(KEPT)).toBe(true);
@@ -873,6 +883,12 @@ describe("drainKlaviyoSync: events", () => {
     const result = await drainKlaviyoSync();
 
     expect(result).toMatchObject({ eventsSent: 0, failed: 2 });
+    for (const eventId of ["e1", "e2"]) {
+      expectLogged(
+        "error",
+        `Klaviyo event sync failed for ${eventId}: Error: Klaviyo no longer holds the parent's bound profile`,
+      );
+    }
     expect(klaviyo.readKlaviyoProfile).toHaveBeenCalledTimes(1);
     expect(calls("unbind_klaviyo_profile")).toEqual([
       { p_customer_id: KEPT, p_klaviyo_profile_id: "kl-deleted" },
@@ -896,6 +912,10 @@ describe("drainKlaviyoSync: events", () => {
     const result = await drainKlaviyoSync();
 
     expect(result).toMatchObject({ eventsSent: 0, failed: 1 });
+    expectLogged(
+      "error",
+      "Klaviyo event sync failed for e1: Error: The parent's Klaviyo profile does not hold their address yet",
+    );
     expect(calls("enqueue_klaviyo_profiles")).toEqual([{ p_customer_ids: [KEPT] }]);
     expect(klaviyo.createKlaviyoProfileEvent).not.toHaveBeenCalled();
     expect(klaviyo.subscribeKlaviyoProfileById).not.toHaveBeenCalled();
@@ -916,6 +936,10 @@ describe("drainKlaviyoSync: events", () => {
     const result = await drainKlaviyoSync();
 
     expect(result.failed).toBe(1);
+    expectLogged(
+      "error",
+      "Klaviyo event sync failed for e1: Error: KLAVIYO_MARKETING_CONSENT_LIST_ID is not set",
+    );
     expect(klaviyo.createKlaviyoProfileEvent).not.toHaveBeenCalled();
     expect(calls("finish_klaviyo_event_job")).toEqual([
       { p_event_id: "e1", p_error: "Error: KLAVIYO_MARKETING_CONSENT_LIST_ID is not set" },
@@ -1070,6 +1094,7 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     const result = await drainKlaviyoSync();
 
     expect(result).toMatchObject({ profilesSynced: 0, failed: 1 });
+    expectLogged("error", `Klaviyo profile sync failed for ${KEPT}: Error: Klaviyo /data-source-record-create-jobs answered 429`);
     expect(calls("finish_klaviyo_profile_job")).toEqual([
       {
         p_customer_id: KEPT,
@@ -1093,6 +1118,7 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     const result = await drainKlaviyoSync();
 
     expect(result.failed).toBe(1);
+    expectLogged("error", `Klaviyo profile sync failed for ${KEPT}: Error: KLAVIYO_SEAT_DATA_SOURCE_ID is not set`);
     expect(klaviyo.updateKlaviyoProfile).not.toHaveBeenCalled();
     expect(klaviyo.addKlaviyoProfileToList).not.toHaveBeenCalled();
     expect(klaviyo.createKlaviyoObjectRecord).not.toHaveBeenCalled();
@@ -1204,6 +1230,7 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     const result = await drainKlaviyoSync();
 
     expect(result).toMatchObject({ profilesSynced: 0, failed: 1 });
+    expectLogged("error", `Klaviyo profile sync failed for ${KEPT}: Error: Klaviyo /object-record-bulk-delete-jobs answered 429`);
     expect(calls("finish_klaviyo_profile_job")).toEqual([
       {
         p_customer_id: KEPT,
@@ -1228,6 +1255,7 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     const result = await drainKlaviyoSync();
 
     expect(result.failed).toBe(1);
+    expectLogged("error", `Klaviyo profile sync failed for ${KEPT}: Error: KLAVIYO_SEAT_OBJECT_TYPE_ID is not set`);
     expect(klaviyo.updateKlaviyoProfile).not.toHaveBeenCalled();
     expect(klaviyo.createKlaviyoObjectRecord).not.toHaveBeenCalled();
     expect(calls("finish_klaviyo_profile_job")).toEqual([

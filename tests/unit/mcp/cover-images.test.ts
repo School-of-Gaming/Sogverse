@@ -8,6 +8,7 @@ import {
   answerWithCovers,
   coverImage,
 } from "@/lib/mcp/cover-images";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * **A cover as a picture the model sees, within what a client accepts.** The
@@ -35,7 +36,6 @@ function serve(body: Buffer | null) {
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", SUPABASE_URL);
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -66,9 +66,11 @@ describe("coverImage", () => {
   it("answers null for a picture that cannot be loaded or read", async () => {
     serve(null);
     expect(await coverImage("gone.jpg", COVER_PREVIEW)).toBeNull();
+    expectLogged("error", "[mcp] cover gone.jpg answered 404");
 
     serve(Buffer.from("not a picture"));
     expect(await coverImage("junk.jpg", COVER_PREVIEW)).toBeNull();
+    expectLogged("error", "[mcp] cover junk.jpg could not be shown: Error: Input buffer contains unsupported image format");
   });
 });
 

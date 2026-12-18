@@ -7,6 +7,7 @@ process.env.NEXT_PUBLIC_SITE_URL = SITE_ORIGIN;
 
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/waitlist/seat-offer/route";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * The in-app half of the seat offer: a parent answering from their My SOG card,
@@ -403,12 +404,11 @@ describe("POST /api/waitlist/seat-offer", () => {
       error: null,
     });
     mockSendTransactionalEmail.mockRejectedValue(new Error("brevo is down"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(request(decline));
     await settleDeferred();
 
     expect(await response.json()).toEqual({ outcome: "declined" });
-    spy.mockRestore();
+    expectLogged("error", /\[seat-offer staff email\] send failed[\s\S]*reason: 'declined'[\s\S]*brevo is down/);
   });
 });

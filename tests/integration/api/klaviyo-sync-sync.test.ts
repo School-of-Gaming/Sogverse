@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * The Klaviyo sync route: the database's `pg_net` call drains both outboxes
@@ -81,13 +82,11 @@ describe("POST /api/klaviyo-sync/sync", () => {
 
   it("keeps a failed drain to the log", async () => {
     mockDrain.mockRejectedValue(new Error("database down"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(syncRequest(`Bearer ${SECRET}`));
 
     expect(response.status).toBe(202);
     await Promise.all(deferred);
-    expect(spy).toHaveBeenCalledWith("Klaviyo sync drain failed:", expect.any(Error));
-    spy.mockRestore();
+    expectLogged("error", "Klaviyo sync drain failed: Error: database down");
   });
 });

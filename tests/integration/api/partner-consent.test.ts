@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 
 import { GET } from "@/app/api/partner/v1/consent/route";
 import {
@@ -173,12 +174,12 @@ describe("GET /api/partner/v1/consent", () => {
 
   it("answers 500 internal_error when the database refuses, without quoting it", async () => {
     db.fetch = postgrestTables({ product_required_consents: () => [] });
-    vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await GET(request());
     expect(response.status).toBe(500);
     const body = await response.json();
     expect(body.error.code).toBe("internal_error");
     expect(JSON.stringify(body)).not.toContain("consent_answer_totals");
+    expectLogged("error", /partner API consent: answering internal_error[\s\S]*rpc\/consent_answer_totals/);
   });
 
   it("reads the Programme through the scope, once", async () => {

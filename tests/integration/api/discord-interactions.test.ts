@@ -119,6 +119,7 @@ import {
   notificationSnapshot,
   snapshotCandidate,
 } from "../../mocks/substitution-notifications";
+import { expectLogged } from "../../helpers/console";
 
 const fiMessages = { gedu: fiGedu };
 
@@ -501,7 +502,6 @@ describe("POST /api/discord/interactions", () => {
     mockInsert.mockResolvedValue({
       error: { code: "23514", message: "discord_link_tokens_username_check" },
     });
-    vi.spyOn(console, "error").mockImplementation(() => {});
 
     const { patched } = await runLink({ member: GUILD_CALLER });
 
@@ -509,6 +509,7 @@ describe("POST /api/discord/interactions", () => {
       "Sorry, I couldn't create a link right now. Try /link again in a moment.",
     );
     expect(patched.content).not.toContain("link-discord");
+    expectLogged("error", "Discord link token error: { code: '23514', message: 'discord_link_tokens_username_check' }");
   });
 
   it("falls back to a PONG when the payload names no caller", async () => {
@@ -844,12 +845,12 @@ describe("POST /api/discord/interactions — /sub", () => {
 
   it("sends a short line, never the cause, when a read fails", async () => {
     mockGetSessions.mockRejectedValue(new Error("connection reset"));
-    vi.spyOn(console, "error").mockImplementation(() => {});
 
     const { patched } = await command();
 
     expect(texts(patched)).toContain("Something went wrong. Run /sub again in a moment.");
     expect(JSON.stringify(patched)).not.toContain("connection reset");
+    expectLogged("error", "Discord /sub error: Error: connection reset");
   });
 
   it("goes back to the list, greying the pressed message's controls out meanwhile", async () => {
@@ -1129,7 +1130,6 @@ describe("POST /api/discord/interactions — a substitution request's DM", () =>
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-08T09:00:00Z"));
     deferred.length = 0;
-    vi.spyOn(console, "error").mockImplementation(() => {});
     mockVerifyKey.mockResolvedValue(true);
     mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
     mockAnswerRequest.mockResolvedValue(undefined);

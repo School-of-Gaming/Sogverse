@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { sendTransactionalEmail } from "@/lib/brevo";
+import { expectLogged } from "../../helpers/console";
 
 // --- Mocks ---
 
@@ -95,6 +96,7 @@ describe("sendTransactionalEmail", () => {
     await expect(sendTransactionalEmail(baseOptions)).rejects.toThrow(
       "Invalid sender"
     );
+    expectLogged("error", 'Brevo API error: 400 Bad Request {"message":"Invalid sender"}');
   });
 
   it("should throw a generic error when API returns non-JSON error", async () => {
@@ -110,6 +112,7 @@ describe("sendTransactionalEmail", () => {
     await expect(sendTransactionalEmail(baseOptions)).rejects.toThrow(
       "Brevo API error: 500 Internal Server Error"
     );
+    expectLogged("error", "Brevo API error: 500 Internal Server Error {}");
   });
 
   it("should include cc when provided", async () => {

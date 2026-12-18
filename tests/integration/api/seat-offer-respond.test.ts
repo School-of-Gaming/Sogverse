@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 
 // The token helpers read PIN_COOKIE_SECRET lazily and the staff mail's admin
@@ -584,23 +585,21 @@ describe("POST /api/seat-offer/respond", () => {
       error: null,
     });
     mockSendTransactionalEmail.mockRejectedValue(new Error("brevo is down"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(request({ token: await liveToken(), accept: false }));
     await settleDeferred();
 
     expect(await response.json()).toEqual({ outcome: "declined" });
-    spy.mockRestore();
+    expectLogged("error", /\[seat-offer staff email\] send failed[\s\S]*brevo is down/);
   });
 
   it("answers a generic 500 when the RPC returns an unexpected shape", async () => {
     mockAdminRpc.mockResolvedValue({ data: { kind: "who knows" }, error: null });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(request({ token: await liveToken(), accept: true }));
 
     expect(response.status).toBe(500);
     expect((await response.json()).error).toBe("Internal server error");
-    spy.mockRestore();
+    expectLogged("error", "[/api/seat-offer/respond] respond_seat_offer returned an unexpected shape:");
   });
 });

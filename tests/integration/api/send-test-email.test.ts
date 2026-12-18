@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 import { POST } from "@/app/api/admin/send-test-email/route";
 import { NextResponse } from "next/server";
@@ -173,6 +174,10 @@ describe("POST /api/admin/send-test-email", () => {
 
     expect(response.status).toBe(500);
     expect(data.error).toBe("Internal server error");
+    expectLogged(
+      "error",
+      "[/api/admin/send-test-email] unhandled failure: Error: Brevo API error: 500 Internal Server Error",
+    );
   });
 
   // -- Happy path --

@@ -106,6 +106,7 @@ vi.mock("@/components/consent/google-tag-manager", () => ({
 
 import { SignupPanel } from "@/components/public/products/signup-panel";
 import type { AuthState } from "@/components/public/products/signup-panel-view";
+import { expectLogged } from "../../helpers/console";
 
 const PRODUCT_ID = "7c9e1f42-3a55-4c8e-b1d6-9f0a2e4c7b83";
 const CHILD_ID = "0a4e3f21-6c8d-4f0b-9a17-2b5e8c1d4f60";
@@ -363,7 +364,6 @@ describe("the writes never get in the enrolment's way", () => {
     };
     setMarketingMutate.mockImplementation(explode);
     setPhotoMutate.mockImplementation(explode);
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const { container } = render(panel());
     fireEvent.click(photoBox(container));
@@ -376,9 +376,12 @@ describe("the writes never get in the enrolment's way", () => {
     // failures are logged and dropped; the enrolment goes out regardless, and
     // no error is shown beside the CTA.
     expect(createMutate).toHaveBeenCalledTimes(1);
-    expect(logged).toHaveBeenCalledTimes(2);
+    expectLogged("error", "[signup-panel] marketing consent write failed Error: consent write exploded");
+    expectLogged(
+      "error",
+      "[signup-panel] gamer photo consent write failed Error: consent write exploded",
+    );
     expect(container.querySelector('[role="alert"]')).toBeNull();
-    logged.mockRestore();
   });
 });
 

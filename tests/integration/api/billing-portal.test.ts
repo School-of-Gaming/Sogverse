@@ -57,6 +57,7 @@ vi.mock("stripe", () => ({
 }));
 
 import { POST } from "@/app/api/parent/billing-portal/route";
+import { expectLogged } from "../../helpers/console";
 
 const CUSTOMER_ID = "11111111-1111-1111-1111-111111111111";
 const SEAT_ID = "44444444-4444-4444-4444-444444444444";
@@ -242,14 +243,13 @@ describe("POST /api/parent/billing-portal", () => {
     mockAuthenticatedCustomer();
     mockResolveSeatStripeCustomerId.mockResolvedValue(null);
     mockSeatPauseIsOverdue.mockResolvedValue(true);
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(portalRequest({ seatId: SEAT_ID }));
 
     expect(response.status).toBe(404);
     expect(mockSeatPauseIsOverdue).not.toHaveBeenCalled();
     expect(mockPortalCreate).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged("error", `[/api/parent/billing-portal] seat ${SEAT_ID} is not the caller's, or has no subscription`);
   });
 
   it("refuses a seat that is not the caller's", async () => {
@@ -259,7 +259,6 @@ describe("POST /api/parent/billing-portal", () => {
     // and both must be refused rather than falling back to the caller's own
     // customer.
     mockResolveSeatStripeCustomerId.mockResolvedValue(null);
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(
       portalRequest({ seatId: SEAT_ID }),
@@ -268,7 +267,7 @@ describe("POST /api/parent/billing-portal", () => {
     expect(response.status).toBe(404);
     expect(mockPortalCreate).not.toHaveBeenCalled();
     expect(mockGetOrCreateStripeCustomer).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged("error", `[/api/parent/billing-portal] seat ${SEAT_ID} is not the caller's, or has no subscription`);
   });
 
   // -- Routing by Stripe customer (the multi-account billing card) --
@@ -293,7 +292,6 @@ describe("POST /api/parent/billing-portal", () => {
   it("refuses a Stripe customer that is not the caller's", async () => {
     mockAuthenticatedCustomer();
     mockOwnsStripeCustomer.mockResolvedValue(false);
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(
       portalRequest({ stripeCustomerId: "cus_someone_else" }),
@@ -301,7 +299,7 @@ describe("POST /api/parent/billing-portal", () => {
 
     expect(response.status).toBe(404);
     expect(mockPortalCreate).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged("error", "[/api/parent/billing-portal] stripe customer cus_someone_else is not the caller's");
   });
 
   // -- Failure --
@@ -318,12 +316,11 @@ describe("POST /api/parent/billing-portal", () => {
   it("answers 502 when Stripe refuses to create the session", async () => {
     mockAuthenticatedCustomer();
     mockPortalCreate.mockRejectedValue(new Error("stripe is down"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(portalRequest());
 
     expect(response.status).toBe(502);
     expect((await response.json()).error).toBe("Failed to open billing portal");
-    spy.mockRestore();
+    expectLogged("error", "[parent/billing-portal] Stripe portal session failed Error: stripe is down");
   });
 });

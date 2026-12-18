@@ -33,6 +33,7 @@ vi.mock("@/lib/supabase/anon", () => ({
 }));
 
 import { signUpProductFor } from "@/lib/sign-up-product.server";
+import { expectLogged } from "../../helpers/console";
 
 /** A product row as the read returns it. */
 function productRow(overrides: Record<string, unknown> = {}) {
@@ -52,7 +53,6 @@ function productRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   mockMaybeSingle.mockResolvedValue({ data: productRow(), error: null });
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -138,12 +138,16 @@ describe("signUpProductFor — names nothing", () => {
     });
 
     expect(await signUpProductFor(`/en/shop/${PRODUCT_ID}`)).toBeUndefined();
-    expect(console.error).toHaveBeenCalled();
+    expectLogged(
+      "error",
+      "[advertised-product] could not read the product { message: 'connection reset' }",
+    );
   });
 
   it("for a read that throws", async () => {
     mockMaybeSingle.mockRejectedValue(new Error("network down"));
 
     expect(await signUpProductFor(`/en/shop/${PRODUCT_ID}`)).toBeUndefined();
+    expectLogged("error", "[advertised-product] could not read the product Error: network down");
   });
 });

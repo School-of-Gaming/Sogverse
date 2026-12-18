@@ -9,6 +9,7 @@ import {
   groupVoiceRoomName,
   isDailyDuplicateRoomError,
 } from "@/lib/daily";
+import { expectLogged } from "../../helpers/console";
 
 describe("buildUserName", () => {
   it("encodes userId|role|displayName with no game slots when no platform is passed", () => {
@@ -227,6 +228,7 @@ describe("getOrCreateDailyRoom", () => {
     expect(result).toEqual(ROOM);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1]?.[1]?.method).toBe("POST");
+    expectLogged("log", `[daily] created room=${ROOM.name}`);
   });
 
   it("falls through to a re-GET when POST loses a duplicate-name race", async () => {
@@ -262,6 +264,10 @@ describe("getOrCreateDailyRoom", () => {
       DailyApiError,
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expectLogged(
+      "error",
+      'Daily.co API error: 500  {"error":"internal-server-error","info":"boom"}',
+    );
   });
 });
 
@@ -270,15 +276,11 @@ describe("expected Daily responses stay out of the error log", () => {
   // response (a lazy-create probe miss, a duplicate-name race, deleting an
   // already-reaped room) must not console.error, so that any Daily error that
   // does reach prod logs is genuinely wrong. Each expected path instead
-  // leaves (at most) the "Created Daily.co room" breadcrumb via console.log.
+  // leaves (at most) the `[daily] created room=` breadcrumb via console.log.
   const originalKey = process.env.DAILY_API_KEY;
-  let errorSpy: ReturnType<typeof vi.spyOn>;
-  let logSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     process.env.DAILY_API_KEY = "test-key";
-    errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -295,8 +297,7 @@ describe("expected Daily responses stay out of the error log", () => {
 
     await getOrCreateDailyRoom({ name: ROOM.name });
 
-    expect(errorSpy).not.toHaveBeenCalled();
-    expect(logSpy).toHaveBeenCalledWith(`[daily] created room=${ROOM.name}`);
+    expectLogged("log", `[daily] created room=${ROOM.name}`);
   });
 
   it("duplicate-name race loser: no error log", async () => {
@@ -312,25 +313,19 @@ describe("expected Daily responses stay out of the error log", () => {
       { status: 200, body: ROOM },
     ]);
 
-    await getOrCreateDailyRoom({ name: ROOM.name });
-
-    expect(errorSpy).not.toHaveBeenCalled();
-    // The loser created nothing — no breadcrumb either.
-    expect(logSpy).not.toHaveBeenCalled();
+    expect(await getOrCreateDailyRoom({ name: ROOM.name })).toEqual(ROOM);
   });
 
   it("getDailyRoom miss: no error log, returns null", async () => {
     mockSequence([{ status: 404, body: { error: "not-found" } }]);
 
     expect(await getDailyRoom("abcd")).toBeNull();
-    expect(errorSpy).not.toHaveBeenCalled();
   });
 
   it("deleting an already-reaped room: no error log (the 404 still throws)", async () => {
     mockSequence([{ status: 404, body: { error: "not-found" } }]);
 
     await expect(deleteDailyRoom("abcd")).rejects.toThrow(DailyApiError);
-    expect(errorSpy).not.toHaveBeenCalled();
   });
 
   it("getDailyRoom logs a non-404 failure (only the miss is quiet)", async () => {
@@ -341,7 +336,10 @@ describe("expected Daily responses stay out of the error log", () => {
     ]);
 
     expect(await getDailyRoom("abcd")).toBeNull();
-    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expectLogged(
+      "error",
+      'Daily.co API error: 500  {"error":"internal-server-error","info":"boom"}',
+    );
   });
 
   it("deleteDailyRoom logs a non-404 failure (only 'already gone' is quiet)", async () => {
@@ -350,7 +348,10 @@ describe("expected Daily responses stay out of the error log", () => {
     ]);
 
     await expect(deleteDailyRoom("abcd")).rejects.toThrow(DailyApiError);
-    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expectLogged(
+      "error",
+      'Daily.co API error: 500  {"error":"internal-server-error","info":"boom"}',
+    );
   });
 
   it("a genuine Daily failure still logs at error level", async () => {
@@ -363,7 +364,10 @@ describe("expected Daily responses stay out of the error log", () => {
       DailyApiError,
     );
     // Exactly one error line — the 500 — while the probe miss stayed quiet.
-    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expectLogged(
+      "error",
+      'Daily.co API error: 500  {"error":"internal-server-error","info":"boom"}',
+    );
   });
 
   it("a genuine 400 on room creation still logs (only the duplicate shape is quiet)", async () => {
@@ -378,7 +382,10 @@ describe("expected Daily responses stay out of the error log", () => {
     await expect(getOrCreateDailyRoom({ name: ROOM.name })).rejects.toThrow(
       DailyApiError,
     );
-    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expectLogged(
+      "error",
+      'Daily.co API error: 400  {"error":"invalid-request-error","info":"invalid exp value"}',
+    );
   });
 });
 

@@ -6,6 +6,7 @@ import type {
   JoinWaitlistResponse,
 } from "@/services/enrollments/enrollments.contracts";
 import { asObject } from "../../helpers/json";
+import { cancelLinkNavigation } from "../../helpers/link-navigation";
 
 /**
  * **Which signup outcomes the panel reports, and what it says about them.**
@@ -356,6 +357,9 @@ beforeEach(() => {
   href = "http://localhost/";
   navigations.length = 0;
 });
+
+// The panel's calls to action are real `<a href>`s.
+beforeEach(cancelLinkNavigation);
 
 describe("a paid signup is a checkout, not an enrolment", () => {
   it("pushes begin_checkout, and pushes it before the document is sent away", () => {

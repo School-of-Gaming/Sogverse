@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 
 import { GET } from "@/app/api/partner/v1/roblox-research/route";
 import { encodeCursor } from "@/lib/api/partner-cursor.server";
@@ -425,7 +426,6 @@ describe("GET /api/partner/v1/roblox-research", () => {
   });
 
   it("answers internal_error, in the envelope, for a gamer with no gamer profile", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const broken = seat(R1, { product_id: P_CAMP, participant_id: GAMER_A });
     db.fetch = postgrestTables({
       ...TABLES,
@@ -435,6 +435,6 @@ describe("GET /api/partner/v1/roblox-research", () => {
 
     expect(response.status).toBe(500);
     expect(body.error.code).toBe("internal_error");
-    expect(consoleError).toHaveBeenCalled();
+    expectLogged("error", "is held by a gamer with no gamer profile");
   });
 });

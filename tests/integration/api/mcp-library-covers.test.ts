@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MCP_TEST_ORIGIN as ORIGIN,
   callTool,
-  mcpRequest,
-  readRpc,
   resultText,
+  rpc,
   type McpToolResult,
 } from "../../helpers/mcp";
+import { expectLogged } from "../../helpers/console";
 import type {
   AdminLibraryArticle,
   AdminLibraryArticleListItem,
@@ -172,7 +172,6 @@ beforeEach(() => {
   mockFindOrCreate.mockReset();
   library.getAdminArticle.mockResolvedValue(ARTICLE);
   library.listPublishedArticles.mockResolvedValue([]);
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -203,6 +202,7 @@ describe("covers as pictures", () => {
     expect(result.isError).toBeUndefined();
     expect(images(result)).toEqual([]);
     expect(resultText(result)).toContain("(the picture could not be loaded)");
+    expectLogged("error", "[mcp] cover clock.jpg answered 404");
   });
 
   it("lists articles without pictures unless asked", async () => {
@@ -298,7 +298,7 @@ describe("list_library_covers", () => {
   it("answers no next page at the end", async () => {
     catalogue.listImages.mockResolvedValue([entry(1)]);
     catalogue.getUsage.mockResolvedValue({});
-    serveBucket({});
+    serveBucket({ [entry(1).path]: await jpeg(1600, 900) });
 
     const result = await tool("list_library_covers");
 
@@ -460,6 +460,7 @@ describe("the uploader", () => {
 
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe("Sogverse could not store the picture. Try uploading it again.");
+    expectLogged("error", "[mcp] picture upload failed: Error: storage exploded: bucket internals");
   });
 
   it("opens the uploader to add covers to the catalogue, ending with the next step and telling a client without views where else to upload", async () => {
@@ -488,15 +489,12 @@ describe("the uploader", () => {
 });
 
 describe("the uploader as an MCP Apps view", () => {
-  const rpc = async (method: string, params: Record<string, unknown> = {}) =>
-    readRpc(await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method, params })));
-
   it("lists the opening tool with its view, and the upload tool as callable by the view alone", async () => {
     const { tools } = z
       .object({
         tools: z.array(z.object({ name: z.string(), _meta: z.record(z.unknown()).optional() })),
       })
-      .parse((await rpc("tools/list")).result);
+      .parse((await rpc(POST, "tools/list")).result);
 
     const uri = "ui://sogverse/picture-uploader-3.html";
     expect(tools.find((t) => t.name === "open_cover_uploader")?._meta).toEqual({
@@ -514,7 +512,7 @@ describe("the uploader as an MCP Apps view", () => {
 
     const listed = z
       .object({ resources: z.array(z.object({ uri: z.string(), mimeType: z.string() })) })
-      .parse((await rpc("resources/list")).result);
+      .parse((await rpc(POST, "resources/list")).result);
     expect(listed.resources).toContainEqual(
       expect.objectContaining({ uri, mimeType: "text/html;profile=mcp-app" }),
     );
@@ -525,7 +523,7 @@ describe("the uploader as an MCP Apps view", () => {
           z.object({ uri: z.string(), mimeType: z.string(), text: z.string(), _meta: z.unknown() }),
         ),
       })
-      .parse((await rpc("resources/read", { uri })).result);
+      .parse((await rpc(POST, "resources/read", { uri })).result);
     expect(read.contents).toHaveLength(1);
     expect(read.contents[0]).toMatchObject({
       uri,

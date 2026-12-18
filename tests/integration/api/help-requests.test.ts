@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { POST } from "@/app/api/help-requests/route";
 import { NextResponse } from "next/server";
+import { expectLogged } from "../../helpers/console";
 
 // --- Mocks ---
 
@@ -410,6 +411,7 @@ describe("POST /api/help-requests", () => {
 
     expect(response.status).toBe(400);
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/help-requests] 23514: help request message must be between");
   });
 
   it("returns a generic 500 and sends no mail when the RPC fails unexpectedly", async () => {
@@ -425,5 +427,6 @@ describe("POST /api/help-requests", () => {
     expect(response.status).toBe(500);
     expect((await response.json()).error).toBe("Internal server error");
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/help-requests] XX000: connection reset");
   });
 });

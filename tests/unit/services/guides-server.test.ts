@@ -16,6 +16,7 @@ import {
   storeGuideFile,
   type StoreGuideFileArgs,
 } from "@/services/guides/guides.server";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * The guide store: what it refuses before anything is stored, the fresh path
@@ -248,8 +249,11 @@ describe("storeGuideFile", () => {
     admin.answerUpload(
       postgrestJson({ statusCode: "413", error: "Payload too large", message: "The object exceeded the maximum allowed size" }, 413),
     );
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
     await expect(store()).rejects.toMatchObject({ status: 500 });
     expect(db.calls).toEqual([]);
+    expectLogged(
+      "error",
+      "[guides] upload failed StorageApiError: The object exceeded the maximum allowed size",
+    );
   });
 });

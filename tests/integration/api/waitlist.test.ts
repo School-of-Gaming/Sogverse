@@ -13,6 +13,7 @@ import {
   serialiseConsent,
 } from "@/lib/consent";
 import { attributionCookie } from "../../mocks/attribution-cookie";
+import { expectLogged } from "../../helpers/console";
 
 // --- Mocks ---
 
@@ -87,6 +88,16 @@ async function settleDeferred(): Promise<void> {
 // read this parent may already make.
 const mockRpc = vi.fn();
 const mockFrom = vi.fn();
+// The mail's holiday-breaks read is answered apart from `mockRpc`, as a club
+// that follows no calendar, so what the tests count and answer on `mockRpc`
+// is the route's own call alone.
+const callerClient = {
+  rpc: (name: string, ...args: unknown[]) =>
+    name === "holiday_breaks_document"
+      ? Promise.resolve({ data: [], error: null })
+      : mockRpc(name, ...args),
+  from: mockFrom,
+};
 
 // --- Fixtures ---
 
@@ -139,7 +150,7 @@ function mockForbidden(role: string) {
       return Promise.resolve({
         user: { id: CUSTOMER_ID },
         profile: { role },
-        supabase: { rpc: mockRpc, from: mockFrom },
+        supabase: callerClient,
       });
     },
   );
@@ -154,7 +165,7 @@ function mockAuthenticatedCustomer() {
       email: "parent@example.test",
       locale: "en",
     },
-    supabase: { rpc: mockRpc, from: mockFrom },
+    supabase: callerClient,
   });
 }
 
@@ -484,6 +495,7 @@ describe("POST /api/waitlist", () => {
     // refusals, and this refusal names raw slugs about a page the reader is no
     // longer looking at.
     expect(res.status).toBe(400);
+    expectLogged("error", "[/api/waitlist] Enrolment conditions were not met");
     expect(data.error).not.toContain("roblox-privacy-policy");
     expect(data.error).not.toContain("requires consent");
     expect(data.code).toBe("consent_documents_required");
@@ -529,17 +541,16 @@ describe("POST /api/waitlist", () => {
       },
       error: null,
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const res = await POST(
       createRequest({ productId: PRODUCT_ID, participantId: GAMER_ID }),
     );
 
     expect(res.status).toBe(500);
+    expectLogged("error", /\[\/api\/waitlist\] join_product_waitlist returned an unexpected shape:[\s\S]*"idempotent"/);
     // Nothing was even deferred, so no mail can arrive later either.
     expect(deferred).toHaveLength(0);
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
-    spy.mockRestore();
   });
 
   // -- RPC error mapping --
@@ -560,6 +571,7 @@ describe("POST /api/waitlist", () => {
     const data = await res.json();
 
     expect(res.status).toBe(400);
+    expectLogged("error", "[/api/waitlist] 23514: waitlist is not enabled for this product");
     expect(data.error).toBe("waitlist is not enabled for this product");
   });
 
@@ -579,6 +591,7 @@ describe("POST /api/waitlist", () => {
     const data = await res.json();
 
     expect(res.status).toBe(400);
+    expectLogged("error", `[/api/waitlist] 23514: customer ${CUSTOMER_ID} is not the parent of gamer`);
     expect(data.error).toContain("is not the parent of gamer");
   });
 
@@ -596,6 +609,7 @@ describe("POST /api/waitlist", () => {
     );
 
     expect(res.status).toBe(403);
+    expectLogged("error", "[/api/waitlist] 42501: Forbidden");
   });
 
   // -- The participant may be the caller --
@@ -653,6 +667,7 @@ describe("POST /api/waitlist", () => {
     const data = await res.json();
 
     expect(res.status).toBe(400);
+    expectLogged("error", `[/api/waitlist] 23514: customer ${CUSTOMER_ID} is not the parent of participant`);
     expect(data.error).toContain("is not the parent of participant");
     expect(mockRpc).toHaveBeenCalledWith("join_product_waitlist", {
       p_product_id: PRODUCT_ID,
@@ -673,6 +688,7 @@ describe("POST /api/waitlist", () => {
     const data = await res.json();
 
     expect(res.status).toBe(400);
+    expectLogged("error", "[/api/waitlist] 23514: this product is not open to parents");
     expect(data.error).toBe("this product is not open to parents");
   });
 
@@ -692,6 +708,7 @@ describe("POST /api/waitlist", () => {
     const data = await res.json();
 
     expect(res.status).toBe(400);
+    expectLogged("error", `[/api/waitlist] P0002: product ${PRODUCT_ID} does not exist`);
     expect(data.error).toContain("does not exist");
   });
 
@@ -879,6 +896,7 @@ describe("POST /api/waitlist", () => {
     );
 
     expect(res.status).toBe(400);
+    expectLogged("error", "[/api/waitlist] 23514: waitlist is not enabled for this product");
     expect(deferred).toHaveLength(0);
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
   });
@@ -887,7 +905,6 @@ describe("POST /api/waitlist", () => {
     mockAuthenticatedCustomer();
     joinsWaitlist();
     mockSendTransactionalEmail.mockRejectedValue(new Error("Brevo 502"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const res = await POST(
       createRequest({ productId: PRODUCT_ID, participantId: GAMER_ID }),
@@ -903,7 +920,10 @@ describe("POST /api/waitlist", () => {
     // The helper swallows its own failure, so the deferred work settles rather
     // than rejecting — which is what makes it safe to hand to `after()` at all.
     await expect(settleDeferred()).resolves.toBeUndefined();
-    spy.mockRestore();
+    expectLogged(
+      "error",
+      /\[product-confirmation email\] send failed[\s\S]*mode: 'waitlist'[\s\S]*Brevo 502/,
+    );
   });
   // ── The waitlist conversion ───────────────────────────────────────
   //
@@ -1313,6 +1333,7 @@ describe("DELETE /api/waitlist", () => {
     );
 
     expect(res.status).toBe(403);
+    expectLogged("error", "[/api/waitlist] 42501: Forbidden");
   });
 
   it("returns 500 without disclosing the message when the RPC shape is unexpected", async () => {
@@ -1325,6 +1346,7 @@ describe("DELETE /api/waitlist", () => {
     const data = await res.json();
 
     expect(res.status).toBe(500);
+    expectLogged("error", /\[\/api\/waitlist\] leave_my_waitlist_spot returned an unexpected shape:[\s\S]*"kind"/);
     // This route doesn't opt into disclosure — unlike the POST above, none of
     // its outcomes are written for a parent to read.
     expect(data.error).toBe("Internal server error");

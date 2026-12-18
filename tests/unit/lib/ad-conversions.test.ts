@@ -16,6 +16,7 @@ import {
 } from "@/lib/ad-identity";
 import { advertisedProductDetails } from "@/lib/marketing-events";
 import { asObject } from "../../helpers/json";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * ============================================================================
@@ -90,7 +91,6 @@ beforeEach(() => {
     .fn<FetchCall>()
     .mockResolvedValue(new Response("{}", { status: 200 }));
   vi.stubGlobal("fetch", fetchMock);
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -278,7 +278,7 @@ describe("reportAdConversion", () => {
     ["Reddit", REDDIT_URL, META_URL],
     ["Meta", META_URL, REDDIT_URL],
   ])("still reports to the other platform when %s fails", async (
-    _label,
+    label,
     failing,
     healthy,
   ) => {
@@ -297,7 +297,10 @@ describe("reportAdConversion", () => {
     ).resolves.toBeUndefined();
 
     expect(eventSentTo(healthy)).toBeDefined();
-    expect(console.error).toHaveBeenCalledTimes(1);
+    expectLogged(
+      "error",
+      `[${label.toLowerCase()}-conversions] could not report the event Error: network down`,
+    );
   });
 
   const EVENT_ID = "3f2b7c1e-9a4d-4e8b-b6c5-0d1e2f3a4b5c";

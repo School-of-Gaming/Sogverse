@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/discord/link/route";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * The `/link-discord` page's confirm button: a Gedu or an admin spending the
@@ -35,7 +36,6 @@ function linkRequest(body: unknown): Request {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.spyOn(console, "error").mockImplementation(() => {});
   mockRpc.mockResolvedValue({ data: "kyle_sog", error: null });
 });
 
@@ -106,6 +106,7 @@ describe("POST /api/discord/link", () => {
 
     expect(response.status).toBe(404);
     expect((await response.json()).code).toBe("DISCORD_LINK_TOKEN_NOT_FOUND");
+    expectLogged("error", "[/api/discord/link] discord link token not found or already used");
   });
 
   it("answers an expired token with its code", async () => {
@@ -119,6 +120,7 @@ describe("POST /api/discord/link", () => {
 
     expect(response.status).toBe(410);
     expect((await response.json()).code).toBe("DISCORD_LINK_TOKEN_EXPIRED");
+    expectLogged("error", "[/api/discord/link] discord link token expired");
   });
 
   it("answers the function's own role refusal as a 403 with no code", async () => {
@@ -132,6 +134,7 @@ describe("POST /api/discord/link", () => {
 
     expect(response.status).toBe(403);
     expect((await response.json()).code).toBeUndefined();
+    expectLogged("error", "[/api/discord/link] 42501: Forbidden");
   });
 
   it("answers any other failure as a generic 500, never the database's message", async () => {
@@ -145,5 +148,6 @@ describe("POST /api/discord/link", () => {
 
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: "Internal server error" });
+    expectLogged("error", "[/api/discord/link] XX000: relation discord_links is broken");
   });
 });

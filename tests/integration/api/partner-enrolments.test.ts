@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 
 import { GET } from "@/app/api/partner/v1/enrolments/route";
 import { encodeCursor } from "@/lib/api/partner-cursor.server";
@@ -459,7 +460,6 @@ describe("GET /api/partner/v1/enrolments", () => {
   });
 
   it("answers internal_error, in the envelope, when a document version is not a date", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     db.fetch = postgrestTables({
       ...TABLES,
       consent_document_versions: filteringTable([
@@ -471,6 +471,6 @@ describe("GET /api/partner/v1/enrolments", () => {
 
     expect(response.status).toBe(500);
     expect(body.error.code).toBe("internal_error");
-    expect(consoleError).toHaveBeenCalled();
+    expectLogged("error", 'roblox-privacy-policy version "v2" is not a YYYY-MM-DD date');
   });
 });

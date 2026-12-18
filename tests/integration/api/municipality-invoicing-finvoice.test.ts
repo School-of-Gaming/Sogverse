@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * The Finvoice export route: one Fennoa customer's month as a file the CFO
@@ -419,6 +420,7 @@ describe("GET /api/admin/municipality-invoicing/finvoice", () => {
     );
 
     expect(response.status).toBe(403);
+    expectLogged("error", "[/api/admin/municipality-invoicing/finvoice] 42501: permission denied");
   });
 
   // -- A quarterly customer --

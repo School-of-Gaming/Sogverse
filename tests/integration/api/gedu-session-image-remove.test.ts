@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
+import { expectLogged } from "../../helpers/console";
 import { DELETE } from "@/app/api/gedu/sessions/images/[id]/route";
 import { isSessionPhotoErrorCode } from "@/services/gedu-sessions/gedu-sessions.contracts";
 
@@ -198,6 +199,7 @@ describe("DELETE /api/gedu/sessions/images/[id]", () => {
     // check exists in front of it.
     expect(mockRemove).not.toHaveBeenCalled();
     expect(mockRpc).toHaveBeenCalledTimes(1);
+    expectLogged("error", "assert_can_delete_session_image refused (42501): Forbidden");
   });
 
   it("answers an unexpected refusal of the check as a removal that did not happen", async () => {
@@ -209,6 +211,7 @@ describe("DELETE /api/gedu/sessions/images/[id]", () => {
       code: "removeFailed",
     });
     expect(mockRemove).not.toHaveBeenCalled();
+    expectLogged("error", "assert_can_delete_session_image refused (XX000): the check itself failed");
   });
 
   it("reports a failed object delete and leaves the row standing", async () => {
@@ -234,6 +237,7 @@ describe("DELETE /api/gedu/sessions/images/[id]", () => {
       "delete_group_session_image",
       expect.anything(),
     );
+    expectLogged("error", `the object for image ${IMAGE_ID} could not be removed: storage exploded`);
   });
 
   it("clears the row on a retry whose object is already gone", async () => {
@@ -266,6 +270,7 @@ describe("DELETE /api/gedu/sessions/images/[id]", () => {
       code: "removeFailed",
     });
     expect(mockRemove).toHaveBeenCalledWith([`${IMAGE_ID}.jpg`]);
+    expectLogged("error", `the object for image ${IMAGE_ID} was removed but its row survives (XX000)`);
   });
 
   it("succeeds when a concurrent remove took the row first", async () => {

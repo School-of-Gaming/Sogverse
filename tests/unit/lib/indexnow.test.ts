@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { PublishedLandingPageSummary } from "@/services/landing-pages/landing-pages.contracts";
 import type { PublishedLibraryArticleSummary } from "@/services/library/library.contracts";
+import { expectLogged } from "../../helpers/console";
 
 // The URL sets are *about* which locale's path each address names, so this
 // file takes the real path builder — and the module it is built on — rather
@@ -76,8 +77,6 @@ function submitted(): string[] {
 beforeEach(() => {
   fetchMock.mockReset().mockResolvedValue(new Response(null, { status: 200 }));
   vi.stubGlobal("fetch", fetchMock);
-  vi.spyOn(console, "info").mockImplementation(() => {});
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -100,23 +99,22 @@ describe("the gate", () => {
     production();
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(indexNowTarget()).toBeNull();
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
     vi.stubEnv("VERCEL_ENV", "");
     expect(indexNowTarget()).toBeNull();
-    expect(console.info).toHaveBeenCalledWith(
-      "[indexnow] skipped: not the production deployment",
-    );
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
   });
 
   it("skips with no key, or one the protocol would refuse, saying so", () => {
     production({ key: "" });
     expect(indexNowTarget()).toBeNull();
+    expectLogged("info", "[indexnow] skipped: INDEXNOW_KEY is unset or not a valid key");
     vi.stubEnv("INDEXNOW_KEY", "short");
     expect(indexNowTarget()).toBeNull();
+    expectLogged("info", "[indexnow] skipped: INDEXNOW_KEY is unset or not a valid key");
     vi.stubEnv("INDEXNOW_KEY", "has spaces and/slashes-in-it");
     expect(indexNowTarget()).toBeNull();
-    expect(console.info).toHaveBeenCalledWith(
-      "[indexnow] skipped: INDEXNOW_KEY is unset or not a valid key",
-    );
+    expectLogged("info", "[indexnow] skipped: INDEXNOW_KEY is unset or not a valid key");
   });
 
   it("reads a key of letters, digits and dashes, trimmed", () => {
@@ -143,6 +141,7 @@ describe("submitting", () => {
       keyLocation: `${SITE}/indexnow-key.txt`,
       urlList: [`${SITE}/a`, `${SITE}/b`],
     });
+    expectLogged("info", "[indexnow] submitted 2 URL(s): 200");
   });
 
   it("sends nothing for no URLs", async () => {
@@ -155,11 +154,12 @@ describe("submitting", () => {
     await expect(
       submitToIndexNow({ key: KEY, siteUrl: SITE }, [`${SITE}/a`]),
     ).resolves.toBeUndefined();
+    expectLogged("error", "[indexnow] the submission of 1 URL(s) was refused: 422");
     fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
     await expect(
       submitToIndexNow({ key: KEY, siteUrl: SITE }, [`${SITE}/a`]),
     ).resolves.toBeUndefined();
-    expect(console.error).toHaveBeenCalledTimes(2);
+    expectLogged("error", "[indexnow] the submission failed: TypeError: fetch failed");
   });
 });
 
@@ -181,7 +181,7 @@ describe("a change and its submission", () => {
 
     await settleAfter();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(console.error).toHaveBeenCalledWith("[indexnow] the submission failed:", expect.any(TypeError));
+    expectLogged("error", "[indexnow] the submission failed: TypeError: fetch failed");
   });
 
   it("does not fail the change when what is live cannot be read, before or after", async () => {
@@ -194,6 +194,8 @@ describe("a change and its submission", () => {
     ).resolves.toBeUndefined();
     expect(change).toHaveBeenCalledTimes(1);
     expect(fetchMock).not.toHaveBeenCalled();
+    expectLogged("error", "[indexnow] test: what was live was not read: Error: read failed");
+    expectLogged("error", "[indexnow] test: nothing was submitted: Error: read failed");
   });
 
   it("lets the change's own refusal through, and submits nothing", async () => {
@@ -221,6 +223,7 @@ describe("a change and its submission", () => {
     expect(change).toHaveBeenCalledTimes(1);
     expect(snapshot).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
   });
 });
 
@@ -307,6 +310,7 @@ describe("a landing page's URLs", () => {
 
     expect(service.publishPage).toHaveBeenCalledWith(PAGE_ID);
     expect(submitted()).toContain(`${SITE}/fi/tutustu/kerhot-espoo`);
+    expectLogged("info", "[indexnow] submitted 6 URL(s): 200");
   });
 
   it("unpublishes through the service, submitting the addresses that went away", async () => {
@@ -324,6 +328,7 @@ describe("a landing page's URLs", () => {
       `${SITE}/fi/tutustu/kerhot-espoo`,
       ...DISCOVER_INDEX,
     ]);
+    expectLogged("info", "[indexnow] submitted 6 URL(s): 200");
   });
 
   it("a failed submission does not fail the publish", async () => {
@@ -335,6 +340,7 @@ describe("a landing page's URLs", () => {
     };
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a stand-in for the two service methods the helper calls
     await expect(publishLandingPage(service as never, PAGE_ID)).resolves.toBeUndefined();
+    expectLogged("error", "[indexnow] the submission failed: TypeError: fetch failed");
   });
 });
 
@@ -435,6 +441,8 @@ describe("a Library article's URLs", () => {
     for (const call of fetchMock.mock.calls) {
       expect(submission(call).urlList).toContain(`${SITE}/en/library/screen-time`);
     }
+    expectLogged("info", "[indexnow] submitted 6 URL(s): 200");
+    expectLogged("info", "[indexnow] submitted 6 URL(s): 200");
   });
 
   it("with the key unset, publishes and submits nothing", async () => {
@@ -449,5 +457,6 @@ describe("a Library article's URLs", () => {
     expect(service.publishArticle).toHaveBeenCalledWith(ARTICLE_ID);
     expect(service.listPublishedArticles).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
+    expectLogged("info", "[indexnow] skipped: INDEXNOW_KEY is unset or not a valid key");
   });
 });

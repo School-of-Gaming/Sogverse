@@ -7,6 +7,7 @@ process.env.NEXT_PUBLIC_SITE_URL = SITE_ORIGIN;
 
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/seat-offers/sweep/route";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * The lazy expiry sweep, called on admin page mount.
@@ -214,24 +215,22 @@ describe("POST /api/admin/seat-offers/sweep", () => {
       error: null,
     });
     mockSendTransactionalEmail.mockRejectedValue(new Error("brevo is down"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(request());
     await settleDeferred();
 
     expect(await response.json()).toEqual({ claimed: 1 });
-    spy.mockRestore();
+    expectLogged("error", /\[seat-offer staff email\] send failed[\s\S]*brevo is down/);
   });
 
   it("answers a generic 500 when the claim returns an unexpected shape", async () => {
     mockAuthenticatedAdmin();
     mockAdminRpc.mockResolvedValue({ data: { nope: true }, error: null });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(request());
 
     expect(response.status).toBe(500);
     expect((await response.json()).error).toBe("Internal server error");
-    spy.mockRestore();
+    expectLogged("error", /\[\/api\/admin\/seat-offers\/sweep\] unhandled failure: ZodError[\s\S]*Expected array, received object/);
   });
 });

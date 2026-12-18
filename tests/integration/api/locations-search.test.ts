@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * A deliberately public route: the educator registration page asks an applicant
@@ -175,25 +176,20 @@ describe("GET /api/locations/search", () => {
   });
 
   it("fails loudly rather than serving a shape the client cannot read", async () => {
-    // The route's own console.error is silenced, not asserted: the point here
-    // is the status, and letting the failure print would make a passing run
-    // look like a broken one.
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     mockRpc.mockResolvedValue({ data: { total: "many" }, error: null });
 
     const response = await GET(searchRequest("?q=lille"));
 
     expect(response.status).toBe(500);
-    logged.mockRestore();
+    expectLogged("error", "[/api/locations/search] unhandled failure: ZodError");
   });
 
   it("surfaces a database failure as a server error, not an empty result", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     mockRpc.mockResolvedValue({ data: null, error: { message: "boom" } });
 
     const response = await GET(searchRequest("?q=lille"));
 
     expect(response.status).toBe(500);
-    logged.mockRestore();
+    expectLogged("error", "[/api/locations/search] unhandled failure: { message: 'boom' }");
   });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
+import { expectLogged } from "../../helpers/console";
 import fiGeduInvoicing from "../../../messages/fi/geduInvoicing.json";
 import {
   GEDU_INVOICING_WORKING_MONTH,
@@ -242,6 +243,7 @@ describe("GET /api/gedu/invoicing/export", () => {
 
     expect(response.status).toBe(500);
     expect(response.headers.get("Content-Disposition")).toBeNull();
+    expectLogged("error", "[/api/gedu/invoicing/export] XX000: the database fell over");
   });
 
   it("maps the guard's refusal off the wire to a 403", async () => {
@@ -256,5 +258,6 @@ describe("GET /api/gedu/invoicing/export", () => {
     const response = await GET(request("?month=2026-05&format=pdf&locale=en"));
 
     expect(response.status).toBe(403);
+    expectLogged("error", "[/api/gedu/invoicing/export] 42501: permission denied");
   });
 });

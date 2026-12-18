@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { PATCH } from "@/app/api/user/locale/route";
 import { SUPPORTED_LOCALES } from "@/lib/constants/locales";
+import { expectLogged } from "../../helpers/console";
 
 // --- Mocks ---
 
@@ -158,6 +159,7 @@ describe("PATCH /api/user/locale", () => {
     const data = await response.json();
 
     expect(response.status).toBe(500);
+    expectLogged("error", "[/api/user/locale] PGRST301: connection error");
     // The driver's message goes to the log, not to the client — this route
     // never opted into disclosure.
     expect(data.error).toBe("Internal server error");
@@ -175,6 +177,7 @@ describe("PATCH /api/user/locale", () => {
     const response = await PATCH(createRequest({ locale: "sv" }));
 
     expect(response.status).toBe(403);
+    expectLogged("error", "[/api/user/locale] 42501: permission denied");
   });
 
   // -- Security: uses authenticated user ID, not request body --

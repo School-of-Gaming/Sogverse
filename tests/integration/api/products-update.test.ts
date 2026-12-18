@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/products/[id]/update/route";
 import { readApiError } from "@/lib/api/json-response";
@@ -719,7 +720,6 @@ describe("POST /api/admin/products/[id]/update", () => {
       data: null,
       error: { code: "23503", message: "violates foreign key constraint" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(updateRequest(), { params });
     const data = await response.json();
@@ -728,7 +728,10 @@ describe("POST /api/admin/products/[id]/update", () => {
     expect(data.error).toContain("no longer available");
     expect(data.error).not.toContain("foreign key");
     expect(mockUserUpdate).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged(
+      "error",
+      "[/api/admin/products/x/update] Something you selected (the location) is no longer available",
+    );
   });
 
   it("passes the RPC's own refusal through, which the product form shows verbatim", async () => {
@@ -737,7 +740,6 @@ describe("POST /api/admin/products/[id]/update", () => {
       data: null,
       error: { code: "P0001", message: "At least one translation is required" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(updateRequest(), { params });
 
@@ -745,7 +747,7 @@ describe("POST /api/admin/products/[id]/update", () => {
     expect((await response.json()).error).toBe(
       "At least one translation is required",
     );
-    spy.mockRestore();
+    expectLogged("error", "[/api/admin/products/x/update] At least one translation is required");
   });
 
   it("keeps the code and the dates of an edit that would strand trial bookings", async () => {
@@ -756,7 +758,6 @@ describe("POST /api/admin/products/[id]/update", () => {
       data: null,
       error: { code: TRIAL_BOOKINGS_OFF_PLAN_SQLSTATE, message },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(updateRequest(), { params });
 
@@ -766,7 +767,7 @@ describe("POST /api/admin/products/[id]/update", () => {
       trialBookingsOffPlanDates(await readApiError(response, "failed")),
     ).toEqual({ upcoming: ["2026-12-14", "2026-12-21"], alreadyRun: ["2026-12-11"] });
     expect(mockUserUpdate).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged("error", `[/api/admin/products/x/update] ${message}`);
   });
 
   it("names the removed entry when the link hits the foreign key", async () => {

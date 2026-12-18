@@ -21,6 +21,7 @@ import {
   EXIF_FIXTURE_GPS_DATE_STAMP,
   plainJpeg,
 } from "../../mocks/exif-jpeg";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * POST /api/chat/images — sending one picture into a chat channel.
@@ -214,6 +215,7 @@ describe("POST /api/chat/images", () => {
 
     expect(response.status).toBe(403);
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/chat/images] 42501: Forbidden");
   });
 
   it("refuses a channel the caller's own policies do not admit, before decoding", async () => {
@@ -229,6 +231,7 @@ describe("POST /api/chat/images", () => {
     expect(response.status).toBe(403);
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", `[/api/chat/images] no readable chat channel ${CHANNEL_ID} for this caller`);
   });
 
   it("reads that channel on the caller's own client, never the admin one", async () => {
@@ -256,6 +259,7 @@ describe("POST /api/chat/images", () => {
     expect(response.status).toBe(403);
     expect(body).toMatchObject({ code: CHAT_LOCKED_SQLSTATE });
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/chat/images] send_chat_image_message refused: You cannot send messages in this chat");
   });
 
   // --- Verification: nothing non-conforming reaches the bucket -------------
@@ -266,6 +270,7 @@ describe("POST /api/chat/images", () => {
     expect(response.status).toBe(400);
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/chat/images] no 'file' field in the form");
   });
 
   it("refuses an upload over the byte cap, before reading its bytes", async () => {
@@ -280,6 +285,10 @@ describe("POST /api/chat/images", () => {
     expect(response.status).toBe(413);
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged(
+      "error",
+      `[/api/chat/images] the upload is ${IMAGE_PURPOSES.chat_image.maxBytes + 1} bytes, over the ${IMAGE_PURPOSES.chat_image.maxBytes} cap`,
+    );
   });
 
   it("refuses raw HEIC by its magic bytes, whatever the form claims", async () => {
@@ -296,6 +305,7 @@ describe("POST /api/chat/images", () => {
     expect(response.status).toBe(415);
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/chat/images] the upload does not begin with a JPEG start-of-image marker");
   });
 
   it("refuses bytes that claim to be a JPEG and will not decode", async () => {
@@ -310,6 +320,7 @@ describe("POST /api/chat/images", () => {
     expect(response.status).toBe(415);
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/chat/images] the upload would not decode past its JPEG marker");
   });
 
   it("refuses a message id that is not a uuid", async () => {
@@ -317,6 +328,7 @@ describe("POST /api/chat/images", () => {
 
     expect(response.status).toBe(400);
     expect(mockRpc).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/chat/images] the form field 'id' did not parse");
   });
 
   it("refuses a channel id that is not a uuid", async () => {
@@ -324,6 +336,7 @@ describe("POST /api/chat/images", () => {
 
     expect(response.status).toBe(400);
     expect(mockRpc).not.toHaveBeenCalled();
+    expectLogged("error", "[/api/chat/images] the form field 'channelId' did not parse");
   });
 
   // --- The happy path: row, then object, then flag --------------------------
@@ -459,6 +472,8 @@ describe("POST /api/chat/images", () => {
       p_id: MESSAGE_ID,
     });
     expect(response.status).toBe(500);
+    expectLogged("error", `[/api/chat/images] storage upload failed for message ${MESSAGE_ID}: { message: 'storage exploded' }`);
+    expectLogged("error", "[/api/chat/images] the image object could not be stored: storage exploded");
   });
 
   it("stops after a failed compensation rather than building machinery for it", async () => {
@@ -477,6 +492,12 @@ describe("POST /api/chat/images", () => {
     // remove control is the repair.
     expect(mockRpc).toHaveBeenCalledTimes(2);
     expect(response.status).toBe(500);
+    expectLogged("error", `[/api/chat/images] storage upload failed for message ${MESSAGE_ID}`);
+    expectLogged(
+      "error",
+      `[/api/chat/images] compensation failed — message ${MESSAGE_ID} survives with no object: { code: 'XX000', message: 'the hide failed too' }`,
+    );
+    expectLogged("error", "[/api/chat/images] the image object could not be stored: storage exploded");
   });
 
   it("fails the whole send when the stored flag cannot be committed", async () => {
@@ -501,6 +522,11 @@ describe("POST /api/chat/images", () => {
       p_id: MESSAGE_ID,
     });
     expect(response.status).toBe(500);
+    expectLogged(
+      "error",
+      `[/api/chat/images] mark_chat_image_stored failed for message ${MESSAGE_ID}: { code: 'XX000', message: 'the mark failed' }`,
+    );
+    expectLogged("error", "[/api/chat/images] the stored image could not be flagged: the mark failed");
   });
 
   it("never reaches a table with the service-role client", async () => {

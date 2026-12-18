@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
 import { PATCH } from "@/app/api/admin/users/[id]/email/route";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * An admin correcting another account's sign-in address, or a username-mode
@@ -388,6 +389,7 @@ describe("PATCH /api/admin/users/[id]/email", () => {
     expect(response.status).toBe(409);
     expect((await response.json()).code).toBe("USERNAME_TAKEN");
     expect(mockProfileUpdate).not.toHaveBeenCalled();
+    expectLogged("error", `user ${TARGET}: taken@gamer.sogverse.internal already belongs to another account`);
   });
 
   it.each([
@@ -443,6 +445,7 @@ describe("PATCH /api/admin/users/[id]/email", () => {
       "auth.updateUserById",
       "rpc.delete_leftover_auth_user",
     ]);
+    expectLogged("error", `user ${TARGET}: ${NEW} already belongs to another account`);
   });
 
   // An auth user with no profile is not another account but a sign-in that
@@ -461,7 +464,6 @@ describe("PATCH /api/admin/users/[id]/email", () => {
         error: { code: "email_exists", message: "already registered" },
       })
       .mockResolvedValueOnce(authUser(NEW, OLD));
-    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const response = await PATCH(...createRequest(TARGET, { email: NEW }));
 
@@ -475,7 +477,7 @@ describe("PATCH /api/admin/users/[id]/email", () => {
       "profiles.update",
     ]);
     expect(mockUpdateUserById.mock.calls.map(([id]) => id)).toEqual([TARGET, TARGET]);
-    spy.mockRestore();
+    expectLogged("warn", `[auth-email] deleted leftover auth user ${leftoverId}, which held an address another write needed`);
   });
 
   it("recognises the duplicate refusal by its prose when the code is missing", async () => {
@@ -490,6 +492,7 @@ describe("PATCH /api/admin/users/[id]/email", () => {
 
     expect(response.status).toBe(409);
     expect(mockProfileUpdate).not.toHaveBeenCalled();
+    expectLogged("error", `user ${TARGET}: ${NEW} already belongs to another account`);
   });
 
   // GoTrue's duplicate check can miss a holder — one signed in only through
@@ -509,7 +512,6 @@ describe("PATCH /api/admin/users/[id]/email", () => {
     mockUpdateUserById
       .mockResolvedValueOnce(GOTRUE_GENERIC)
       .mockResolvedValueOnce(authUser(NEW, OLD));
-    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const response = await PATCH(...createRequest(TARGET, { email: NEW }));
 
@@ -522,7 +524,7 @@ describe("PATCH /api/admin/users/[id]/email", () => {
       "auth.getUserById",
       "profiles.update",
     ]);
-    spy.mockRestore();
+    expectLogged("warn", `[auth-email] deleted leftover auth user ${leftoverId}, which held an address another write needed`);
   });
 
   it("refuses with 409 and its code when a generic auth failure hid an account holding the address", async () => {
@@ -530,7 +532,6 @@ describe("PATCH /api/admin/users/[id]/email", () => {
     mockAdmin({ email: OLD });
     mockGetUserById.mockResolvedValueOnce(authUser(OLD));
     mockUpdateUserById.mockResolvedValue(GOTRUE_GENERIC);
-    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const response = await PATCH(...createRequest(TARGET, { email: NEW }));
 
@@ -543,14 +544,17 @@ describe("PATCH /api/admin/users/[id]/email", () => {
       "rpc.auth_user_for_email",
     ]);
     expect(mockProfileUpdate).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged(
+      "warn",
+      `[auth-email] GoTrue failed a write to an address auth user ${holderId} holds (code unexpected_failure, status 500: Error updating user); reporting the address as taken`,
+    );
+    expectLogged("error", `user ${TARGET}: ${NEW} already belongs to another account`);
   });
 
   it("fails without touching profiles when the auth write fails and nobody holds the address", async () => {
     mockAdmin({ email: OLD });
     mockGetUserById.mockResolvedValueOnce(authUser(OLD));
     mockUpdateUserById.mockResolvedValue(GOTRUE_GENERIC);
-    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH(...createRequest(TARGET, { email: NEW }));
 
@@ -558,10 +562,7 @@ describe("PATCH /api/admin/users/[id]/email", () => {
     expect((await response.json()).code).toBeUndefined();
     // GoTrue's code and status reach the log, so the next unexpected failure
     // can be told apart from this one.
-    expect(String(logged.mock.calls[0]?.[0])).toContain(
-      "Error updating user (code unexpected_failure, status 500)",
-    );
-    logged.mockRestore();
+    expectLogged("error", "Error updating user (code unexpected_failure, status 500)");
     expect(calls).toEqual([
       "auth.getUserById",
       "auth.updateUserById",
@@ -583,6 +584,7 @@ describe("PATCH /api/admin/users/[id]/email", () => {
 
     expect(response.status).toBe(500);
     expect(mockProfileUpdate).not.toHaveBeenCalled();
+    expectLogged("error", `user ${TARGET}: auth.users holds ${NEW} but auth.identities does not`);
   });
 
   it("fails when the auth write cannot be verified, leaving profiles untouched", async () => {
@@ -596,6 +598,7 @@ describe("PATCH /api/admin/users/[id]/email", () => {
 
     expect(response.status).toBe(500);
     expect(mockProfileUpdate).not.toHaveBeenCalled();
+    expectLogged("error", `user ${TARGET}: auth write landed but could not be verified`);
   });
 
   it("reports a profiles failure after the auth move as a server error", async () => {
@@ -609,6 +612,7 @@ describe("PATCH /api/admin/users/[id]/email", () => {
     const response = await PATCH(...createRequest(TARGET, { email: NEW }));
 
     expect(response.status).toBe(500);
+    expectLogged("error", `user ${TARGET}: auth moved to ${NEW} but profiles.email did not (connection reset)`);
   });
 
   // -- Idempotence --
@@ -634,6 +638,7 @@ describe("PATCH /api/admin/users/[id]/email", () => {
     expect(response.status).toBe(500);
     expect(mockUpdateUserById).not.toHaveBeenCalled();
     expect(mockProfileUpdate).not.toHaveBeenCalled();
+    expectLogged("error", `user ${TARGET}: auth.users holds ${NEW} but auth.identities does not`);
   });
 
   it("writes nothing when both halves already hold the address", async () => {

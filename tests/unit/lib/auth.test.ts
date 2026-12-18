@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
+import { expectLogged } from "../../helpers/console";
 
 // requireRole verifies identity via `supabase.auth.getClaims()` (local ES256
 // JWKS verification — see docs/architecture/performance.md) and derives the user id from
@@ -262,6 +263,10 @@ describe("readSessionProvenance", () => {
       expect(
         await readSessionProvenance({ claims: CLAIMS, cookies: cookieHolding(marker) }),
       ).toBe("own");
+      expectLogged(
+        "error",
+        "readSessionProvenance: marker validation failed Error: PIN_COOKIE_SECRET is not set",
+      );
     } finally {
       process.env.PIN_COOKIE_SECRET = secret;
     }

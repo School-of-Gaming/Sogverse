@@ -76,6 +76,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { GET } from "@/app/api/team/photos/[userId]/route";
+import { expectLogged } from "../../helpers/console";
 
 function photoRequest(
   userId: string,
@@ -154,6 +155,7 @@ describe("GET /api/team/photos/[userId]", () => {
     );
 
     expect(response.status).toBe(404);
+    expectLogged("error", `public team photo for ${USER_ID} is not a JPEG`);
   });
 
   it("never echoes a stored type that is not a JPEG", async () => {
@@ -186,6 +188,7 @@ describe("GET /api/team/photos/[userId]", () => {
     expect(mockDownload).toHaveBeenCalledWith(`${USER_ID}/4b1f.svg`);
 
     expect(response.status).toBe(404);
+    expectLogged("error", `public team photo for ${USER_ID} is not a JPEG`);
     expect(response.headers.get("Content-Type")).not.toBe("image/svg+xml");
   });
 
@@ -215,20 +218,22 @@ describe("GET /api/team/photos/[userId]", () => {
       const response = await GET(...photoRequest(USER_ID, query));
 
       expect(response.status).toBe(404);
+      expectLogged("error", `no photo version asked for ${USER_ID}`);
       expect(response.headers.get("Cache-Control")).toBeNull();
       expect(mockList).not.toHaveBeenCalled();
     },
   );
 
   it.each([
-    ["a replaced photo's", `?v=${versionOf(USER_ID, "0a9e.jpg")}`],
-    ["an invented", "?v=0123456789abcdef"],
+    ["a replaced photo's", versionOf(USER_ID, "0a9e.jpg")],
+    ["an invented", "0123456789abcdef"],
   ])(
     "answers 404 for %s version, without downloading the current photo",
-    async (_label, query) => {
-      const response = await GET(...photoRequest(USER_ID, query));
+    async (_label, version) => {
+      const response = await GET(...photoRequest(USER_ID, `?v=${version}`));
 
       expect(response.status).toBe(404);
+      expectLogged("error", `public team photo for ${USER_ID} is not at version ${version}`);
       expect(response.headers.get("Cache-Control")).toBeNull();
       expect(mockDownload).not.toHaveBeenCalled();
     },
@@ -242,6 +247,7 @@ describe("GET /api/team/photos/[userId]", () => {
     const response = await GET(...photoRequest(USER_ID));
 
     expect(response.status).toBe(404);
+    expectLogged("error", `no public team photo for ${USER_ID}`);
     expect(mockDownload).not.toHaveBeenCalled();
     expect(response.headers.get("Cache-Control")).toBeNull();
   });
@@ -252,6 +258,7 @@ describe("GET /api/team/photos/[userId]", () => {
     const response = await GET(...photoRequest(USER_ID));
 
     expect(response.status).toBe(404);
+    expectLogged("error", `no public team photo for ${USER_ID}`);
   });
 
   it("ignores a folder entry, which is no object", async () => {
@@ -263,6 +270,7 @@ describe("GET /api/team/photos/[userId]", () => {
     const response = await GET(...photoRequest(USER_ID));
 
     expect(response.status).toBe(404);
+    expectLogged("error", `no public team photo for ${USER_ID}`);
     expect(mockDownload).not.toHaveBeenCalled();
   });
 
@@ -272,6 +280,7 @@ describe("GET /api/team/photos/[userId]", () => {
     const response = await GET(...photoRequest(USER_ID));
 
     expect(response.status).toBe(404);
+    expectLogged("error", `public team photo for ${USER_ID} not readable: Object not found`);
   });
 
   it("refuses an id that is not an id without touching storage", async () => {

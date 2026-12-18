@@ -8,6 +8,7 @@ import {
 import { CONSENT_COOKIE_NAME, serialiseConsent } from "@/lib/consent";
 import { advertisedProductDetails } from "@/lib/marketing-events";
 import { asObject } from "../../helpers/json";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * ============================================================================
@@ -196,7 +197,6 @@ beforeEach(() => {
     .fn<FetchCall>()
     .mockResolvedValue(new Response("{}", { status: 200 }));
   vi.stubGlobal("fetch", fetchMock);
-  vi.spyOn(console, "error").mockImplementation(() => {});
   mockGetClaims.mockReset();
   mockProfileRead.mockReset();
   mockAdvertisedProductFor.mockReset().mockResolvedValue(PRODUCT);
@@ -338,6 +338,7 @@ describe("POST /api/page-events — every refusal is a silent 204", () => {
 
     await send(PAGE_VIEW);
     expect(fetchMock).not.toHaveBeenCalled();
+    expectLogged("error", "[page-events] could not report the event { message: 'down' }");
 
     // Claims that fail to verify are not an anonymous visitor either.
     mockGetClaims.mockResolvedValue({ data: null, error: new Error("bad jwt") });

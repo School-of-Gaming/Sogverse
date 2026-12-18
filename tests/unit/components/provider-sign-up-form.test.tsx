@@ -86,6 +86,7 @@ import { ProviderSignUpForm } from "@/components/auth/provider-sign-up-form";
 import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { localizeInternalPath } from "@/lib/navigation/locale-path";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
+import { expectLogged } from "../../helpers/console";
 
 const CANCEL_ACTION = "/api/auth/sign-up/cancel";
 
@@ -392,15 +393,14 @@ describe("ProviderSignUpForm", () => {
 
     it("of any other kind re-enables and shows the translated try-again line, never the route's English", async () => {
       refusedWith(500);
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const { view, submitButton } = await submitParent();
-      consoleError.mockRestore();
 
       expect(view.container.textContent).toContain("failed");
       expect(view.container.textContent).not.toContain("Refused in English");
       expect(submitButton().disabled).toBe(false);
       expect(mockCompleteSignIn).not.toHaveBeenCalled();
+      expectLogged("error", "[provider-sign-up-form] sign-up refused: 500 Refused in English");
     });
   });
 

@@ -21,6 +21,7 @@ import { UserMarketingCard } from "@/components/admin/user-marketing-card";
 import { SettingsSectionContent } from "@/components/settings/settings-section-content";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { createMockProfile } from "../../mocks/supabase";
+import { expectLogged } from "../../helpers/console";
 import type { UtmTag } from "@/lib/utm";
 import type { MarketingConsent, MarketingConsentType, Profile } from "@/types";
 
@@ -412,6 +413,10 @@ describe("the marketing preferences group", () => {
     // The edit is local and the failed write left it alone, so Save again
     // re-attempts exactly the consent that is still outstanding.
     expect(lynxBox().checked).toBe(true);
+    expectLogged(
+      "error",
+      "[settings] profile save failed: Error: new row violates row-level security policy",
+    );
   });
 
   it("shows the same sentence, not the database's English, when the profile write itself fails", async () => {
@@ -421,7 +426,6 @@ describe("the marketing preferences group", () => {
       message: 'new row for relation "profiles" violates check constraint',
       code: "23514",
     });
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     renderSettings();
 
     fireEvent.click(saveButton());
@@ -432,7 +436,8 @@ describe("the marketing preferences group", () => {
       "raw Postgres English reached the page",
     ).toBeNull();
     expect(setConsentAsync).not.toHaveBeenCalled();
-    consoleError.mockRestore();
+    const [, failure] = expectLogged("error", "[settings] profile save failed:");
+    expect(failure).toMatchObject({ code: "23514" });
   });
 
   it("compares against the saved answer, so a landed write is not sent again", async () => {

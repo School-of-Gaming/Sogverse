@@ -24,6 +24,7 @@ vi.mock("@/services/family/family.server", () => ({
 }));
 
 import { GET } from "@/app/api/family/list/route";
+import { expectLogged } from "../../helpers/console";
 
 const CUSTOMER_ID = "11111111-1111-1111-1111-111111111111";
 const GAMER_ID = "22222222-2222-2222-2222-222222222222";
@@ -160,12 +161,11 @@ describe("GET /api/family/list", () => {
   it("answers a generic 500 when the resolver fails", async () => {
     mockAuthenticatedAs("customer", CUSTOMER_ID);
     mockResolveFamily.mockRejectedValue(new Error("pg: connection reset"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await GET(listRequest());
 
     expect(response.status).toBe(500);
     expect((await response.json()).error).toBe("Internal server error");
-    spy.mockRestore();
+    expectLogged("error", "[/api/family/list] unhandled failure: Error: pg: connection reset");
   });
 });

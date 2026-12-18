@@ -66,7 +66,6 @@ beforeEach(() => {
   // The refusal cases never reach Slack — reset so each case starts from its
   // own answer.
   mockFetch.mockReset();
-  vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-test-token");
   signedInAs("admin");
   mockFetch.mockResolvedValueOnce(

@@ -36,6 +36,7 @@ import {
   createFetchStubbedClient,
   postgrestJson,
 } from "../../mocks/postgrest-fetch";
+import { expectLogged } from "../../helpers/console";
 
 const messages = {
   gedu: enGedu,
@@ -621,6 +622,7 @@ describe("gedu product page — writing a note", () => {
       ).toBeTruthy(),
     );
     expect(screen.queryByText("Forbidden")).toBeNull();
+    expectLogged("error", "[gamer-flair-dialog] save failed: { message: 'Forbidden', code: '42501'");
     // The dialog stays open on a failure, with Save live again: the draft is
     // still in the box and reopening the page is the fix.
     expect(
@@ -824,7 +826,7 @@ describe("gedu product page — writing the creation", () => {
     // still needs doing. Both writes are idempotent replaces, so a retry that
     // re-sent the landed half would be harmless — but it would also restamp a
     // row nobody edited, which is the reason the dialog remembers instead.
-    setCreations.mockRejectedValueOnce(new Error(""));
+    setCreations.mockRejectedValueOnce(new Error("creations write failed"));
 
     renderPage("consumer_club");
     fireEvent.click(flairButton("Oskar"));
@@ -840,6 +842,7 @@ describe("gedu product page — writing the creation", () => {
         flairDialog().getByText(messages.memberFlair.saveFailed),
       ).toBeTruthy(),
     );
+    expectLogged("error", "[gamer-flair-dialog] save failed: Error: creations write failed");
     expect(setNote).toHaveBeenCalledTimes(1);
 
     fireEvent.click(flairDialog().getByRole("button", { name: "Save" }));
@@ -855,7 +858,7 @@ describe("gedu product page — writing the creation", () => {
     // again — so a note corrected after a partial failure is silently
     // discarded, the dialog closes, and nothing errors. Comparing against the
     // value that actually landed cannot make that mistake.
-    setCreations.mockRejectedValueOnce(new Error(""));
+    setCreations.mockRejectedValueOnce(new Error("creations write failed"));
 
     renderPage("consumer_club");
     fireEvent.click(flairButton("Oskar"));
@@ -871,6 +874,7 @@ describe("gedu product page — writing the creation", () => {
         flairDialog().getByText(messages.memberFlair.saveFailed),
       ).toBeTruthy(),
     );
+    expectLogged("error", "[gamer-flair-dialog] save failed: Error: creations write failed");
     expect(setNote).toHaveBeenCalledTimes(1);
 
     // The note landed; now it is rewritten, and the second Save has to carry

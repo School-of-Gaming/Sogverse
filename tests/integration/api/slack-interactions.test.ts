@@ -1,5 +1,6 @@
 import { createHash, createHmac, generateKeyPairSync, verify } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 
 /**
@@ -180,7 +181,6 @@ function buttonUrl(body: { blocks: unknown[] }): string {
 beforeEach(() => {
   vi.clearAllMocks();
   deferred.length = 0;
-  vi.spyOn(console, "error").mockImplementation(() => {});
   mockFetch.mockImplementation(async (url: unknown) => answerFetch(String(url)));
   mockInsert.mockResolvedValue({ error: null });
   mockLinkedAdmin.mockResolvedValue({
@@ -314,6 +314,7 @@ describe("POST /api/slack/interactions — the link command", () => {
     expect(sent[0].body.text).toContain("couldn't create a link");
     expect(JSON.stringify(sent[0].body)).not.toContain("secret database detail");
     expect(JSON.stringify(sent[0].body)).not.toContain("link-slack");
+    expectLogged("error", "Slack link token error: { message: 'secret database detail' }");
   });
 
   it("never posts anywhere but Slack's own hooks host", async () => {
@@ -325,6 +326,7 @@ describe("POST /api/slack/interactions — the link command", () => {
     const { sent } = await run(slackRequest(body));
 
     expect(sent).toHaveLength(0);
+    expectLogged("error", "Slack response_url refused: SlackApiError: invalid_response_url");
   });
 });
 
@@ -386,7 +388,6 @@ describe("POST /api/slack/interactions — Accept", () => {
       { code: "23514", message: "gedu x can no longer substitute on group y on z" },
       "can no longer take this session",
     ],
-    [{ code: "XX000", message: "boom" }, "Something went wrong"],
   ])("answers a refusal with its own line (%o)", async (error, line) => {
     mockRpc.mockResolvedValue({ data: null, error });
 
@@ -399,12 +400,26 @@ describe("POST /api/slack/interactions — Accept", () => {
     expect(JSON.stringify(sent[0].body)).not.toContain(error.message);
   });
 
+  it("answers a refusal it does not recognise with a generic line, and logs it", async () => {
+    mockRpc.mockResolvedValue({ data: null, error: { code: "XX000", message: "boom" } });
+
+    const { sent } = await run(slackRequest(acceptBody()));
+
+    expect(mockDrain).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body.response_type).toBe("ephemeral");
+    expect(sent[0].body.text).toContain("Something went wrong");
+    expect(JSON.stringify(sent[0].body)).not.toContain("boom");
+    expectLogged("error", "Slack accept error: { code: 'XX000', message: 'boom' }");
+  });
+
   it("tells the presser nothing when the sync after an approval fails", async () => {
     mockDrain.mockRejectedValue(new Error("claim failed"));
 
     const { sent } = await run(slackRequest(acceptBody()));
 
     expect(sent).toHaveLength(0);
+    expectLogged("error", "Slack accept: notification sync failed: Error: claim failed");
   });
 
   it("answers a press on the preview's Accept as a preview, and touches nothing", async () => {
@@ -607,6 +622,10 @@ describe("POST /api/slack/interactions — the feedback command", () => {
     expect(mockInsert).not.toHaveBeenCalled();
     const reply = sent.find((request) => request.url === RESPONSE_URL);
     expect(reply?.body.text).toContain("couldn't open the feedback form");
+    expectLogged(
+      "error",
+      /Slack feedback: the form did not open:[\s\S]*canceling statement due to statement timeout/,
+    );
   });
 
   it("says the form did not open when Slack refuses it, never why", async () => {
@@ -621,6 +640,7 @@ describe("POST /api/slack/interactions — the feedback command", () => {
     const reply = sent.find((request) => request.url === RESPONSE_URL);
     expect(reply?.body.text).toContain("couldn't open the feedback form");
     expect(JSON.stringify(reply?.body)).not.toContain("expired_trigger_id");
+    expectLogged("error", "Slack feedback: the form did not open: SlackApiError: expired_trigger_id");
   });
 });
 
@@ -739,7 +759,7 @@ describe("POST /api/slack/interactions — the feedback form", () => {
     expect(json).toContain("Email search finds nobody");
     expect(json).toContain("Searched for a parent by email.");
     expect(json).not.toContain("Validation Failed");
-    expect(console.error).toHaveBeenCalled();
+    expectLogged("error", "Slack feedback: not filed: GitHubApiError: GitHub API 422: Validation Failed");
   });
 
   it("files nothing where the GitHub App is not configured, and says so to the reporter", async () => {
@@ -750,6 +770,7 @@ describe("POST /api/slack/interactions — the feedback form", () => {
     expect(sent.filter((request) => request.url.includes("api.github.com"))).toHaveLength(0);
     expect(sentTo(sent, "chat.postMessage")).toHaveLength(0);
     expect(JSON.stringify(sentTo(sent, "chat.postEphemeral")[0].body)).toContain("wasn't filed");
+    expectLogged("error", "Slack feedback: not filed: Error: The GitHub App is not configured");
   });
 
   it("keeps a form with a blank summary open, with the field marked", async () => {

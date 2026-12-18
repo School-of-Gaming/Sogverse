@@ -125,6 +125,7 @@ import { mintPendingSignUp } from "@/lib/pending-sign-up";
 import { CONSENT_COOKIE_NAME } from "@/lib/consent";
 import { REGISTRATION_CONSENT_DOCUMENTS } from "@/lib/constants/consent-documents";
 import { ROUTES } from "@/lib/constants/routes";
+import { expectLogged } from "../../helpers/console";
 import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 
 const USER_ID = "77777777-7777-4777-8777-777777777777";
@@ -347,12 +348,11 @@ describe("POST /api/auth/sign-up", () => {
 
     it("answers a failed read 500 and keeps the cookie for a retry", async () => {
       mockSignUpState.mockResolvedValue({ data: null, error: { message: "down" } });
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const response = await request(parentBody);
-      consoleError.mockRestore();
 
       expect(response.status).toBe(500);
+      expectLogged("error", "[auth/sign-up] could not read the pending sign-up { message: 'down' }");
       expect(response.cookies.get(PENDING_COOKIE)).toBeUndefined();
       expectNothingCreated();
     });
@@ -560,12 +560,11 @@ describe("POST /api/auth/sign-up", () => {
 
     it("answers anything else 500, keeping both the row and the cookie for a retry", async () => {
       mockCreateParent.mockResolvedValue({ data: null, error: { code: "23514" } });
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const response = await request(parentBody);
-      consoleError.mockRestore();
 
       expect(response.status).toBe(500);
+      expectLogged("error", "could not create the account for 77777777-7777-4777-8777-777777777777 { code: '23514' }");
       expect(mockDeleteRow).not.toHaveBeenCalled();
       expect(mockGenerateLink).not.toHaveBeenCalled();
       expect(response.cookies.get(PENDING_COOKIE)).toBeUndefined();
@@ -582,19 +581,20 @@ describe("POST /api/auth/sign-up", () => {
             data: { properties: null },
             error: { message: "down" },
           }),
+        "down",
       ],
       [
         "the verification",
         () => mockVerifyOtp.mockResolvedValue({ data: {}, error: { message: "expired" } }),
+        "expired",
       ],
-    ])("answers a failure of %s 500 ACCOUNT_CREATED_SIGN_IN_FAILED", async (_label, fail) => {
+    ])("answers a failure of %s 500 ACCOUNT_CREATED_SIGN_IN_FAILED", async (_label, fail, reason) => {
       fail();
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const response = await request(parentBody);
-      consoleError.mockRestore();
 
       expect(response.status).toBe(500);
+      expectLogged("error", `created, but no session { message: '${reason}' }`);
       expect((await response.json()).code).toBe("ACCOUNT_CREATED_SIGN_IN_FAILED");
       expect(mockCreateParent).toHaveBeenCalledTimes(1);
       expect(mockDeleteRow).not.toHaveBeenCalled();
@@ -611,12 +611,11 @@ describe("POST /api/auth/sign-up", () => {
         },
         error: null,
       });
-      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
       const response = await request(parentBody);
-      consoleError.mockRestore();
 
       expect(response.status).toBe(500);
+      expectLogged("error", "created, but no session Error: the link was minted for 88888888-8888-4888-8888-888888888888");
       expect((await response.json()).code).toBe("ACCOUNT_CREATED_SIGN_IN_FAILED");
       expect(calls.at(-1)).toBe("generateLink");
       expect(mockVerifyOtp).not.toHaveBeenCalled();

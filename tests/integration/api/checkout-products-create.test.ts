@@ -17,6 +17,7 @@ import {
   consentForPurposes,
   serialiseConsent,
 } from "@/lib/consent";
+import { expectLogged } from "../../helpers/console";
 
 // The route builds every absolute URL it emits — the Stripe redirects, the
 // metadata links a Stripe Workflow drops into Slack, and the confirmation
@@ -923,6 +924,7 @@ describe("POST /api/checkout/products/create", () => {
 
     expect(res.status).toBe(409);
     expect(data.error).toBe("duplicate open seat");
+    expectLogged("error", "[/api/checkout/products/create] 23505: duplicate open seat");
   });
 
   it("returns 400 when the RPC errors with another code", async () => {
@@ -935,6 +937,7 @@ describe("POST /api/checkout/products/create", () => {
 
     const res = await POST(createRequest(VALID_BODY));
     expect(res.status).toBe(400);
+    expectLogged("error", "[/api/checkout/products/create] 23514: check_violation: not parent of gamer");
   });
 
   it("does not disclose the consent refusal, and answers with a code instead", async () => {
@@ -962,6 +965,7 @@ describe("POST /api/checkout/products/create", () => {
     // The code is what the panel acts on — it refetches the product so the new
     // document appears and the retry is a different request.
     expect(data.code).toBe("consent_documents_required");
+    expectLogged("error", "[/api/checkout/products/create] Enrolment conditions were not met");
   });
 
   // ── Single-payment redirect path ──────────────────────────────────
@@ -1099,6 +1103,7 @@ describe("POST /api/checkout/products/create", () => {
     // create_booking is the only RPC this route makes: validation wrote
     // nothing, so there is nothing to unwind.
     expect(mockAdminRpc).toHaveBeenCalledTimes(1);
+    expectLogged("error", "[/api/checkout/products/create] Product is not sold in eur");
   });
 
   it("reports a server fault plainly when anything in the checkout block throws", async () => {
@@ -1129,6 +1134,8 @@ describe("POST /api/checkout/products/create", () => {
     // misleading status a Postgres error code would otherwise be mapped to.
     expect(res.status).toBe(500);
     expect(data.error).not.toContain("statement timeout");
+    expectLogged("error", "[checkout/products] checkout failed: Error: canceling statement due to statement timeout");
+    expectLogged("error", "[/api/checkout/products/create] Could not start checkout");
   });
 
   it("answers 500 without leaking Stripe's text when the session call fails", async () => {
@@ -1155,6 +1162,9 @@ describe("POST /api/checkout/products/create", () => {
 
     expect(res.status).toBe(500);
     expect(data.error).not.toContain("No such customer");
+    // The server log keeps the Stripe text the response withholds.
+    expectLogged("error", "[checkout/products] checkout failed: Error: No such customer: cus_missing");
+    expectLogged("error", "[/api/checkout/products/create] Could not start checkout");
   });
 
   it("returns 502 when Stripe returns a session without a URL", async () => {
@@ -1176,6 +1186,7 @@ describe("POST /api/checkout/products/create", () => {
     expect(res.status).toBe(502);
     expect(data.error).toBe("Stripe did not return a Checkout URL");
     expect(mockAdminRpc).toHaveBeenCalledTimes(1);
+    expectLogged("error", "[/api/checkout/products/create] Stripe did not return a Checkout URL");
   });
 
   // ── Subscription path — always Stripe Checkout ────────────────────
@@ -1376,6 +1387,7 @@ describe("POST /api/checkout/products/create", () => {
     expect(data.error).toBe("Product is not sold in eur");
     expect(mockStripeSessionCreate).not.toHaveBeenCalled();
     expect(mockAdminRpc).toHaveBeenCalledTimes(1);
+    expectLogged("error", "[/api/checkout/products/create] Product is not sold in eur");
   });
 
   // ── Deferred billing on a club that has not started ───────────────
@@ -1722,6 +1734,8 @@ describe("POST /api/checkout/products/create", () => {
       }),
     );
     expect(res.status).toBe(500);
+    expectLogged("error", /create_booking returned an unexpected shape:[\s\S]*"seat_id"/);
+    expectLogged("error", "[/api/checkout/products/create] Failed to start checkout");
   });
 
   it("returns 500 when RPC returns external_active without a seat_id", async () => {
@@ -1741,6 +1755,8 @@ describe("POST /api/checkout/products/create", () => {
       }),
     );
     expect(res.status).toBe(500);
+    expectLogged("error", /create_booking returned an unexpected shape:[\s\S]*"seat_id"/);
+    expectLogged("error", "[/api/checkout/products/create] Failed to start checkout");
   });
 
   describe("the booking and its Session", () => {
@@ -1820,6 +1836,8 @@ describe("POST /api/checkout/products/create", () => {
       const res = await POST(createRequest(VALID_BODY));
       expect(res.status).toBe(500);
       expect((await res.json()).checkoutUrl).toBeUndefined();
+      expectLogged("error", "[checkout/products] checkout failed: { message: 'write failed' }");
+      expectLogged("error", "[/api/checkout/products/create] Could not start checkout");
     });
 
     it("expires every Session still open for the seat, then opens the new one", async () => {
@@ -1853,6 +1871,7 @@ describe("POST /api/checkout/products/create", () => {
       expect(res.status).toBe(409);
       expect((await res.json()).code).toBe("checkout_already_paid");
       expect(mockStripeSessionCreate).not.toHaveBeenCalled();
+      expectLogged("error", "[/api/checkout/products/create] This booking's payment is already going through");
     });
 
     it("carries on when the earlier Session expired by itself", async () => {
@@ -1873,6 +1892,8 @@ describe("POST /api/checkout/products/create", () => {
       const res = await POST(createRequest(VALID_BODY));
       expect(res.status).toBe(500);
       expect(mockStripeSessionCreate).not.toHaveBeenCalled();
+      expectLogged("error", "[checkout/products] checkout failed: Error: Stripe is down");
+      expectLogged("error", "[/api/checkout/products/create] Could not start checkout");
     });
 
     it("touches no Session on the free path", async () => {
@@ -1911,6 +1932,8 @@ describe("POST /api/checkout/products/create", () => {
     const res = await POST(createRequest(VALID_BODY));
     expect(res.status).toBe(500);
     expect(mockStripeSessionCreate).not.toHaveBeenCalled();
+    expectLogged("error", /create_booking returned an unexpected shape:[\s\S]*Invalid discriminator value/);
+    expectLogged("error", "[/api/checkout/products/create] Failed to start checkout");
   });
 
   // ── redirect URLs ─────────────────────────────────────────────────
@@ -2108,6 +2131,10 @@ describe("POST /api/checkout/products/create", () => {
           p_customer_id: CUSTOMER_ID,
         }),
       );
+      expectLogged(
+        "error",
+        `[/api/checkout/products/create] 23514: customer ${CUSTOMER_ID} is not the parent of participant ${otherAdult}`,
+      );
     });
 
     it("relays the RPC's audience refusal on a gamers-only product", async () => {
@@ -2133,6 +2160,7 @@ describe("POST /api/checkout/products/create", () => {
 
       expect(res.status).toBe(400);
       expect(data.error).toBe("this product is not open to parents");
+      expectLogged("error", "[/api/checkout/products/create] 23514: this product is not open to parents");
     });
 
     it("names the payer in the Stripe subscription description on a self seat", async () => {
@@ -2467,7 +2495,6 @@ describe("POST /api/checkout/products/create", () => {
         error: null,
       });
       mockSendTransactionalEmail.mockRejectedValue(new Error("Brevo 502"));
-      const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
       const res = await POST(freeSignupRequest());
 
@@ -2481,7 +2508,8 @@ describe("POST /api/checkout/products/create", () => {
       // The helper swallows its own failure, so the deferred work settles rather
       // than rejecting — which is what makes it safe to hand to `after()` at all.
       await expect(settleDeferred()).resolves.toBeUndefined();
-      spy.mockRestore();
+      expect(mockSendTransactionalEmail).toHaveBeenCalledTimes(1);
+      expectLogged("error", /\[product-confirmation email\] send failed[\s\S]*Brevo 502/);
     });
   });
 
@@ -2533,6 +2561,7 @@ describe("POST /api/checkout/products/create", () => {
       expect(res.status).toBe(400);
       expect(data.code).toBe("trial_session_required");
       expect(mockAdminRpc).not.toHaveBeenCalled();
+      expectLogged("error", "[/api/checkout/products/create] A trial booking names the session it is for");
     });
 
     it("refuses a session date that is not a calendar date", async () => {
@@ -2627,6 +2656,7 @@ describe("POST /api/checkout/products/create", () => {
       expect(data.code).toBe(code);
       expect(data.error).not.toContain(PRODUCT_ID);
       expect(data.error).not.toContain(GAMER_ID);
+      expectLogged("error", `[/api/checkout/products/create] ${data.error}`);
     });
 
     it("leaves the same refusal on any other product as the database wrote it", async () => {
@@ -2644,6 +2674,7 @@ describe("POST /api/checkout/products/create", () => {
       expect(res.status).toBe(409);
       expect(data.error).toBe(message);
       expect(data.code).not.toBe("trial_already_booked");
+      expectLogged("error", `[/api/checkout/products/create] 23505: ${message}`);
     });
 
     // A free trial is not a registration for the thing itself, so it is reported as a trial started and never as an enrolment.

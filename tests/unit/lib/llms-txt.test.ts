@@ -1,4 +1,5 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 
 // The real wrapped navigation, not the setup's link-rendering stub: the Pages
@@ -148,13 +149,12 @@ describe("/llms.txt", () => {
   });
 
   it("leaves the articles out, and keeps the rest, when the Library cannot be read", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     mockListPublishedArticles.mockRejectedValueOnce(new Error("down"));
     const without = await (await GET()).text();
-    quiet.mockRestore();
 
     expect(without).not.toContain("## Library");
     expect(without).toContain(`(${BASE}/en/library)`);
+    expectLogged("error", "[llms.txt] the live Library articles were not read: Error: down");
   });
 
   it("lists each live landing page at the address an English reader is sent to", () => {
@@ -171,13 +171,12 @@ describe("/llms.txt", () => {
   });
 
   it("leaves the landing pages out, and keeps the rest, when they cannot be read", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     mockListPublishedLandingPages.mockRejectedValueOnce(new Error("down"));
     const without = await (await GET()).text();
-    quiet.mockRestore();
 
     expect(without).not.toContain("## Featured pages");
     expect(without).toContain("## Library");
+    expectLogged("error", "[llms.txt] the live landing pages were not read: Error: down");
   });
 
   it("lists each indexed locale's home URL and no Klingon one", () => {

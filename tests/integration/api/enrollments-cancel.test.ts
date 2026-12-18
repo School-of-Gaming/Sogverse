@@ -34,6 +34,7 @@ vi.mock("stripe", () => ({
 }));
 
 import { POST } from "@/app/api/enrollments/cancel/route";
+import { expectLogged, expectLoggedEvent } from "../../helpers/console";
 
 const CUSTOMER_ID = "11111111-1111-1111-1111-111111111111";
 const PRODUCT_ID = "22222222-2222-2222-2222-222222222222";
@@ -171,7 +172,6 @@ describe("POST /api/enrollments/cancel", () => {
       data: { kind: "ended", product_id: PRODUCT_ID },
       error: null,
     });
-    const info = vi.spyOn(console, "info").mockImplementation(() => {});
 
     const res = await POST(
       cancelRequest({
@@ -189,14 +189,12 @@ describe("POST /api/enrollments/cancel", () => {
       p_comment: "Moved on to football",
     });
     expect(mockPortalCreate).not.toHaveBeenCalled();
-    const line = JSON.parse(String(info.mock.calls[0][0]));
-    expect(line).toMatchObject({
+    expect(expectLoggedEvent("info", "parent_cancel_enrolment")).toMatchObject({
       event: "parent_cancel_enrolment",
       customer_id: CUSTOMER_ID,
       product_id: PRODUCT_ID,
       enrollment_id: ENROLLMENT_ID,
     });
-    info.mockRestore();
   });
 
   it("passes an absent reason and comment as absent", async () => {
@@ -205,7 +203,6 @@ describe("POST /api/enrollments/cancel", () => {
       data: { kind: "ended", product_id: PRODUCT_ID },
       error: null,
     });
-    vi.spyOn(console, "info").mockImplementation(() => {});
 
     await POST(cancelRequest({ enrollmentId: ENROLLMENT_ID }));
 
@@ -214,6 +211,7 @@ describe("POST /api/enrollments/cancel", () => {
       p_reason: undefined,
       p_comment: undefined,
     });
+    expectLoggedEvent("info", "parent_cancel_enrolment");
   });
 
   // -- Subscription --
@@ -291,11 +289,11 @@ describe("POST /api/enrollments/cancel", () => {
       error: null,
     });
     mockPortalCreate.mockRejectedValue(new Error("stripe down"));
-    vi.spyOn(console, "error").mockImplementation(() => {});
 
     const res = await POST(cancelRequest({ enrollmentId: ENROLLMENT_ID }));
 
     expect(res.status).toBe(502);
+    expectLogged("error", "[enrollments/cancel] Stripe portal session failed Error: stripe down");
   });
 
   // -- Refusals --
@@ -322,17 +320,13 @@ describe("POST /api/enrollments/cancel", () => {
       data: { kind: "booking_cancelled", product_id: "prod-1" },
       error: null,
     });
-    const spy = vi.spyOn(console, "info").mockImplementation(() => undefined);
 
     const res = await POST(cancelRequest({ enrollmentId: ENROLLMENT_ID }));
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ kind: "booking_cancelled" });
-    expect(spy).toHaveBeenCalledWith(
-      expect.stringContaining("parent_cancel_trial_booking"),
-    );
+    expectLoggedEvent("info", "parent_cancel_trial_booking");
     expect(mockPortalCreate).not.toHaveBeenCalled();
-    spy.mockRestore();
   });
 
   it("answers an enrollment with no live seat as not_active", async () => {
@@ -351,10 +345,10 @@ describe("POST /api/enrollments/cancel", () => {
   it("returns 500 when the RPC answers an unexpected shape", async () => {
     mockAuthenticatedCustomer();
     mockRpc.mockResolvedValue({ data: { kind: "weird" }, error: null });
-    vi.spyOn(console, "error").mockImplementation(() => {});
 
     const res = await POST(cancelRequest({ enrollmentId: ENROLLMENT_ID }));
 
     expect(res.status).toBe(500);
+    expectLogged("error", "[/api/enrollments/cancel] cancel_my_enrollment returned an unexpected shape");
   });
 });

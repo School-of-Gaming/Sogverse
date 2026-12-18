@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
+import { expectLogged } from "../../helpers/console";
 
 // The highest-value public route on the surface: it creates an account, with no
 // session in play, from a body a stranger controls. There is no wrong-role case
@@ -664,27 +665,25 @@ describe("POST /api/gedu/register", () => {
 
   it("succeeds when the send throws, and keeps the account", async () => {
     mockSendTransactionalEmail.mockRejectedValue(new Error("Brevo 502"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ userId: NEW_USER_ID });
     expect(mockDeleteUser).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged("error", "[gedu/register] welcome email failed Error: Brevo 502");
   });
 
   it("sends nothing when the account creation failed and the sign-in was rolled back", async () => {
     mockRpc.mockResolvedValue({
       error: { code: "23514", message: "check constraint" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     await POST(registerRequest(validBody));
 
     expect(mockDeleteUser).toHaveBeenCalledWith(NEW_USER_ID);
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged("error", "[gedu/register] create_gedu failed { code: '23514'");
   });
 
   // -- Failure --
@@ -694,7 +693,6 @@ describe("POST /api/gedu/register", () => {
       data: null,
       error: { message: "A user with this email address has already been registered" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
     const data = await response.json();
@@ -706,7 +704,10 @@ describe("POST /api/gedu/register", () => {
       p_email: validBody.email,
     });
     expect(mockDeleteUser).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expectLogged(
+      "error",
+      /\[gedu\/register\] createUser failed[\s\S]*A user with this email address has already been registered/,
+    );
   });
 
   it("replaces a leftover sign-in holding the address with a fresh one, never adopting it", async () => {
@@ -721,7 +722,6 @@ describe("POST /api/gedu/register", () => {
         error: null,
       });
     mockLeftoverDelete.mockResolvedValue({ data: LEFTOVER_ID, error: null });
-    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
 
@@ -732,7 +732,7 @@ describe("POST /api/gedu/register", () => {
       "create_gedu",
       expect.objectContaining({ p_user_id: NEW_USER_ID }),
     );
-    spy.mockRestore();
+    expectLogged("warn", `[auth-email] deleted leftover auth user ${LEFTOVER_ID}`);
   });
 
   it("answers 500 without echoing database text, and deletes the orphaned auth user", async () => {
@@ -742,7 +742,6 @@ describe("POST /api/gedu/register", () => {
         message: 'new row for relation "profiles" violates check constraint "profiles_phone_check"',
       },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
     const data = await response.json();
@@ -750,6 +749,6 @@ describe("POST /api/gedu/register", () => {
     expect(response.status).toBe(500);
     expect(data.error).not.toContain("check constraint");
     expect(mockDeleteUser).toHaveBeenCalledWith(NEW_USER_ID);
-    spy.mockRestore();
+    expectLogged("error", /\[gedu\/register\] create_gedu failed[\s\S]*profiles_phone_check/);
   });
 });

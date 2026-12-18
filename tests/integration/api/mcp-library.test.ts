@@ -5,6 +5,7 @@ import {
   callTool,
   resultText,
 } from "../../helpers/mcp";
+import { expectLogged } from "../../helpers/console";
 import type {
   AdminLibraryArticle,
   AdminLibraryArticleListItem,
@@ -426,7 +427,6 @@ describe("writing", () => {
   });
 
   it("does not quote a fault meant for a developer", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     library.setArticleCategory.mockRejectedValue(dbError("PGRST301", "JWT expired"));
 
     const result = await tool("set_library_article_category", {
@@ -436,8 +436,7 @@ describe("writing", () => {
 
     expect(result.isError).toBe(true);
     expect(resultText(result)).not.toContain("JWT");
-    expect(log).toHaveBeenCalled();
-    log.mockRestore();
+    expectLogged("error", "[mcp] library tool failed: Error: JWT expired");
   });
 
   it("sets the category, or clears it with null", async () => {
@@ -488,6 +487,7 @@ describe("publishing", () => {
       .mockResolvedValueOnce(publishedAs(["en"]));
 
     const result = await tool("publish_library_article", { articleId: ID });
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
 
     expect(library.publishArticle).toHaveBeenCalledWith(ID);
     expect(result.structuredContent).toEqual({
@@ -510,6 +510,7 @@ describe("publishing", () => {
       .mockResolvedValueOnce(publishedAs(["en", "sv"]));
 
     const result = await tool("publish_library_article", { articleId: ID });
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
 
     expect(result.structuredContent).toEqual({
       articleId: ID,
@@ -529,6 +530,7 @@ describe("publishing", () => {
     );
 
     const result = await tool("publish_library_article", { articleId: ID });
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
 
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe("The article cannot be published without a category");
@@ -538,6 +540,7 @@ describe("publishing", () => {
     library.unpublishArticle.mockResolvedValue(undefined);
 
     const result = await tool("unpublish_library_article", { articleId: ID });
+    expectLogged("info", "[indexnow] skipped: not the production deployment");
 
     expect(library.unpublishArticle).toHaveBeenCalledWith(ID);
     expect(result.structuredContent).toEqual({ articleId: ID, wasLive: true, live: false });

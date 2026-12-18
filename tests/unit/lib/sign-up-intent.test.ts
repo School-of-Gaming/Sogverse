@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
  * ============================================================================
@@ -42,10 +42,7 @@ vi.mock("@/lib/supabase/anon", () => ({
 
 import { resolveSignUpIntent } from "@/lib/sign-up-intent.server";
 import { signUpTargetFrom } from "@/lib/sign-up-target";
-
-beforeEach(() => {
-  vi.spyOn(console, "error").mockImplementation(() => {});
-});
+import { expectLogged } from "../../helpers/console";
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -157,5 +154,6 @@ describe("resolveSignUpIntent — decided by the row", () => {
     mockMaybeSingle.mockResolvedValue({ data: null, error: { message: "boom" } });
 
     expect(await resolveSignUpIntent(`/en/shop/${PRODUCT_ID}`)).toBeNull();
+    expectLogged("error", "[sign-up-intent] could not resolve the sign-up intent { message: 'boom' }");
   });
 });

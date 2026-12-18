@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { expectLogged } from "../../helpers/console";
 
 import { GET as getProducts } from "@/app/api/partner/v1/products/route";
 import { GET as getFamilies } from "@/app/api/partner/v1/families/route";
@@ -164,6 +165,7 @@ describe("the Lynx Educate partner API", () => {
       expect(response.status).toBe(500);
       const body = await response.json();
       expect(body.error.code).toBe("server_misconfigured");
+      expectLogged("error", "LYNX_PARTNER_API_KEY is not configured");
     });
 
     it.each(cases)("%s answers 401 with no Authorization header", async (_path, route) => {
@@ -332,6 +334,7 @@ describe("the Lynx Educate partner API", () => {
       vi.stubEnv("LYNX_PARTNER_API_KEY", "");
       const response = await catchAll.GET(partnerRequest("v1/lessons"));
       expect(response.status).toBe(500);
+      expectLogged("error", "LYNX_PARTNER_API_KEY is not configured");
     });
 
     it("forbids caching the refusal", async () => {

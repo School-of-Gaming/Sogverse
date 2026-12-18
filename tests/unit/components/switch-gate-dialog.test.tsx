@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -20,6 +20,7 @@ import {
   SWITCH_SIGN_OUT_REQUIRED,
   type SwitchAccountErrorCode,
 } from "@/services/family/family.contracts";
+import { expectLogged } from "../../helpers/console";
 
 const messages = { family: enFamily, common: enCommon, pin: enPin };
 
@@ -150,15 +151,8 @@ function refusal(code: SwitchAccountErrorCode) {
   return new SwitchAccountError("refused", 403, code);
 }
 
-let consoleError: ReturnType<typeof vi.spyOn>;
-
 beforeEach(() => {
   onClose.mockClear();
-  consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-});
-
-afterEach(() => {
-  consoleError.mockRestore();
 });
 
 describe("SwitchGateBody — the PIN gate", () => {
@@ -235,7 +229,7 @@ describe("SwitchGateBody — the PIN gate", () => {
     });
     // The server's own words go to the console, never to a family who may be
     // reading the product in another language.
-    expect(consoleError).toHaveBeenCalled();
+    expectLogged("error", "[switch-gate] account switch failed: Error: boom");
   });
 
   it("drops the pad when the route says this session has to sign out instead", async () => {

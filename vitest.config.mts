@@ -52,6 +52,10 @@ export default defineConfig({
           name: "dom",
           environment: "jsdom",
           setupFiles: ["./tests/setup.ts"],
+          // The setup's console guard checks after every test that nothing
+          // was left unasserted, and "stack" runs that hook after the file's
+          // own teardown, so it also sees what the teardown logged.
+          sequence: { hooks: "stack" },
           env,
           include: roots.map((root) => `${root}/**/*.{test,spec}.tsx`),
           globals: true,
@@ -86,6 +90,8 @@ export default defineConfig({
           name: "node",
           environment: "node",
           setupFiles: ["./tests/setup.ts"],
+          // As in the dom project: the console guard's check runs last.
+          sequence: { hooks: "stack" },
           env,
           include: roots.map((root) => `${root}/**/*.{test,spec}.ts`),
           globals: true,

@@ -1,4 +1,8 @@
 import { vi } from "vitest";
+import { installConsoleGuard } from "./helpers/console";
+
+// Console output is asserted or it fails the test (tests/CLAUDE.md).
+installConsoleGuard();
 
 // jsdom implements no layout, so it ships no `ResizeObserver` at all — a
 // component that measures itself throws on mount rather than measuring
@@ -69,7 +73,19 @@ vi.mock("@/i18n/navigation", async () => {
   }
 
   return {
-    Link: ({ href, ...props }: { href: Href } & Record<string, unknown>) =>
+    // The flags that steer the router (`scroll`, `prefetch`, `replace`,
+    // `shallow`) are the real `Link`'s to consume and never reach its anchor,
+    // so the stub drops them too: spread onto an `<a>`, React rejects a
+    // boolean as an attribute. `locale` stays on the anchor, where a test
+    // reads which language a link opens in.
+    Link: ({
+      href,
+      scroll: _scroll,
+      prefetch: _prefetch,
+      replace: _replace,
+      shallow: _shallow,
+      ...props
+    }: { href: Href } & Record<string, unknown>) =>
       // Props first, `href` last: React emits attributes in key order, and
       // the real `Link` puts `class` before `href` — a test asserting on
       // rendered HTML should not have to know which mock produced it.

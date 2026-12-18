@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { MCP_TEST_ORIGIN as ORIGIN, mcpRequest as rpc, readRpc } from "../../helpers/mcp";
+import { MCP_TEST_ORIGIN as ORIGIN, mcpRequest, readRpc, rpc } from "../../helpers/mcp";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * The MCP endpoint end to end inside the process: the real gate, the real
@@ -61,7 +62,7 @@ afterEach(() => {
 
 describe("/api/mcp", () => {
   it("answers an unauthenticated initialize with the 401 a client discovers from", async () => {
-    const response = await POST(rpc({ jsonrpc: "2.0", id: 1, method: "initialize" }, null));
+    const response = await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize" }, null));
 
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toContain(
@@ -72,7 +73,7 @@ describe("/api/mcp", () => {
   it("refuses a non-admin's grant with a 403", async () => {
     signedInAs("customer");
 
-    const response = await POST(rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+    const response = await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
 
     expect(response.status).toBe(403);
   });
@@ -80,7 +81,7 @@ describe("/api/mcp", () => {
   it("refuses a first-party session token with a 401", async () => {
     signedInAs("admin", { client_id: undefined });
 
-    const response = await POST(rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+    const response = await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
 
     expect(response.status).toBe(401);
   });
@@ -90,14 +91,14 @@ describe("/api/mcp", () => {
     // an error as it does for every other refusal.
     mockGetClaims.mockRejectedValue(new Error("JWT has expired"));
 
-    const response = await POST(rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+    const response = await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
 
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toContain("resource_metadata=");
   });
 
   it("gates GET as well", async () => {
-    const response = await GET(rpc(null, null, "GET"));
+    const response = await GET(mcpRequest(null, null, "GET"));
 
     expect(response.status).toBe(401);
   });
@@ -106,7 +107,7 @@ describe("/api/mcp", () => {
     signedInAs("admin");
 
     const response = await POST(
-      rpc({
+      mcpRequest({
         jsonrpc: "2.0",
         id: 1,
         method: "initialize",
@@ -121,14 +122,13 @@ describe("/api/mcp", () => {
     expect(response.status).toBe(200);
     const body = await readRpc(response);
     expect(body.result).toMatchObject({ serverInfo: { name: "sogverse" } });
+    expectLogged("info", "[mcp] initialize");
   });
 
   it("lists every tool, each stating its annotations", async () => {
     signedInAs("admin");
 
-    const body = await readRpc(
-      await POST(rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" })),
-    );
+    const body = await rpc(POST, "tools/list");
 
     const tools = z
       .object({
@@ -195,16 +195,7 @@ describe("/api/mcp", () => {
   it("answers whoami with the admin, the client, the server and the expiry", async () => {
     signedInAs("admin");
 
-    const body = await readRpc(
-      await POST(
-        rpc({
-          jsonrpc: "2.0",
-          id: 3,
-          method: "tools/call",
-          params: { name: "whoami", arguments: {} },
-        }),
-      ),
-    );
+    const body = await rpc(POST, "tools/call", { name: "whoami", arguments: {} });
 
     expect(body.result).toMatchObject({
       structuredContent: {

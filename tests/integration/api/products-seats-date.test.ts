@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectLoggedEvent } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/products/[id]/seats/[seatId]/date/route";
 
@@ -72,7 +73,6 @@ beforeEach(() => {
     },
     error: null,
   });
-  vi.spyOn(console, "info").mockImplementation(() => undefined);
 });
 
 describe("POST /api/admin/products/[id]/seats/[seatId]/date", () => {
@@ -141,6 +141,13 @@ describe("POST /api/admin/products/[id]/seats/[seatId]/date", () => {
       p_seat_id: SEAT_ID,
       p_session_date: "2027-01-19",
     });
+    expect(expectLoggedEvent("info", "admin_move_dated_seat")).toMatchObject({
+      admin_id: "admin-user-id",
+      product_id: PRODUCT_ID,
+      seat_id: SEAT_ID,
+      session_date: "2027-01-19",
+      result: { kind: "moved", seat_id: NEW_SEAT_ID },
+    });
   });
 
   it("answers a press that found the booking already on the date", async () => {
@@ -153,6 +160,10 @@ describe("POST /api/admin/products/[id]/seats/[seatId]/date", () => {
     const response = await POST(postRequest(move), { params });
 
     expect(response.status).toBe(200);
+    expect(expectLoggedEvent("info", "admin_move_dated_seat")).toMatchObject({
+      seat_id: SEAT_ID,
+      result: { kind: "noop" },
+    });
   });
 
   it("says which gate refused the new date", async () => {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { SITE_HOST, SITE_ORIGIN } from "../../mocks/site-origin";
 import { NO_AD_ACCOUNT, type AdAccount } from "@/lib/ad-identity";
 import {
@@ -129,7 +130,6 @@ beforeEach(() => {
     .fn<FetchCall>()
     .mockResolvedValue(new Response("{}", { status: 200 }));
   vi.stubGlobal("fetch", fetchMock);
-  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -325,7 +325,6 @@ describe("reportRedditConversion — the request", () => {
     expect(sent).not.toContain("358401234567");
     expect(sent).not.toContain("virtanen");
     expect(sent).not.toContain("espoo");
-    expect(console.error).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -528,10 +527,9 @@ describe("reportRedditConversion — failure", () => {
       reportRedditConversion(request(), LEAD, PARENT),
     ).resolves.toBeUndefined();
 
-    expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining("[reddit-conversions]"),
-      401,
-      expect.stringContaining("Unauthorized"),
+    expectLogged(
+      "error",
+      '[reddit-conversions] Reddit refused the event 401 {"error":{"message":"Unauthorized"}}',
     );
   });
 
@@ -542,10 +540,7 @@ describe("reportRedditConversion — failure", () => {
       reportRedditConversion(request(), LEAD, PARENT),
     ).resolves.toBeUndefined();
 
-    expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining("[reddit-conversions]"),
-      expect.any(Error),
-    );
+    expectLogged("error", "[reddit-conversions] could not report the event Error: network down");
   });
 });
 

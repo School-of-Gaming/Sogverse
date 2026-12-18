@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_ORIGIN } from "../../../mocks/site-origin";
+import { expectLogged } from "../../../helpers/console";
 import type {
   SnapshotDm,
   SnapshotNotification,
@@ -254,8 +255,6 @@ let messageCounter = 0;
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
-  // The drain logs each failed job; the cases that fail one assert on the outbox.
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
   db.base = null;
   db.notification = null;
   db.dms.clear();
@@ -391,6 +390,7 @@ describe("drainSubstitutionNotifications", () => {
     expect(db.dms.size).toBe(0);
     expect(slack.postSlackBlocks).toHaveBeenCalledTimes(1);
     expect(db.outbox.get(SNAPSHOT_IDS.request)).toMatchObject({ due: false, lastError: expect.stringContaining("Internal") });
+    expectLogged("error", `Substitution notification sync failed for ${SNAPSHOT_IDS.request}: DiscordApiError: Internal`);
 
     // The retry sends it.
     await drain();
@@ -418,6 +418,7 @@ describe("drainSubstitutionNotifications", () => {
     discord.editDiscordMessage.mockRejectedValueOnce(new DiscordApiError(500, null, "Internal"));
     expect(await drain()).toMatchObject({ failed: 1 });
     expect(db.notification?.drawn_state).toBe("open");
+    expectLogged("error", `Substitution notification sync failed for ${SNAPSHOT_IDS.request}: DiscordApiError: Internal`);
 
     await drain();
     expect(db.notification?.drawn_state).toBe("past");
@@ -480,6 +481,7 @@ describe("drainSubstitutionNotifications", () => {
         accepted_dm_claimed_at: null,
         accepted_dm_sent_at: null,
       });
+      expectLogged("error", `Substitution notification sync failed for ${SNAPSHOT_IDS.request}: DiscordApiError: Bad gateway`);
 
       await drain();
       expect(db.dms.get(SNAPSHOT_IDS.aino)?.accepted_dm_sent_at).toEqual(expect.any(String));
@@ -595,6 +597,7 @@ describe("drainSubstitutionNotifications", () => {
       });
       expect(await drain()).toMatchObject({ failed: 1 });
       expect(db.notification).toMatchObject({ requester_dm_claimed_at: null, requester_dm_sent_at: null });
+      expectLogged("error", `Substitution notification sync failed for ${SNAPSHOT_IDS.request}: DiscordApiError: Bad gateway`);
 
       discord.sendDiscordChannelMessage.mockImplementation(async () => `msg-${++messageCounter}`);
       await drain();

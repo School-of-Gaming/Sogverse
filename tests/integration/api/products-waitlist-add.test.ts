@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectLogged, expectLoggedEvent } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/products/[id]/waitlist/route";
 import { getString } from "../../helpers/json";
@@ -83,6 +84,7 @@ describe("POST /api/admin/products/[id]/waitlist", () => {
     rpcFails("42501", "Forbidden");
     const response = await POST(createRequest(VALID), { params });
     expect(response.status).toBe(403);
+    expectLogged("error", "[/api/admin/products/x/waitlist] 42501: Forbidden");
   });
 
   it("returns 400 when the body names no date", async () => {
@@ -108,6 +110,7 @@ describe("POST /api/admin/products/[id]/waitlist", () => {
     rpcFails("P0002", "product does not exist");
     const response = await POST(createRequest(VALID), { params });
     expect(response.status).toBe(404);
+    expectLogged("error", "[/api/admin/products/x/waitlist] P0002: product does not exist");
   });
 
   it("happy path: calls the RPC with the URL product and answers the place it filed", async () => {
@@ -121,6 +124,14 @@ describe("POST /api/admin/products/[id]/waitlist", () => {
       p_participant_id: GAMER_ID,
       p_session_date: DATE,
     });
+    expect(expectLoggedEvent("info", "admin_add_to_waitlist")).toMatchObject({
+      admin_id: "admin-user-id",
+      product_id: PRODUCT_ID,
+      participant_id: GAMER_ID,
+      session_date: DATE,
+      customer_id: PARENT_ID,
+      waitlist_entry_id: ENTRY_ID,
+    });
   });
 
   it("returns 500 when the RPC result does not match its contract", async () => {
@@ -128,6 +139,8 @@ describe("POST /api/admin/products/[id]/waitlist", () => {
     mockRpc.mockResolvedValue({ data: { unexpected: true }, error: null });
     const response = await POST(createRequest(VALID), { params });
     expect(response.status).toBe(500);
+    expectLogged("error", "admin_add_to_waitlist returned an unexpected shape:");
+    expectLogged("error", "[/api/admin/products/x/waitlist] Failed to add to the waitlist");
   });
 
   it("answers a gamer already waiting with 409 saying so", async () => {

@@ -68,6 +68,7 @@ vi.mock("@/components/locations/home-location-field", () => ({
 
 import { RegisterForm } from "@/components/auth/register-form";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
+import { expectLogged } from "../../helpers/console";
 
 const mockFetch = vi.fn();
 
@@ -380,7 +381,6 @@ describe("RegisterForm", () => {
         status: 400,
       }),
     );
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const form = renderForm();
 
     await form.submit();
@@ -388,21 +388,26 @@ describe("RegisterForm", () => {
     expect(form.container.textContent).toContain("register.failed");
     expect(form.container.textContent).not.toContain("could not be registered");
     expect(form.button().disabled).toBe(false);
-    consoleError.mockRestore();
+    expectLogged(
+      "error",
+      "[register-form] registration refused: 400 That email could not be registered.",
+    );
   });
 
   it("re-enables and unfreezes when the sign-in that follows fails", async () => {
     mockSupabaseClient.auth.signInWithPassword.mockResolvedValue({
       error: { message: "Invalid login credentials" },
     });
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const form = renderForm();
 
     await form.submit();
 
     expect(form.container.textContent).toContain("signInAfterRegisterFailed");
     expect(form.container.textContent).not.toContain("Invalid login credentials");
-    consoleError.mockRestore();
+    expectLogged(
+      "error",
+      "[register-form] sign-in after registration failed: { message: 'Invalid login credentials' }",
+    );
     expect(mockUnfreezeAuthState).toHaveBeenCalled();
     expect(form.button().disabled).toBe(false);
     expect(mockCompleteSignIn).not.toHaveBeenCalled();

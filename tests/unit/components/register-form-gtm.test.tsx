@@ -76,6 +76,7 @@ vi.mock("@/lib/gtm-sign-up", () => ({
 import { RegisterForm } from "@/components/auth/register-form";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
+import { expectLogged } from "../../helpers/console";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -203,6 +204,7 @@ describe("a parent account that now exists", () => {
     const form = renderForm();
 
     await form.submit();
+    expectLogged("error", "[register-form] registration refused: 400 nope");
     await form.submit();
 
     const ids = mockFetch.mock.calls.map(
@@ -236,6 +238,10 @@ describe("a parent account that now exists", () => {
     // report retracted here would undercount every registration whose sign-in
     // hiccupped, and the event does not claim a session.
     expect(pushed).toHaveBeenCalledTimes(1);
+    expectLogged(
+      "error",
+      "[register-form] sign-in after registration failed: { message: 'Invalid login credentials' }",
+    );
   });
 });
 

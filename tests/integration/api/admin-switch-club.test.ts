@@ -14,6 +14,7 @@ import {
 } from "@/app/api/admin/products/[id]/seats/[seatId]/switch/route";
 import { switchClubCommitResponse } from "@/services/enrollments/switch-club.contracts";
 import { asString } from "../../helpers/json";
+import { expectLogged, expectLoggedEvent } from "../../helpers/console";
 
 /**
  * The admin club switch: one path, two handlers, and the one route on the
@@ -327,6 +328,22 @@ function commitRequest(body: unknown): Request {
   );
 }
 
+/** The attempt line, then the database step's failure with the code it gave. */
+function expectSwitchDbFailed(code: string): void {
+  expectLoggedEvent("info", "admin_switch_club_attempt");
+  expect(expectLoggedEvent("error", "admin_switch_club_db_failed")).toMatchObject({
+    seat_id: SEAT_ID,
+    stripe_subscription_id: SUB_ID,
+    code,
+  });
+}
+
+/** The attempt line, then the switch's own: the money and the seat both moved. */
+function expectSwitched(): void {
+  expectLoggedEvent("info", "admin_switch_club_attempt");
+  expectLoggedEvent("info", "admin_switch_club");
+}
+
 const commitBody = {
   targetProductId: TARGET_PRODUCT_ID,
   // The dialog's default placement: leave the seat in the target's unassigned
@@ -373,8 +390,6 @@ beforeEach(() => {
     },
     error: null,
   });
-  vi.spyOn(console, "info").mockImplementation(() => undefined);
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
 describe("GET …/seats/[seatId]/switch — the check", () => {
@@ -585,6 +600,7 @@ describe("GET …/seats/[seatId]/switch — the check", () => {
     const response = await GET(checkRequest(), { params });
 
     expect(response.status).toBe(404);
+    expectLogged("error", `seats/${SEAT_ID}/switch] Seat not found on this product`);
   });
 
   it("refuses a single item billed for more than one seat", async () => {
@@ -763,10 +779,18 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     expect(body.stripeUpdated).toBe(true);
     expect(body.refusals).toEqual(["seat_paused"]);
     expect(asString(body.error)).toContain("paused");
+    expectSwitchDbFailed("23514");
   });
 
   it("moves Stripe onto the minted price, then the row, and logs the switch", async () => {
     mockAuthenticatedAdmin();
+    // Taken inside the Stripe call, so only a line already written before the
+    // money moves can satisfy it.
+    let attemptBeforeStripe: Record<string, unknown> | undefined;
+    mockSubscriptionUpdate.mockImplementationOnce(() => {
+      attemptBeforeStripe = expectLoggedEvent("info", "admin_switch_club_attempt");
+      return Promise.resolve(updatedSubscription());
+    });
 
     const response = await POST(commitRequest(commitBody), { params });
     const body = await response.json();
@@ -834,12 +858,7 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
 
     // The attempt line, written BEFORE the money moves: it is the only record
     // of the request if the process dies inside the Stripe call.
-    const attempt = vi
-      .mocked(console.info)
-      .mock.calls.map((call) => asString(call[0]))
-      .find((line) => line.includes("admin_switch_club_attempt"));
-    expect(attempt).toBeDefined();
-    expect(JSON.parse(attempt ?? "{}")).toMatchObject({
+    expect(attemptBeforeStripe).toMatchObject({
       event: "admin_switch_club_attempt",
       admin_id: "admin-user-id",
       seat_id: SEAT_ID,
@@ -849,23 +868,8 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
       stripe_price_id: TARGET_PRICE_ID,
       request_id: REQUEST_ID,
     });
-    const attemptCall = vi
-      .mocked(console.info)
-      .mock.calls.findIndex((call) =>
-        asString(call[0]).includes("admin_switch_club_attempt"),
-      );
-    expect(
-      vi.mocked(console.info).mock.invocationCallOrder[attemptCall],
-    ).toBeLessThan(mockSubscriptionUpdate.mock.invocationCallOrder[0]);
 
-    const audit = vi
-      .mocked(console.info)
-      .mock.calls.map((call) => asString(call[0]))
-      // Matched on the whole field, not a substring: the attempt line written
-      // before the Stripe call starts with the same prefix.
-      .find((line) => line.includes('"event":"admin_switch_club"'));
-    expect(audit).toBeDefined();
-    expect(JSON.parse(audit ?? "{}")).toMatchObject({
+    expect(expectLoggedEvent("info", "admin_switch_club")).toMatchObject({
       event: "admin_switch_club",
       admin_id: "admin-user-id",
       source_seat_id: SEAT_ID,
@@ -924,6 +928,7 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
       idempotencyKey: `club-switch:${SEAT_ID}:${TARGET_PRODUCT_ID}:${REQUEST_ID}`,
     });
     expect(mockRpc).toHaveBeenCalledTimes(1);
+    expectSwitched();
   });
 
   it("commits a subscription that has never raised an invoice with no proration", async () => {
@@ -943,6 +948,7 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
       proration_behavior: "none",
     });
     expect(mockRpc).toHaveBeenCalledTimes(1);
+    expectSwitched();
   });
 
   it("refuses to commit on a €0 mid-period invoice of an active subscription", async () => {
@@ -981,6 +987,7 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
       p_expected_stripe_price_id: SOURCE_PRICE_ID,
       p_group_id: TARGET_GROUP_ID,
     });
+    expectSwitched();
   });
 
   it("answers 400 for a group that is not the target's, before touching Stripe", async () => {
@@ -1027,6 +1034,7 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     // The seat did not move, so the family is not told that it did — whatever
     // Stripe is now billing.
     expect(mockSendProductConfirmationEmail).not.toHaveBeenCalled();
+    expectSwitchDbFailed("57014");
   });
 
   it("answers 400 with stripeUpdated when the group stopped being the target's under the write", async () => {
@@ -1057,6 +1065,7 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     // The rejected alternative, asserted: no compensating second call.
     expect(mockSubscriptionUpdate).toHaveBeenCalledTimes(1);
     expect(mockSendProductConfirmationEmail).not.toHaveBeenCalled();
+    expectSwitchDbFailed("23514");
   });
 
   it("answers 409 when the seat collided on the target under the write", async () => {
@@ -1075,6 +1084,7 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     // reason and kills the confirm instead of inviting a retry forever).
     expect(body.stripeUpdated).toBe(true);
     expect(body.refusals).toEqual(["already_on_target"]);
+    expectSwitchDbFailed("23505");
   });
 
   it("sends the same idempotency key when the same request id is pressed again", async () => {
@@ -1107,6 +1117,8 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     expect(firstCall[2]).toEqual(secondCall[2]);
     // Byte-identical is what Stripe dedupes on, so the payload has to match too.
     expect(firstCall[1]).toEqual(secondCall[1]);
+    expectSwitchDbFailed("57014");
+    expectSwitched();
   });
 
   it("answers 400 without touching Stripe when the two records disagree about the currency", async () => {
@@ -1144,11 +1156,8 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     expect(asString(body.error)).toContain("Stripe did not apply");
     expect(mockRpc).not.toHaveBeenCalled();
     expect(mockSendProductConfirmationEmail).not.toHaveBeenCalled();
-    const logged = vi
-      .mocked(console.error)
-      .mock.calls.map((call) => asString(call[0]))
-      .find((line) => line.includes("admin_switch_club_stripe_not_applied"));
-    expect(JSON.parse(logged ?? "{}")).toMatchObject({
+    expectLoggedEvent("info", "admin_switch_club_attempt");
+    expect(expectLoggedEvent("error", "admin_switch_club_stripe_not_applied")).toMatchObject({
       seat_id: SEAT_ID,
       stripe_subscription_id: SUB_ID,
       stripe_price_id: TARGET_PRICE_ID,
@@ -1178,6 +1187,7 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     expect(asString(body.error)).toContain("no longer on the club");
     expect(asString(body.error)).toContain("Stripe");
     expect(mockSubscriptionUpdate).toHaveBeenCalledTimes(1);
+    expectSwitchDbFailed("23514");
   });
 
   it("answers 409 when the subscription was re-priced under the write", async () => {
@@ -1199,6 +1209,7 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     expect(body.refusals).toBeUndefined();
     expect(asString(body.error)).toContain("price changed");
     expect(mockSubscriptionUpdate).toHaveBeenCalledTimes(1);
+    expectSwitchDbFailed("23514");
   });
 
   it("rejects a request id that is not the shape the dialog mints", async () => {
@@ -1373,6 +1384,7 @@ describe("the no-subscription move", () => {
       const response = await GET(checkRequest(), { params });
 
       expect(response.status).toBe(404);
+      expectLogged("error", `seats/${SEAT_ID}/switch] Seat not found on this product`);
     });
   });
 
@@ -1423,11 +1435,7 @@ describe("the no-subscription move", () => {
         mockSendProductConfirmationEmail.mock.invocationCallOrder[0],
       ).toBeGreaterThan(mockRpc.mock.invocationCallOrder[0]);
 
-      const audit = vi
-        .mocked(console.info)
-        .mock.calls.map((call) => asString(call[0]))
-        .find((line) => line.includes('"event":"admin_move_seat"'));
-      expect(JSON.parse(audit ?? "{}")).toMatchObject({
+      expect(expectLoggedEvent("info", "admin_move_seat")).toMatchObject({
         event: "admin_move_seat",
         admin_id: "admin-user-id",
         source_seat_id: SEAT_ID,
@@ -1447,6 +1455,7 @@ describe("the no-subscription move", () => {
       expect(JSON.stringify(mockRpc.mock.calls[0][1])).not.toContain(
         "p_group_id",
       );
+      expectLoggedEvent("info", "admin_move_seat");
     });
 
     it.each([
@@ -1469,6 +1478,7 @@ describe("the no-subscription move", () => {
         expect(mockSendProductConfirmationEmail).toHaveBeenCalledWith(
           expect.objectContaining({ mode, currency: "eur" }),
         );
+        expectLoggedEvent("info", "admin_move_seat");
       },
     );
 
@@ -1564,6 +1574,11 @@ describe("the no-subscription move", () => {
         expect(body.stripeUpdated).toBeUndefined();
         expect(mockSendProductConfirmationEmail).not.toHaveBeenCalled();
         expectNothingTouched();
+        expect(expectLoggedEvent("error", "admin_move_seat_db_failed")).toMatchObject({
+          seat_id: SEAT_ID,
+          code,
+          detail: message,
+        });
       },
     );
   });

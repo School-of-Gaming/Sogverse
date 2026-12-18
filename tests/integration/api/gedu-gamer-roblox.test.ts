@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { PATCH } from "@/app/api/gedu/gamers/[gamerId]/roblox/route";
 import { GAME_USERNAME_MAX_LENGTH } from "@/lib/constants/game-platforms";
 import { INVISIBLE_ONLY_NAME } from "../../helpers/invisible-characters";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * PATCH /api/gedu/gamers/[gamerId]/roblox — a gedu fixing a group member's
@@ -344,5 +345,6 @@ describe("PATCH /api/gedu/gamers/[gamerId]/roblox", () => {
     );
 
     expect(response.status).toBe(403);
+    expectLogged("error", "/roblox] 42501: Forbidden");
   });
 });

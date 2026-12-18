@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MCP_TEST_ORIGIN as ORIGIN, callTool, mcpRequest, resultText } from "../../helpers/mcp";
+import { MCP_TEST_ORIGIN as ORIGIN, callTool, resultText, rpc } from "../../helpers/mcp";
+import { expectLogged } from "../../helpers/console";
 import type { AdminTestimonial } from "@/services/testimonials/testimonials.contracts";
 
 /**
@@ -121,20 +122,7 @@ describe("reading", () => {
   });
 
   it("tells the AI app never to write a testimonial's words, and offers no delete", async () => {
-    const response = await POST(
-      new Request(`${ORIGIN}/api/mcp`, {
-        method: "POST",
-        headers: {
-          host: "localhost:3000",
-          "Content-Type": "application/json",
-          Accept: "application/json, text/event-stream",
-          "MCP-Protocol-Version": "2025-06-18",
-          Authorization: "Bearer token",
-        },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-      }),
-    );
-    const text = await response.text();
+    const text = JSON.stringify(await rpc(POST, "tools/list"));
     expect(text).toContain("Never write, invent, embellish");
     expect(text).not.toContain("delete_testimonial");
   });
@@ -198,11 +186,11 @@ describe("writing", () => {
     expect(refused.isError).toBe(true);
     expect(resultText(refused)).toBe(sentence);
 
-    vi.spyOn(console, "error").mockImplementation(() => {});
     testimonials.removeTestimonialVersion.mockRejectedValueOnce(dbError("42P01", "relation does not exist"));
     const fault = await tool("remove_testimonial_language", { testimonialId: ID, locale: "en" });
     expect(fault.isError).toBe(true);
     expect(resultText(fault)).not.toContain("relation");
+    expectLogged("error", "[mcp] testimonial tool failed: Error: relation does not exist");
   });
 });
 
@@ -268,8 +256,7 @@ describe("landing pages", () => {
   });
 
   it("tells the AI app an edit shows on live landing pages at once, and how a quote comes off one", async () => {
-    const result = await POST(mcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }));
-    const text = await result.text();
+    const text = JSON.stringify(await rpc(POST, "tools/list"));
     expect(text).toContain("on every live landing page placing it, with no republish");
     expect(text).toContain("from a landing page by saving that page's structure without it");
   });

@@ -23,6 +23,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 import { POST } from "@/app/api/consent-answers/route";
 import { settleAfter } from "../../mocks/next-after";
+import { expectLogged } from "../../helpers/console";
 
 const PRODUCT_ID = "0f8b6c1e-3c2a-4d5e-9f60-7a8b9c0d1e2f";
 
@@ -95,13 +96,11 @@ describe("POST /api/consent-answers", () => {
   });
 
   it("answers 204 when the count cannot be written", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     mockRpc.mockResolvedValue({ data: null, error: { message: "down" } });
 
     const response = await send({ answer: "marketing_only", pagePath: "/" });
 
     expect(response.status).toBe(204);
-    expect(consoleError).toHaveBeenCalledOnce();
-    consoleError.mockRestore();
+    expectLogged("error", "[consent-answers] could not count the answer { message: 'down' }");
   });
 });

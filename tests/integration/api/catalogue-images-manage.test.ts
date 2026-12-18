@@ -7,6 +7,7 @@ import {
   requestedUrl,
   type FetchMock,
 } from "../../mocks/postgrest-fetch";
+import { expectLogged } from "../../helpers/console";
 
 /**
  * PATCH / DELETE /api/admin/catalogue-images/[id] — rename and retire.
@@ -299,6 +300,7 @@ describe("DELETE /api/admin/catalogue-images/[id]", () => {
     // next upload of those same bytes adopts it — its name IS their hash.
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ unlinked: 0 });
+    expectLogged("error", "[catalogue-images] object removal failed after row delete c0ffee.png");
   });
 
   it("keeps the object when a concurrent upload has re-created a row on that path", async () => {
@@ -323,6 +325,7 @@ describe("DELETE /api/admin/catalogue-images/[id]", () => {
     // The re-check asks the table for that exact path, after the delete.
     const recheck = fetchMock.mock.calls[5];
     expect(requestedUrl(recheck[0]).searchParams.get("path")).toBe(`eq.${PATH}`);
+    expectLogged("warn", "[catalogue-images] object kept after row delete c0ffee.png another entry now names it");
   });
 
   it("keeps the object when the re-check itself fails", async () => {
@@ -346,5 +349,9 @@ describe("DELETE /api/admin/catalogue-images/[id]", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ unlinked: 0 });
     expect(mockRemove).not.toHaveBeenCalled();
+    expectLogged(
+      "warn",
+      "[catalogue-images] object kept after row delete c0ffee.png could not confirm no row still names it",
+    );
   });
 });

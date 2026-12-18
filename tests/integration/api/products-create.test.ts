@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectLogged } from "../../helpers/console";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/products/create/route";
 
@@ -689,26 +690,27 @@ describe("POST /api/admin/products/create", () => {
       data: null,
       error: { message: "min_age must be less than or equal to max_age" },
     });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(createRequest());
     expect(response.status).toBe(400);
     const json = await response.json();
     expect(json.error).toBe("min_age must be less than or equal to max_age");
+    expectLogged(
+      "error",
+      "[/api/admin/products/create] min_age must be less than or equal to max_age",
+    );
     // The row was never created, so nothing should have tried to link a
     // picture to it.
     expect(mockUserUpdate).not.toHaveBeenCalled();
-    spy.mockRestore();
   });
 
   it("returns 500 when RPC succeeds but returns null product_id", async () => {
     mockAuthenticatedAdmin();
     mockUserRpc.mockResolvedValue({ data: null, error: null });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(createRequest());
     expect(response.status).toBe(500);
-    spy.mockRestore();
+    expectLogged("error", "[/api/admin/products/create] Failed to create product");
   });
 
   // The soft warning

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { z } from "zod";
 
 import {
@@ -7,10 +7,7 @@ import {
   partnerJson,
   partnerRead,
 } from "@/lib/api/partner-auth.server";
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
+import { expectLogged } from "../../../helpers/console";
 
 describe("partnerError", () => {
   it.each([
@@ -47,7 +44,6 @@ describe("partnerRead", () => {
   });
 
   it("turns any other throw into internal_error, logged and not echoed", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const failure = new Error('relation "public.secret_table" does not exist');
     const response = await partnerRead("products", () => Promise.reject(failure));
 
@@ -56,15 +52,17 @@ describe("partnerRead", () => {
     const body = await response.json();
     expect(body.error.code).toBe("internal_error");
     expect(body.error.message).not.toContain("secret_table");
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("products"), failure);
+    const [, logged] = expectLogged("error", "partner API products: answering internal_error");
+    expect(logged).toBe(failure);
   });
 
   it("answers internal_error, not HTML, when an answer fails its own contract", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await partnerRead("products", async () =>
       partnerJson(z.object({ id: z.string().uuid() }).parse({ id: "nope" })),
     );
     expect(response.status).toBe(500);
     expect((await response.json()).error.code).toBe("internal_error");
+    const [, logged] = expectLogged("error", "partner API products: answering internal_error");
+    expect(logged).toBeInstanceOf(z.ZodError);
   });
 });

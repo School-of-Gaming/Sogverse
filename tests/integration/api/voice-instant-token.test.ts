@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST } from "@/app/api/voice/instant/token/route";
+import { expectLogged } from "../../helpers/console";
 
 // --- Mocks ---
 
@@ -604,6 +605,7 @@ describe("POST /api/voice/instant/token", () => {
         createTokenRequest({ code: "K7P2", displayName: "Bob" }),
       );
       expect(response.status).toBe(500);
+      expectLogged("error", "Missing NEXT_PUBLIC_DAILY_DOMAIN environment variable");
     });
   });
 });

@@ -290,6 +290,8 @@ component test hands the provider only the namespace files its tree reads
 rendering a key the assertions may never look at. A test that mocks `next-intl` itself
 replaces the wrapper along with the rest.
 
+**It also installs the console guard** — the next section.
+
 **The wrapped navigation mock is not optional decoration.** Components name routes
 through that module, and its hooks read a routing context that a rendered component
 has no locale to supply — without the mock every test rendering a link fails. The stub's
@@ -306,3 +308,20 @@ the stub flattens; and `next/navigation` has
 to come with it, because next-intl reads a redirect helper off it while constructing the
 wrapped APIs and the setup's partial mock does not carry one. Unmocking is the right move
 only for a test whose subject is the URL building itself.
+
+## Console output is asserted or it fails
+
+**A unit or integration test writes nothing to the console that it does not assert.**
+Every console call a test makes is recorded instead of printed, and a line still
+unasserted when the test ends fails it, with the line in the failure. Output nobody reads buries the one line that matters, and
+a convention of keeping it quiet decays where a failing test does not.
+
+- **A test that drives a path which logs on purpose asserts the line** with
+  `expectLogged()` from `helpers/console.ts`: the console method, and enough of the
+  message to say which failure it was, since a route's tag alone also matches the wrong
+  failure on that route. The line is part of what the path does, like its response.
+- **Any other line is a defect, fixed at its cause**: an unmocked dependency, an
+  unstubbed variable, a React `act()` or `key` warning, a bug. Never a spy, stub or
+  filter that swallows it; lint refuses a spy or stub on the console in these suites.
+- **A line every caller of a shared helper produces is asserted by that helper**, so a
+  test sees only the lines its own case causes.
