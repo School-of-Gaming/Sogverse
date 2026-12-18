@@ -73,22 +73,21 @@ vi.mock("@/providers", () => ({
  * a write that beat the unload from one that would have lost to it.
  */
 let cookieAtNavigation: string | undefined;
-const mockNavigateAfterAuth = vi.fn(() => {
+const mockCompleteSignIn = vi.fn(() => {
   cookieAtNavigation = document.cookie;
 });
 
 vi.mock("@/hooks/use-auth-redirect", () => ({
   useAuthRedirect: () => ({
-    redirect: null,
     status: null,
-    navigateAfterAuth: () => mockNavigateAfterAuth(),
+    completeSignIn: () => mockCompleteSignIn(),
   }),
 }));
 
 import { LoginForm } from "@/components/auth/login-form";
 
 function renderForm() {
-  const view = render(<LoginForm redirect={null} />);
+  const view = render(<LoginForm resolvedTarget={null} />);
   const form = view.container.querySelector("form");
   if (!form) throw new Error("no form");
 
@@ -134,7 +133,7 @@ describe("the locale cookie a password sign-in leaves behind", () => {
     await signIn();
 
     expect(localeCookie()).toBe("fi");
-    expect(mockNavigateAfterAuth).toHaveBeenCalledTimes(1);
+    expect(mockCompleteSignIn).toHaveBeenCalledTimes(1);
     expect(cookieAtNavigation).toContain("locale=fi");
   });
 
@@ -173,6 +172,6 @@ describe("the locale cookie a password sign-in leaves behind", () => {
 
     expect(screen.getByText("unexpectedError")).toBeTruthy();
     expect(localeCookie()).toBeUndefined();
-    expect(mockNavigateAfterAuth).not.toHaveBeenCalled();
+    expect(mockCompleteSignIn).not.toHaveBeenCalled();
   });
 });

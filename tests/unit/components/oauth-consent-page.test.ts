@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 import { redirect as redirectExternal } from "next/navigation";
-import { redirect } from "@/i18n/navigation";
 import {
   OAuthConsent,
   OAuthConsentRefused,
@@ -9,8 +8,9 @@ import {
 } from "@/components/oauth-consent/oauth-consent";
 
 /**
- * The consent page gates itself, and the order of its gates is the security
- * property: reading an authorization binds it to the reader and auto-approves a
+ * The proxy sends a signed-out visitor to sign in before the page renders; the
+ * page decides for every signed-in role, and the order of its gates is the
+ * security property: reading an authorization binds it to the reader and auto-approves a
  * client the reader approved before, so a non-admin must be refused before the
  * page so much as reads it.
  *
@@ -31,13 +31,17 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("next-intl/server", () => ({
-  getLocale: () => Promise.resolve("en"),
   getTranslations: () => Promise.resolve((key: string) => key),
+}));
+
+const mockRedirectToSignIn = vi.fn();
+vi.mock("@/lib/navigation/return-target.server", () => ({
+  redirectToSignIn: () => mockRedirectToSignIn(),
 }));
 
 import OAuthConsentPage from "@/app/[locale]/(auth)/oauth/consent/page";
 
-/** Next's redirects throw to stop the render; the setup's stubs only record. */
+/** A redirect throws to stop the render; the mocked ones throw this. */
 class Redirected extends Error {}
 
 const ADMIN = {
@@ -55,7 +59,7 @@ function renderPage(authorizationId: string | string[] | null) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(redirect).mockImplementation(() => {
+  mockRedirectToSignIn.mockImplementation(() => {
     throw new Redirected();
   });
   vi.mocked(redirectExternal).mockImplementation(() => {
@@ -64,18 +68,13 @@ beforeEach(() => {
 });
 
 describe("the consent page", () => {
-  it("sends a signed-out reader to sign in, carrying its whole address back", async () => {
+  // A session that expired between the proxy's check and the page's own read.
+  it("sends a reader whose session is gone to sign in, reading nothing", async () => {
     mockGetUserWithProfile.mockResolvedValue(null);
 
     await expect(renderPage("auth-1")).rejects.toBeInstanceOf(Redirected);
 
-    expect(redirect).toHaveBeenCalledWith({
-      href: {
-        pathname: "/login",
-        query: { redirect: "/oauth/consent?authorization_id=auth-1" },
-      },
-      locale: "en",
-    });
+    expect(mockRedirectToSignIn).toHaveBeenCalledOnce();
     expect(mockCreateClient).not.toHaveBeenCalled();
     expect(mockGetAuthorizationDetails).not.toHaveBeenCalled();
   });

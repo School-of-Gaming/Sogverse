@@ -257,9 +257,12 @@ plumbing, and splitting the two would put the bypass cases a directory away from
 decisions they are about.
 
 **Requests are built prefixed by default.** Every page URL carries its locale, so the
-suite's request helper applies a prefix itself and a bare-path helper sits beside it for
+request helper applies a prefix itself and a bare-path helper sits beside it for
 the redirect ladder's own cases — otherwise a hundred cases would each restate
-a language they are not about.
+a language they are not about. The helpers and the Supabase session mock live in
+`mocks/proxy-session.ts`, shared with `integration/page-access.test.ts`, which drives
+every page on disk through the proxy and holds the return target every bounce to an
+auth step carries (`src/lib/navigation/CLAUDE.md`).
 
 The suite also carries the **route-group drift guard**: it walks the `(public)` route
 group on disk and asserts every page it finds passes the proxy unauthenticated, because

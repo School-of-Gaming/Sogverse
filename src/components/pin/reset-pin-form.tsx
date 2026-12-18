@@ -6,6 +6,7 @@ import { ShieldCheck, ShieldX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getClient } from "@/lib/supabase/client";
 import { ROUTES } from "@/lib/constants/routes";
+import { authStepUrl } from "@/lib/navigation/return-target";
 import { PinService } from "@/services/pin/pin.service";
 import { PinSet } from "./pin-set";
 import { PinNotice } from "./pin-notice";
@@ -42,7 +43,7 @@ export function ResetPinForm({
   const [expired, setExpired] = useState(false);
 
   const backToLogin = (
-    <Button onClick={() => { window.location.href = ROUTES.login; }}>
+    <Button onClick={() => { window.location.href = authStepUrl("login", null); }}>
       {t("reset.backToLogin")}
     </Button>
   );

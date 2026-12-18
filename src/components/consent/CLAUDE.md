@@ -34,9 +34,20 @@ room's share link), any page whose return-path parameter points at one, and any 
 matching no route. A vendor library sends the page address with every event and the
 referrer with the next, so this is a security rule, not a privacy one.
 
+**Nor on an auth step returning behind the sign-in.** A sign-in, register or sign-up page,
+or the parent unlock page, carries the page the visitor set out for as its return target,
+query included, so its own address repeats that page's (a gedu's invoicing month, a
+group's id). When the target is anything but a public page, the auth step's page gets
+the strict shape, no scripts and no reports. A target on a public page — the shop, a
+landing page — exposes nothing the vendor could not see on that page itself, so it leaves
+the auth page open and sign-up attribution on those flows untouched; so does no target.
+"Public" is the proxy's own list of pages a signed-out visitor may open
+(`src/lib/navigation/public-pages.ts`), read by both, so the two never disagree.
+
 **One module states the rule, `src/lib/ad-tracking-scope.ts`, and the browser gate, the
 page-event route and the proxy all ask it.** A new page carrying a secret in its address
-joins its token-page list; nothing else needs to.
+joins its token-page list, and a new public page joins the public list it already has to
+join for the proxy; nothing else needs to.
 
 **Children.** Nothing runs in a gamer's session, and the app never pushes or reports a
 fact about a child: a child-added event says only that a parent added one. The address of

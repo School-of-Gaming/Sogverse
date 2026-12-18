@@ -87,7 +87,7 @@ describe("SignUpPage", () => {
       email: "new@example.test",
       initialFirstName: "Aino Maria",
       initialLastName: "Virtanen",
-      redirect: "/fi/kauppa/abc-123",
+      resolvedTarget: "/fi/kauppa/abc-123",
     });
   });
 
@@ -107,10 +107,29 @@ describe("SignUpPage", () => {
     ["retry", { pathname: "/login", query: { error: "sign_up_retry" } }],
     ["exists", { pathname: "/login", query: {} }],
   ] as const)("sends a sign-up that is %s to the login page", async (kind, href) => {
-    mockResolvePendingSignUp.mockResolvedValue({ kind } as PendingSignUpState);
+    mockResolvePendingSignUp.mockResolvedValue({ kind, redirect: null });
 
     await expect(renderPage()).rejects.toBeInstanceOf(Redirected);
 
     expect(redirect).toHaveBeenCalledWith({ href, locale: "fi" });
   });
+
+  it.each([
+    ["expired", { error: "sign_up_expired" }],
+    ["retry", { error: "sign_up_retry" }],
+    ["exists", {}],
+  ] as const)(
+    "carries the page the sign-in set out for to the login page when %s",
+    async (kind, query) => {
+      const target = "/fi/gedu/clubs/abc-123?groupId=g";
+      mockResolvePendingSignUp.mockResolvedValue({ kind, redirect: target });
+
+      await expect(renderPage()).rejects.toBeInstanceOf(Redirected);
+
+      expect(redirect).toHaveBeenCalledWith({
+        href: { pathname: "/login", query: { ...query, redirect: target } },
+        locale: "fi",
+      });
+    },
+  );
 });

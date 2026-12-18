@@ -6,7 +6,6 @@ import {
   hasProviderVerifiedAddress,
 } from "@/lib/provider-identity.server";
 import { ROLE_POST_LOGIN_PATHS } from "@/lib/constants/roles";
-import { ROUTES } from "@/lib/constants/routes";
 import { isSupportedLocale } from "@/lib/constants/locales";
 import { getOrigin } from "@/lib/url";
 import {
@@ -14,8 +13,11 @@ import {
   type OAuthLoginError,
   type SignUpAs,
 } from "@/lib/google-sign-in";
-import { resolveSafeRedirect } from "@/lib/navigation/post-auth-redirect";
-import { localizeInternalPath } from "@/lib/navigation/locale-path";
+import {
+  authStepUrl,
+  readReturnTarget,
+  signInTarget,
+} from "@/lib/navigation/return-target";
 import {
   LOCALE_COOKIE_NAME,
   localeCookieOptions,
@@ -34,15 +36,18 @@ type SessionClient = Awaited<ReturnType<typeof createClient>>;
  * a code (or an error), and this route exchanges it for a session and decides
  * where the person goes next.
  *
- * - **An account exists** (a profile): it is signed in, and lands on `next`
- *   or its role's default — a bare path the proxy puts the locale on by the
- *   cookie ladder, which is why the locale cookie is seeded below.
+ * - **An account exists** (a profile): it is signed in, and lands on the
+ *   return target or its role's default — a bare path the proxy puts the
+ *   locale on by the cookie ladder, which is why the locale cookie is seeded
+ *   below.
  * - **No account yet**: the session is not kept. The auth row is checked, and
  *   the person is handed to the sign-up page with a signed pending sign-up
  *   cookie in place of the session, in the language the button was pressed in.
  *
- * Query: `code` (or the provider's `error`), and the button's own `next`,
- * `as` (`gedu` or `parent`) and `locale`.
+ * Query: `code` (or the provider's `error`), and the button's own return
+ * target (`RETURN_PARAM`), `as` (`gedu` or `parent`) and `locale`. Every way
+ * out — the account, the sign-up page, and every bounce back to login, Cancel
+ * on Google's screen included — carries the target on.
  */
 export async function GET(request: Request) {
   const origin = getOrigin(request);
@@ -51,13 +56,12 @@ export async function GET(request: Request) {
   const localeParam = searchParams.get("locale");
   const locale = isSupportedLocale(localeParam) ? localeParam : null;
 
-  // In the button's language when it said one; otherwise a bare path the
-  // proxy localises.
-  const pagePath = (internal: string) =>
-    locale ? localizeInternalPath(internal, locale) : internal;
+  const target = readReturnTarget(searchParams);
 
   const toLogin = (error: OAuthLoginError) =>
-    NextResponse.redirect(`${origin}${pagePath(ROUTES.login)}?error=${error}`);
+    NextResponse.redirect(
+      `${origin}${authStepUrl("login", target, { locale: locale ?? undefined, query: { error } })}`,
+    );
 
   // Google (or GoTrue on its behalf) answers with `?error=` instead of a code
   // when the exchange never started. `access_denied` is the person pressing
@@ -75,9 +79,6 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   if (!code) return toLogin("auth_callback_error");
 
-  // `next` is caller-supplied: it goes through the same allowlist as the login
-  // form's `?redirect=`. Anything else is dropped and the role decides.
-  const next = resolveSafeRedirect(searchParams.get("next"));
   const signUpAs = readSignUpAs(searchParams.get("as"));
 
   const supabase = await createClient();
@@ -110,9 +111,11 @@ export async function GET(request: Request) {
   if (profile === null) {
     return startSignUp(supabase, userId, {
       as: signUpAs,
-      redirect: next,
+      redirect: target,
       origin,
-      signUpPath: pagePath(ROUTES.signUp),
+      // In the button's language when it said one; otherwise a bare path the
+      // proxy localises. The target travels in the pending sign-up cookie.
+      signUpPath: authStepUrl("signUp", null, { locale: locale ?? undefined }),
       toLogin,
     });
   }
@@ -146,9 +149,9 @@ export async function GET(request: Request) {
   }
 
   // Customers land on /select-profile (the family selector) and other roles
-  // go straight to their dashboard, unless `next` named a page.
+  // go straight to their dashboard, unless the return target named a page.
   const response = NextResponse.redirect(
-    `${origin}${next ?? ROLE_POST_LOGIN_PATHS[profile.role]}`,
+    `${origin}${signInTarget(target, profile.role) ?? ROLE_POST_LOGIN_PATHS[profile.role]}`,
   );
 
   // **Signing in seeds the locale cookie from the profile.** The redirect

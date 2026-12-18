@@ -61,12 +61,11 @@ vi.mock("@/providers", () => ({
   }),
 }));
 
-const mockNavigateAfterAuth = vi.fn();
+const mockCompleteSignIn = vi.fn();
 vi.mock("@/hooks/use-auth-redirect", () => ({
   useAuthRedirect: () => ({
-    redirect: null,
     status: null,
-    navigateAfterAuth: (...args: unknown[]) => mockNavigateAfterAuth(...args),
+    completeSignIn: (...args: unknown[]) => mockCompleteSignIn(...args),
   }),
 }));
 
@@ -74,7 +73,7 @@ import { LoginForm } from "@/components/auth/login-form";
 import { GAMER_EMAIL_DOMAIN } from "@/lib/gamer-sign-in";
 
 function renderForm() {
-  const view = render(<LoginForm redirect={null} />);
+  const view = render(<LoginForm resolvedTarget={null} />);
   const form = view.container.querySelector("form");
   if (!form) throw new Error("no form");
 

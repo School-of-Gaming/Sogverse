@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 
 import {
   DiscordLinkConfirm,
   DiscordLinkDead,
   DiscordLinkRefused,
 } from "@/components/discord-link/discord-link";
-import { getPathname, redirect } from "@/i18n/navigation";
-import { ROUTES } from "@/lib/constants/routes";
 import { readDiscordLinkToken } from "@/lib/discord-link-token.server";
+import { redirectToSignIn } from "@/lib/navigation/return-target.server";
 import { getUserWithProfile } from "@/lib/supabase/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -23,15 +22,14 @@ export async function generateMetadata(): Promise<Metadata> {
  * `/link-discord?token=…` — where the Discord bot's `/link` reply sends a Gedu
  * or an admin to link the Discord account that ran it.
  *
- * The proxy lets every request through (its login bounce would drop the
- * token), so the page gates itself:
+ * The proxy sends a signed-out visitor to sign in, carrying this address with
+ * its token, and lets every signed-in role through to the page, which then
+ * decides:
  *
- * 1. **Signed out** → login, carrying this page's full address back as the
- *    redirect, token included.
- * 2. **Not a Gedu or an admin** → refused, with no button.
- * 3. **No single token** → the dead-link card, sending them back to Discord.
- * 4. **An unknown, used or expired token** → its dead-link card, no button.
- * 5. Otherwise the question, naming the Discord account the token would link,
+ * 1. **Not a Gedu or an admin** → refused, with no button.
+ * 2. **No single token** → the dead-link card, sending them back to Discord.
+ * 3. **An unknown, used or expired token** → its dead-link card, no button.
+ * 4. Otherwise the question, naming the Discord account the token would link,
  *    so a Gedu sent a link someone else minted sees whose account it is
  *    before linking it. **Rendering spends nothing**: the token is only spent
  *    by the button's POST, so a link opened by a preview bot or a scanner is
@@ -45,18 +43,10 @@ export default async function LinkDiscordPage({
   const { token: raw } = await searchParams;
   // A repeated `?token=a&token=b` names no one token.
   const token = typeof raw === "string" && raw !== "" ? raw : null;
-  const locale = await getLocale();
 
+  // A session that expired between the proxy's check and this read.
   const viewer = await getUserWithProfile();
-  if (!viewer) {
-    const here = getPathname({
-      href: { pathname: ROUTES.linkDiscord, query: token ? { token } : {} },
-      locale,
-    });
-    redirect({ href: { pathname: ROUTES.login, query: { redirect: here } }, locale });
-    // The wrapped redirect throws like Next's own, but is not typed `never`.
-    return null;
-  }
+  if (!viewer) return redirectToSignIn();
 
   const role = viewer.profile?.role;
   if (role !== "admin" && role !== "gedu") return <DiscordLinkRefused />;

@@ -19,6 +19,7 @@ import { LOCALE_CONFIG } from "@/lib/constants/locales";
 import type { StaticAppHref } from "@/lib/constants/routes";
 import { messageToPlainText } from "@/lib/i18n/plain-text";
 import { INDEXED_LOCALES } from "@/lib/metadata/localized-page";
+import { AUTH_STEP_PAGES } from "@/lib/navigation/auth-steps";
 import { isProductionDeployment } from "@/lib/seo/deployment";
 import { BUSINESS_ID, LEGAL_NAME, VAT_ID } from "@/lib/seo/organization";
 import { createAnonClient } from "@/lib/supabase/anon";
@@ -118,12 +119,12 @@ const LINKED_PAGES: { href: StaticAppHref; label: string; note: string }[] = [
     note: "What we offer particular places, schools, organisations and events, each page listed below.",
   },
   {
-    href: "/register",
+    href: AUTH_STEP_PAGES.register,
     label: "Create a parent account",
     note: "Where a family starts; children are added from the parent's account.",
   },
   {
-    href: "/login",
+    href: AUTH_STEP_PAGES.login,
     label: "Sign in",
     note: "Where a returning parent picks up — their own account, and each child's.",
   },

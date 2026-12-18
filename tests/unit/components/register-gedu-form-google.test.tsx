@@ -29,10 +29,8 @@ vi.mock("@/providers", () => ({
 
 vi.mock("@/hooks/use-auth-redirect", () => ({
   useAuthRedirect: () => ({
-    redirect: null,
-    safeRedirect: null,
     status: null,
-    navigateAfterAuth: vi.fn(),
+    completeSignIn: vi.fn(),
   }),
 }));
 
@@ -84,7 +82,7 @@ describe("the Gedu register page's Google button", () => {
   // path; the Google button comes directly after it and before any field, then
   // the "or" divider, then the fields, then the submit at the bottom.
   it("sits under the certification alert, above the divider, the fields and the submit", () => {
-    const view = render(<RegisterGeduForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+    const view = render(<RegisterGeduForm resolvedTarget={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
     const alert = screen.getByText("registerGedu.certificationAlertTitle");
     const google = screen.getByRole("button", { name: "continue" });
@@ -100,7 +98,7 @@ describe("the Gedu register page's Google button", () => {
   });
 
   it("asks for a Gedu account, in the form's language", async () => {
-    render(<RegisterGeduForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+    render(<RegisterGeduForm resolvedTarget={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "continue" }));
@@ -115,7 +113,26 @@ describe("the Gedu register page's Google button", () => {
 
     expect(target.searchParams.get("as")).toBe("gedu");
     expect(target.searchParams.get("locale")).toBe("fi");
-    expect(target.searchParams.has("next")).toBe(false);
+    expect(target.searchParams.has("redirect")).toBe(false);
+  });
+
+  // A Gedu sent to a gated page who signs up with Google lands back on it.
+  it("carries the page's return target to the callback", async () => {
+    render(
+      <RegisterGeduForm
+        resolvedTarget="/fi/gedu/clubs/abc-123?groupId=g"
+        phoneField={NO_COUNTRY_PHONE_FIELD}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "continue" }));
+    });
+
+    const [args] = signInWithOAuth.mock.calls[0];
+    expect(new URL(args.options.redirectTo).searchParams.get("redirect")).toBe(
+      "/fi/gedu/clubs/abc-123?groupId=g",
+    );
   });
 });
 
@@ -154,7 +171,7 @@ describe("the Gedu register form's spoken languages", () => {
   // A Gedu is offered substitutions only in a language they speak, so the
   // form refuses none — before anything is sent, and leaving it usable.
   it("refuses a submit with no spoken language, and posts nothing", async () => {
-    const view = render(<RegisterGeduForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+    const view = render(<RegisterGeduForm resolvedTarget={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
     fillAccount(view.container);
 
     await submit(view.container);
@@ -168,7 +185,7 @@ describe("the Gedu register form's spoken languages", () => {
   });
 
   it("posts once a language is chosen", async () => {
-    const view = render(<RegisterGeduForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+    const view = render(<RegisterGeduForm resolvedTarget={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
     fillAccount(view.container);
     fireEvent.click(screen.getByRole("button", { name: "speaks-finnish" }));
 

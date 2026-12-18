@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   TOKEN_PAGES,
+  addressMayBeReported,
   carriesToken,
   isTokenPage,
   mayCarryAdScripts,
@@ -68,8 +69,9 @@ describe("carriesToken", () => {
     ).toBe(false);
   });
 
-  it("reads next and back as return paths too", () => {
-    expect(carriesToken("/en/sign-up", "?next=/en/reset-pin")).toBe(
+  it("reads every auth step's return target, and back, as return paths", () => {
+    expect(carriesToken("/en/sign-up", "?redirect=/en/reset-pin")).toBe(true);
+    expect(carriesToken("/en/parent/unlock", "?redirect=/en/verify-email?token=x")).toBe(
       true,
     );
     expect(
@@ -116,6 +118,66 @@ describe("carriesToken", () => {
   });
 });
 
+describe("addressMayBeReported", () => {
+  const month = `?redirect=${encodeURIComponent("/fi/gedu/invoicing?month=2026-11")}`;
+
+  it("withholds every address that carries a token", () => {
+    expect(addressMayBeReported("/fi/reset-password", "?code=abc")).toBe(false);
+    expect(
+      addressMayBeReported("/fi/login", "?redirect=/fi/link-discord?token=secret"),
+    ).toBe(false);
+    expect(addressMayBeReported("/en/nothing/here/at/all", "")).toBe(false);
+  });
+
+  it("reports an auth step returning to a public page", () => {
+    expect(
+      addressMayBeReported("/fi/login", `?redirect=/fi/kauppa/${PRODUCT_ID}`),
+    ).toBe(true);
+    expect(addressMayBeReported("/en/register", "?redirect=/en/discover/roblox")).toBe(
+      true,
+    );
+    expect(addressMayBeReported("/sv/sign-up", "?redirect=/sv")).toBe(true);
+  });
+
+  it("reports an auth step with no target", () => {
+    expect(addressMayBeReported("/fi/login", "")).toBe(true);
+    expect(addressMayBeReported("/en/register-gedu", "?error=x")).toBe(true);
+  });
+
+  it("withholds an auth step returning to a page behind the sign-in", () => {
+    for (const step of ["/fi/login", "/fi/register", "/fi/register-gedu", "/fi/sign-up"]) {
+      expect(addressMayBeReported(step, month)).toBe(false);
+    }
+    expect(
+      addressMayBeReported("/en/parent/unlock", `?redirect=/en/parent/gamers/${CHILD_ID}`),
+    ).toBe(false);
+  });
+
+  it("withholds the admin previews and the group room beneath public prefixes", () => {
+    expect(
+      addressMayBeReported("/en/login", "?redirect=/en/library/some-article/preview"),
+    ).toBe(false);
+    expect(
+      addressMayBeReported("/en/login", `?redirect=/en/voice/group/${CHILD_ID}`),
+    ).toBe(false);
+  });
+
+  it("checks every occurrence of a repeated target", () => {
+    expect(
+      addressMayBeReported(
+        "/en/login",
+        `?redirect=/shop/${PRODUCT_ID}&redirect=/en/gedu/invoicing`,
+      ),
+    ).toBe(false);
+  });
+
+  it("reads a target only on an auth step's page", () => {
+    expect(
+      addressMayBeReported(`/fi/kauppa/${PRODUCT_ID}`, "?redirect=/fi/gedu/invoicing"),
+    ).toBe(true);
+  });
+});
+
 describe("roleMayBeTracked", () => {
   it.each<[AdViewer, boolean]>([
     [{ signedIn: false, role: null }, true],
@@ -132,9 +194,15 @@ describe("roleMayBeTracked", () => {
 describe("mayCarryAdScripts", () => {
   const parent: AdViewer = { signedIn: true, role: "customer" };
 
-  it("needs both a trackable viewer and an address without a token", () => {
+  it("needs both a trackable viewer and an address that may be reported", () => {
     expect(mayCarryAdScripts(parent, "/fi/kauppa", "")).toBe(true);
     expect(mayCarryAdScripts(parent, "/fi/reset-password", "")).toBe(false);
+    expect(
+      mayCarryAdScripts(parent, "/fi/parent/unlock", "?redirect=/fi/parent/settings"),
+    ).toBe(false);
+    expect(
+      mayCarryAdScripts({ signedIn: false, role: null }, "/fi/login", "?redirect=/fi/kauppa"),
+    ).toBe(true);
     expect(
       mayCarryAdScripts({ signedIn: true, role: "gamer" }, "/fi/kauppa", ""),
     ).toBe(false);

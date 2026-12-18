@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DEFAULT_LOCALE } from "@/lib/constants/locales";
 import { ROUTES } from "@/lib/constants/routes";
-import { resolveInternalPath } from "@/lib/navigation/internal-path";
+import { internalPathname, resolveInternalPath } from "@/lib/navigation/internal-path";
 import { normalizeExternalPath } from "@/lib/navigation/locale-path";
 
 /**
@@ -18,10 +18,6 @@ import { normalizeExternalPath } from "@/lib/navigation/locale-path";
  * the product their own `sign_up` push names — the same product, decided by
  * the same shape.
  */
-
-// Any absolute base splits a path from its query; the value has already been
-// proved same-origin by the time it is parsed against this.
-const SENTINEL = "https://internal.invalid";
 
 const SHOP_PRODUCT_TEMPLATE = "/shop/[id]";
 const SCHOOL_PRODUCT_TEMPLATE = "/schools/[municipalityName]/[id]";
@@ -41,9 +37,7 @@ export function signUpTargetFrom(redirect: string | undefined): SignUpTarget | n
   const path = resolveInternalPath(redirect, "");
   if (!path) return null;
 
-  const { locale, pathname, template } = normalizeExternalPath(
-    new URL(path, SENTINEL).pathname,
-  );
+  const { locale, pathname, template } = normalizeExternalPath(internalPathname(path));
   const segments = pathname.split("/");
 
   if (template === SHOP_PRODUCT_TEMPLATE) {

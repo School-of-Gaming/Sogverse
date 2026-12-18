@@ -13,8 +13,8 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { getClient } from "@/lib/supabase/client";
 import { identifierToLoginEmail } from "@/lib/gamer-sign-in";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
-import { ROLE_POST_LOGIN_PATHS } from "@/lib/constants/roles";
 import { ROUTES } from "@/lib/constants/routes";
+import { authStepHref } from "@/lib/navigation/return-target";
 import { isSupportedLocale, resolveLocale } from "@/lib/constants/locales";
 import { setCookie } from "@/lib/cookies";
 import { LOCALE_COOKIE_NAME } from "@/lib/locale-cookie";
@@ -37,18 +37,18 @@ const OAUTH_ERROR_KEYS = {
 } as const satisfies Record<OAuthLoginError, string>;
 
 export function LoginForm({
-  redirect: redirectParam,
+  resolvedTarget: target,
   oauthError = null,
 }: {
-  redirect: string | null;
+  /** The return target, already resolved: the page reads it with `readReturnTarget()`. */
+  resolvedTarget: string | null;
   /** A failed Google sign-in the callback bounced here, already validated. */
   oauthError?: OAuthLoginError | null;
 }) {
   const t = useTranslations('auth');
   const c = useTranslations('common');
   const locale = resolveLocale(useLocale());
-  const { redirect, safeRedirect, status, navigateAfterAuth } =
-    useAuthRedirect(redirectParam);
+  const { status, completeSignIn } = useAuthRedirect(target);
   const { freezeUntilNavigation, unfreezeAuthState } = useAuth();
 
   // One field for two kinds of value. An adult types an address; a child in
@@ -142,13 +142,13 @@ export function LoginForm({
         setCookie(LOCALE_COOKIE_NAME, profile.locale);
       }
 
-      // Customer (parent) lands on /select-profile so they can pick which
-      // family member is entering Sogverse; everyone else goes to their
-      // dashboard. A safe ?redirect= still wins via navigateAfterAuth.
-      // Full-page navigation so the root layout re-runs server-side and
-      // hydrates AuthProvider with the correct initialProfile. Do not clear
-      // isLoading — the document is unloading.
-      navigateAfterAuth(ROLE_POST_LOGIN_PATHS[profile.role]);
+      // The return target, or the role's landing: a customer (parent) lands
+      // on /select-profile so they can pick which family member is entering
+      // Sogverse, everyone else on their dashboard. Full-page navigation so
+      // the root layout re-runs server-side and hydrates AuthProvider with the
+      // correct initialProfile. Do not clear isLoading — the document is
+      // unloading.
+      completeSignIn(profile.role);
     } catch {
       unfreezeAuthState();
       setError(c('unexpectedError'));
@@ -190,11 +190,11 @@ export function LoginForm({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          {/* The page's own safe `?redirect=` rides along; without one the
-              callback routes by role. A Google sign-in that finds no account
-              goes on to the parent sign-up page, in this page's language. */}
+          {/* The page's return target rides along; without one the callback
+              routes by role. A Google sign-in that finds no account goes on to
+              the parent sign-up page, in this page's language. */}
           <ContinueWithGoogle
-            next={safeRedirect}
+            target={target}
             as="parent"
             locale={locale}
             disabled={isLoading}
@@ -264,11 +264,7 @@ export function LoginForm({
               {t.rich('login.noAccountSignUp', {
                 link: (chunks) => (
                   <Link
-                    href={
-                      redirect
-                        ? { pathname: ROUTES.register, query: { redirect } }
-                        : ROUTES.register
-                    }
+                    href={authStepHref("register", target)}
                     className="text-act hover:underline"
                   >
                     {chunks}

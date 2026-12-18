@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { VoiceSessionPage } from "@/components/voice/VoiceSessionPage";
-import { ROUTES } from "@/lib/constants/routes";
 import { ROLE_DASHBOARD_PATHS } from "@/lib/constants/roles";
 import { resolveInternalPath } from "@/lib/navigation/internal-path";
 import { getUserWithProfile } from "@/lib/supabase/server";
+import { redirectToSignIn } from "@/lib/navigation/return-target.server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata.pages");
@@ -54,16 +53,21 @@ export default async function VoiceGroupSessionPage({
   const { id } = await params;
   const sp = await searchParams;
 
+  // The proxy lets only a signed-in visitor this far, so no session here means
+  // it ended between the proxy and this render; sign-in brings them back.
   const result = await getUserWithProfile();
-  const role = result?.profile?.role;
-
-  // `!role` only fires if the profile fetch failed under an authenticated
-  // session (proxy already gated unauthenticated visitors). `/login` is the
-  // defensible fallback there. Every resolved role is allowed through — the
-  // token route decides who actually gets into the room.
-  if (!role) {
-    redirect(ROUTES.login);
+  if (result === null) {
+    return redirectToSignIn();
   }
+
+  // A failed profile read under a live session is thrown to the error
+  // boundary, where a reload retries it. Sending it to sign-in would loop: the
+  // proxy sends a signed-in visitor straight back here. Every resolved role is
+  // allowed through — the token route decides who actually gets into the room.
+  if (result.profile === null) {
+    throw new Error("The voice room could not read the signed-in profile");
+  }
+  const { role } = result.profile;
 
   const backHref = resolveInternalPath(sp.back, ROLE_DASHBOARD_PATHS[role]);
 
