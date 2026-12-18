@@ -41,11 +41,12 @@ What to read, in order:
 
 | Date | Commit | Deployment | Stuck check (GitHub job) | Gating began | Check completed | Gap | Way out |
 |---|---|---|---|---|---|---|---|
-| 2026-12-18 | `99aea04ef`, the release merge | `dpl_6YB1mhvfvd9nB8aNyLf5ab7yqxrQ` | Lint & Type Check (`155108674631`) | 11:41:08Z | 11:41:23Z | 15 s | Promoted by hand at 12:00:57Z, 20 minutes after the deploy was ready. A redeploy at 13:09Z stuck on the same job. |
+| 2026-12-18 | `99aea04ef`, the release merge | `dpl_6YB1mhvfvd9nB8aNyLf5ab7yqxrQ` | Lint & Type Check (`155108674631`) | 11:41:08Z | 11:41:23Z | 15 s | Promoted by hand at 12:00:57Z, 20 minutes after the deploy was ready. A redeploy at 13:09Z stuck on the same job. Re-running the job cleared both gates at 13:56:09Z. |
 
 In the same deployment, Build & Smoke completed 24 s after gating began and was recorded.
 In the previous release, which promoted normally, the first check completed 57 s after
-gating began.
+gating began. The production deployments back to 2026-11-06 all promoted normally,
+including a redeploy of the 2026-12-15 release.
 
 ## Ruled out on 2026-12-18
 
@@ -77,7 +78,8 @@ What the stuck record does and doesn't affect:
 
 - **A manual promote assigns the domains but never clears the gate.** After the promote,
   the deployment's `deployment-alias` check still read `pending`, and its page went on
-  showing "Running Checks" as the current production deployment, for at least an hour.
+  showing "Running Checks" as the current production deployment for nearly two hours,
+  until the job was re-run.
 - **GitHub's commit status is separate.** Vercel's status on the commit turned to
   "Deployment has completed" at 12:10:27Z, about ten minutes after the promote, while the
   gate stayed pending.
@@ -88,13 +90,24 @@ What the stuck record does and doesn't affect:
 
 Only Vercel can see the deliveries GitHub made to its app and its own stored state for
 the job. A support ticket needs both deployment ids, the GitHub job id and the timestamps
-above. It should ask why the record never took the completion, and whether Vercel can
-clear it.
+above, and it should ask why the record never took the completion.
 
 ## Getting out
 
-Promote the staged build: `vercel promote <deployment url> --scope school-of-gaming`. The
-checks passed for this build, and promoting only assigns its domains. A redeploy of the
-same commit doesn't help: it reads the same stuck record and stays staged too. Don't
-re-run the stuck job without deciding to: "Deploy to Production" depends on every check
-job, so GitHub re-runs it as well, and it pushes to the production database.
+**Re-running the stuck job clears the gate.** Re-run that one job from its workflow run
+(`gh run rerun <run id> --job <job id>`). GitHub re-runs "Deploy to Production" with it,
+because that job depends on every check job. Every deployment of the commit waiting on
+the gate is then promoted within seconds of the re-run "Deploy to Production" finishing.
+On 2026-12-18 that took 12 minutes in all. The re-run pushes migrations to the
+production database again. With the release's migrations already applied, it reported
+"Remote database is up to date" and changed nothing.
+
+When several deployments of the commit are waiting, the newest of them is the one left
+serving the domains. On 2026-12-18 that was the redeploy, an identical build of the same
+commit.
+
+**To get the new code live sooner**, promote the staged build by hand first:
+`vercel promote <deployment url> --scope school-of-gaming`. The checks passed for this
+build, and promoting only assigns its domains. A promote doesn't clear the gate, so the
+deployment's page goes on showing "Running Checks" until the job is re-run. A redeploy
+of the same commit doesn't help: it reads the same stuck record and stays staged too.
