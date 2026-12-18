@@ -12,11 +12,11 @@ import type { StaticAppHref } from "@/lib/constants/routes";
  * This object is the steps as *pages*, for a use that names one without
  * sending anybody there: a list of pages (the sitemap, the PIN gate's
  * exemptions), a page's own metadata, an analytics page path. The ESLint config
- * imports it and refuses the same paths written as a string anywhere else under
- * `src/`, so a literal cannot stand in for the helpers either. That is why this
- * file imports nothing but types: Node loads it into the lint config directly,
- * without the app's path aliases.
- *
+ * reads this file as source text and refuses the same paths written as a string
+ * anywhere else under `src/`, so a literal cannot stand in for the helpers
+ * either. That is why the list stays an object literal whose every value is a
+ * string literal: anything else — a computed value, a spread, a constant from
+ * elsewhere — makes the lint config throw when it loads.
  */
 export const AUTH_STEP_PAGES = {
   login: "/login",

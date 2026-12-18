@@ -2141,6 +2141,18 @@ describe("proxy", () => {
       const response = await proxy(createBareRequest("/fi/%E0%A4%A"));
       expect(response.status).toBe(400);
     });
+
+    it.each([["/fi/kauppa?back=/.//"], ["/fi/login?redirect=/.//"]])(
+      "serves %s, whose target resolves to `//` and a host that does not parse",
+      async (path) => {
+        // Every request's target is read on the way through, so one the URL
+        // parser cannot read back is refused there rather than failing the
+        // request.
+        mockNoUser();
+        const response = await proxy(createNextRequest(path));
+        expect(response.status).toBe(200);
+      },
+    );
   });
 
   // --- Refreshed auth cookies keep their attributes -------------------------

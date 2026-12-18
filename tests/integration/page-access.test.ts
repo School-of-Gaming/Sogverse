@@ -22,21 +22,25 @@ import {
 vi.mock("@supabase/ssr", () => import("../mocks/proxy-session"));
 
 /**
- * **Whatever page an auth step stands in front of, the visitor comes back to
- * it.**
+ * **In the three sessions named below, whatever page the proxy bounces to an
+ * auth step, the bounce carries the address the visitor asked for.**
  *
  * Every page template is read off disk on each run and requested through the
- * proxy once per session the proxy bounces: signed out, a parent whose session
- * is locked behind the PIN, and a session whose role cannot be read. Nothing
- * here says which pages are public or whose they are — that is the proxy's to
- * decide. What this holds is that every page meets an outcome its session
- * names: the page is served, or the visitor is sent to the session's auth step
- * carrying the exact address they asked for, path and query, which the
- * return-target resolver hands back unchanged. Off an auth step's own page,
- * which is never a return target, the visitor is sent on carrying nothing.
- * Any other outcome fails with its template, and every outcome a session names
- * must be met by some page, so the names state what the proxy does. A page
- * added later is covered the moment its `page.tsx` exists.
+ * proxy once per session: signed out, a parent whose session is locked behind
+ * the PIN, and a session whose role cannot be read. So it is total over pages,
+ * and a page added later is covered the moment its `page.tsx` exists; it is not
+ * total over sessions or steps, and knows nothing of a session state or an auth
+ * step it does not name.
+ *
+ * Every page must meet an outcome its session names: the page is served, or
+ * the visitor is sent to the session's auth step carrying the exact address
+ * they asked for, path and query, which the return-target resolver hands back
+ * unchanged. Off an auth step's own page, which is never a return target, the
+ * visitor is sent on carrying nothing. Any other outcome fails with its
+ * template, and every outcome a session names must be met by some page, so the
+ * names state what the proxy does. Because being served is always accepted,
+ * this holds the return target, not the gate: which pages are public or whose
+ * they are is the proxy's to decide, and a page it wrongly serves passes here.
  */
 
 const PAGES_DIR = join(process.cwd(), "src", "app", "[locale]");

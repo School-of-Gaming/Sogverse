@@ -942,9 +942,12 @@ const AUTH_STEP_PATHS = (() => {
  * Sogverse's own lint rules, the ones no selector can express.
  *
  * `auth-step-link` reports a string naming an auth step's path — a literal, a
- * JSX attribute, any piece of a template — with or without a query or a
- * fragment after it. Such a string is a link or a redirect built by hand, and
- * it drops the return target the visitor set out for.
+ * JSX attribute, any piece of a template — with or without a query, a fragment
+ * or a trailing slash after it. Such a string is a link or a redirect built by
+ * hand, and it drops the return target the visitor set out for. The paths
+ * arrive as the rule's options rather than from this file's scope: ESLint's
+ * cache keys a file's result on the config it was linted under, so only a list
+ * inside the config makes a newly added step re-check every cached file.
  *
  * @type {import("eslint").ESLint.Plugin}
  */
@@ -953,15 +956,25 @@ const sogverseRules = {
     "auth-step-link": {
       meta: {
         type: "problem",
-        schema: [],
+        schema: [
+          {
+            type: "object",
+            properties: {
+              paths: { type: "array", items: { type: "string" }, minItems: 1 },
+            },
+            required: ["paths"],
+            additionalProperties: false,
+          },
+        ],
         messages: {
           spelled:
             "An auth step is reached through authStepHref(), authStepUrl() or redirectToSignIn() from @/lib/navigation/return-target, which carry the return target: pass null where the link deliberately carries none. Code that names the step's page without sending anybody there uses AUTH_STEP_PAGES from @/lib/navigation/auth-steps.",
         },
       },
       create(context) {
+        const { paths } = context.options[0];
         const check = (node, text) => {
-          if (AUTH_STEP_PATHS.includes(text.split(/[?#]/)[0])) {
+          if (paths.includes(text.split(/[?#]/)[0].replace(/\/$/, ""))) {
             context.report({ node, messageId: "spelled" });
           }
         };
@@ -1061,7 +1074,7 @@ const eslintConfig = defineConfig([
   {
     files: ["src/**/*.{ts,tsx}"],
     plugins: { sogverse: sogverseRules },
-    rules: { "sogverse/auth-step-link": "error" },
+    rules: { "sogverse/auth-step-link": ["error", { paths: AUTH_STEP_PATHS }] },
   },
   {
     // The two files that must write the auth steps' paths: the one list of

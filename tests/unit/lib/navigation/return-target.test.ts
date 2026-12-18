@@ -50,6 +50,14 @@ describe("resolveReturnTarget", () => {
     ["/fi/..//evil.example"],
     ["/%2e//evil.example"],
     ["/./\\evil.example"],
+    // Resolving to `//` and a host that does not parse.
+    ["/.//"],
+    ["/a/..//"],
+    ["/./\\"],
+    ["/.//?x=1"],
+    ["/.//a b"],
+    ["/.//%"],
+    ["/.//:80"],
     // Not a page.
     ["/api/auth/signout"],
     ["/_next/static/chunk.js"],

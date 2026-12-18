@@ -66,9 +66,16 @@ export function resolveInternalPath(
   // has to read back as itself. A dot segment or a backslash can collapse
   // into a pathname that opens with `//` (`/.//evil.com`, `/a/..//evil.com`,
   // `/./\evil.com`), which stayed on the sentinel origin as the candidate
-  // was written but is a protocol-relative URL to whoever reads the result.
+  // was written but is a protocol-relative URL to whoever reads the result —
+  // or one whose host does not parse at all (`/.//`, `/.//a b`), which is
+  // refused like any other path that fails to read back.
   const path = `${url.pathname}${url.search}${url.hash}`;
-  const reread = new URL(path, SENTINEL_ORIGIN);
+  let reread: URL;
+  try {
+    reread = new URL(path, SENTINEL_ORIGIN);
+  } catch {
+    return fallback;
+  }
   if (
     reread.origin !== SENTINEL_ORIGIN ||
     `${reread.pathname}${reread.search}${reread.hash}` !== path

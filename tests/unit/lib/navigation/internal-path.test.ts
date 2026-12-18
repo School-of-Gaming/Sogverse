@@ -75,6 +75,18 @@ describe("resolveInternalPath", () => {
       expect(resolveInternalPath(candidate, FALLBACK)).toBe(FALLBACK);
     });
 
+    it.each([
+      ["/.//"],
+      ["/a/..//"],
+      ["/./\\"],
+      ["/.//?x=1"],
+      ["/.//a b"],
+      ["/.//%"],
+      ["/.//:80"],
+    ])("refuses %s, which resolves to `//` and a host that does not parse", (candidate) => {
+      expect(resolveInternalPath(candidate, FALLBACK)).toBe(FALLBACK);
+    });
+
     it("keeps an encoded slash inside a segment, which no parser reads as a separator", () => {
       expect(resolveInternalPath("/fi/%2F%2Fevil.com", FALLBACK)).toBe("/fi/%2F%2Fevil.com");
     });
