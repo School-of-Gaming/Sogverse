@@ -468,8 +468,7 @@ export const ROUTES = {
    * enrollment, and the parent PIN (it is not PIN-exempt in the proxy). It sits
    * outside the role prefixes on purpose, so a parent signed in as their own
    * child reaches it — and is asked to switch back — rather than being bounced
-   * to the child's dashboard. The id is in the path, not the query, because the
-   * proxy's login and unlock bounces keep only the pathname.
+   * to the child's dashboard.
    *
    * Nothing happens on the GET; cancelling is a POST behind a button.
    */
@@ -482,23 +481,22 @@ export const ROUTES = {
    * Where Supabase Auth's OAuth server sends an admin to approve an AI app
    * connecting to the MCP endpoint, carrying `?authorization_id=`. The path is
    * fixed by `[auth.oauth_server]` in `supabase/config.toml` (and the hosted
-   * projects' Auth settings), so it is not translated. Public to the proxy,
-   * because the proxy's login bounce keeps only the pathname and would drop the
-   * id; the page gates itself.
+   * projects' Auth settings), so it is not translated. Public to the proxy; the
+   * page gates itself.
    */
   oauthConsent: "/oauth/consent",
   /**
    * Where the Discord bot's `/link` reply sends a Gedu or an admin to link
-   * their Discord account, carrying the one-time `?token=`. Public to the proxy
-   * for the same reason as `oauthConsent`: its login bounce would drop the
-   * token. The page gates itself, and only its button spends the token.
+   * their Discord account, carrying the one-time `?token=`. Public to the proxy,
+   * like `oauthConsent`; the page gates itself, and only its button spends the
+   * token.
    */
   linkDiscord: "/link-discord",
   /**
    * Where the Slack app's link command sends an admin to link their Slack
-   * account, carrying the one-time `?token=`. Public to the proxy for the same
-   * reason as `linkDiscord`; the page gates itself to admins, and only its
-   * button spends the token.
+   * account, carrying the one-time `?token=`. Public to the proxy, like
+   * `linkDiscord`; the page gates itself to admins, and only its button spends
+   * the token.
    */
   linkSlack: "/link-slack",
   /**

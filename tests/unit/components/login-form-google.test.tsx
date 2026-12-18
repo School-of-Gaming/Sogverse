@@ -29,13 +29,12 @@ vi.mock("@/providers", () => ({
   }),
 }));
 
-let safeRedirect: string | null = null;
+let mockTarget: string | null = null;
 vi.mock("@/hooks/use-auth-redirect", () => ({
   useAuthRedirect: () => ({
-    redirect: safeRedirect,
-    safeRedirect,
+    target: mockTarget,
     status: null,
-    navigateAfterAuth: vi.fn(),
+    completeSignIn: vi.fn(),
   }),
 }));
 
@@ -64,7 +63,7 @@ function redirectTo(): URL {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  safeRedirect = null;
+  mockTarget = null;
   pageLocale = "en";
   // Supabase navigates away on success, so the promise's value is never
   // read; a pending redirect is what the page sees.
@@ -101,8 +100,8 @@ describe("the login form's Google button", () => {
     const target = redirectTo();
     expect(target.origin).toBe(window.location.origin);
     expect(target.pathname).toBe("/api/auth/callback");
-    // No safe `?redirect=`, so the callback routes by role.
-    expect(target.searchParams.has("next")).toBe(false);
+    // No return target, so the callback routes by role.
+    expect(target.searchParams.has("redirect")).toBe(false);
     // A sign-in that finds no account sets out to create a parent's.
     expect(target.searchParams.get("as")).toBe("parent");
   });
@@ -131,15 +130,15 @@ describe("the login form's Google button", () => {
     expect(screen.getByRole("button", { name: "signIn" }).hasAttribute("disabled")).toBe(true);
   });
 
-  it("carries the page's safe redirect as next", async () => {
-    safeRedirect = "/fi/kauppa/abc-123";
-    render(<LoginForm redirect={safeRedirect} />);
+  it("carries the page's return target", async () => {
+    mockTarget = "/fi/kauppa/abc-123";
+    render(<LoginForm redirect={mockTarget} />);
 
     await act(async () => {
       fireEvent.click(googleButton());
     });
 
-    expect(redirectTo().searchParams.get("next")).toBe("/fi/kauppa/abc-123");
+    expect(redirectTo().searchParams.get("redirect")).toBe("/fi/kauppa/abc-123");
   });
 
   it("re-enables and shows an error when Supabase refuses before redirecting", async () => {

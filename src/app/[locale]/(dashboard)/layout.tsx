@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
 import { DashboardLayout, Header } from "@/components/layout";
+import { redirectToSignIn } from "@/lib/navigation/return-target.server";
 import { getUserWithProfile } from "@/lib/supabase/server";
 
 export default async function DashboardRootLayout({
@@ -10,7 +10,7 @@ export default async function DashboardRootLayout({
   const userWithProfile = await getUserWithProfile();
 
   if (!userWithProfile?.user) {
-    redirect("/login");
+    return redirectToSignIn();
   }
 
   // Only the admin dashboard uses the sidebar. Parents, gamers, and gedus

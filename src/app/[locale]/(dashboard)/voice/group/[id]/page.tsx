@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { VoiceSessionPage } from "@/components/voice/VoiceSessionPage";
-import { ROUTES } from "@/lib/constants/routes";
 import { ROLE_DASHBOARD_PATHS } from "@/lib/constants/roles";
 import { resolveInternalPath } from "@/lib/navigation/internal-path";
 import { getUserWithProfile } from "@/lib/supabase/server";
+import { redirectToSignIn } from "@/lib/navigation/return-target.server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata.pages");
@@ -58,11 +57,11 @@ export default async function VoiceGroupSessionPage({
   const role = result?.profile?.role;
 
   // `!role` only fires if the profile fetch failed under an authenticated
-  // session (proxy already gated unauthenticated visitors). `/login` is the
-  // defensible fallback there. Every resolved role is allowed through — the
-  // token route decides who actually gets into the room.
+  // session (proxy already gated unauthenticated visitors). Signing in again,
+  // back to this room, is the defensible fallback there. Every resolved role is
+  // allowed through — the token route decides who actually gets into the room.
   if (!role) {
-    redirect(ROUTES.login);
+    return redirectToSignIn();
   }
 
   const backHref = resolveInternalPath(sp.back, ROLE_DASHBOARD_PATHS[role]);

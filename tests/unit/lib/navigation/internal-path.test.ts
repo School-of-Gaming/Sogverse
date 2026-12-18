@@ -60,9 +60,9 @@ describe("resolveInternalPath", () => {
 
     it("collapses .. traversal to the normalized same-origin path", () => {
       // The parser normalizes `..` during construction, so the returned path
-      // is the one the browser would actually navigate to — callers layering
-      // an allowlist on top (resolveSafeRedirect) check the real destination,
-      // not the raw string.
+      // is the one the browser would actually navigate to — callers that match
+      // it against route shapes check the real destination, not the raw
+      // string.
       expect(resolveInternalPath("/shop/../admin", FALLBACK)).toBe("/admin");
     });
   });

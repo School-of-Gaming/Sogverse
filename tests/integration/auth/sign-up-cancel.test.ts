@@ -55,6 +55,37 @@ describe("POST /api/auth/sign-up/cancel", () => {
     expect(response.headers.get("location")).toBe("http://localhost:3000/fi/login");
   });
 
+  // The page also posts the return target, so the login page still leads
+  // where the sign-in set out for.
+  it("carries the page the sign-in set out for to the login page", async () => {
+    const target = "/fi/gedu/clubs/abc-123?groupId=g";
+    const response = await POST(
+      new Request("http://localhost:3000/api/auth/sign-up/cancel", {
+        method: "POST",
+        headers: { host: "localhost:3000" },
+        body: new URLSearchParams({ locale: "fi", redirect: target }),
+      }),
+    );
+
+    const location = new URL(response.headers.get("location")!);
+    expect(location.pathname).toBe("/fi/login");
+    expect(location.searchParams.get("redirect")).toBe(target);
+  });
+
+  it("drops a posted target that is not a page to return to", async () => {
+    for (const target of ["https://evil.example/x", "/fi/login?redirect=%2Ffi", "/api/x"]) {
+      const response = await POST(
+        new Request("http://localhost:3000/api/auth/sign-up/cancel", {
+          method: "POST",
+          headers: { host: "localhost:3000" },
+          body: new URLSearchParams({ locale: "fi", redirect: target }),
+        }),
+      );
+
+      expect(response.headers.get("location")).toBe("http://localhost:3000/fi/login");
+    }
+  });
+
   it("sends the bare login path for a locale the site does not ship", async () => {
     const response = await POST(
       new Request("http://localhost:3000/api/auth/sign-up/cancel", {

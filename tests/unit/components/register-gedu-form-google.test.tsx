@@ -27,12 +27,12 @@ vi.mock("@/providers", () => ({
   }),
 }));
 
+let mockTarget: string | null = null;
 vi.mock("@/hooks/use-auth-redirect", () => ({
   useAuthRedirect: () => ({
-    redirect: null,
-    safeRedirect: null,
+    target: mockTarget,
     status: null,
-    navigateAfterAuth: vi.fn(),
+    completeSignIn: vi.fn(),
   }),
 }));
 
@@ -115,7 +115,26 @@ describe("the Gedu register page's Google button", () => {
 
     expect(target.searchParams.get("as")).toBe("gedu");
     expect(target.searchParams.get("locale")).toBe("fi");
-    expect(target.searchParams.has("next")).toBe(false);
+    expect(target.searchParams.has("redirect")).toBe(false);
+  });
+
+  // A Gedu sent to a gated page who signs up with Google lands back on it.
+  it("carries the page's return target to the callback", async () => {
+    mockTarget = "/fi/gedu/clubs/abc-123?groupId=g";
+    try {
+      render(<RegisterGeduForm redirect={mockTarget} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "continue" }));
+      });
+
+      const [args] = signInWithOAuth.mock.calls[0];
+      expect(new URL(args.options.redirectTo).searchParams.get("redirect")).toBe(
+        "/fi/gedu/clubs/abc-123?groupId=g",
+      );
+    } finally {
+      mockTarget = null;
+    }
   });
 });
 

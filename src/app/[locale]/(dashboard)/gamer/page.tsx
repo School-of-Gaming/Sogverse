@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { GamerDashboardShell } from "@/components/gamer/GamerDashboardShell";
 import { createClient, getUserWithProfile } from "@/lib/supabase/server";
+import { redirectToSignIn } from "@/lib/navigation/return-target.server";
 import { getServerTopicPrepReady } from "@/components/topic-prep/topic-prep-cookie.server";
 import {
   EnrollmentsService,
@@ -84,7 +84,7 @@ export default async function GamerDashboardPage() {
   ]);
 
   if (!viewer?.user) {
-    redirect("/login");
+    return redirectToSignIn();
   }
 
   // The cookie the browser wrote, read where the page is rendered, so every

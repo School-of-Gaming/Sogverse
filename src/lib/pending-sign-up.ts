@@ -32,7 +32,7 @@ export interface PendingSignUp {
   issuedAtMs: number;
   /** The account the sign-in set out to create. */
   as: SignUpAs;
-  /** Where to land once the account exists — already allowlisted — or null. */
+  /** The return target, already resolved, or null. */
   redirect: string | null;
 }
 

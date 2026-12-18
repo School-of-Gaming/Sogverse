@@ -42,7 +42,7 @@ import {
   SeatAvailabilityBar,
   type SeatAvailabilityBarProps,
 } from "./seat-availability-bar";
-import type { AppHref } from "@/lib/constants/routes";
+import { authStepHref } from "@/lib/navigation/return-target";
 import { formatDate, formatTime } from "@/lib/date-format";
 import { zoneAbbrev } from "@/lib/products/format-product-schedule";
 import { sellsSeatsBySession } from "@/lib/products/seat-shape";
@@ -764,10 +764,8 @@ function UnauthenticatedOverlay({
   onCreateAccount?: () => void;
 }) {
   const t = useTranslations("productDetail.signupPanel");
-  // Carried as the href object's query, which the wrapped `Link` encodes.
-  const query = { redirect: returnPath };
-  const signInHref: AppHref = { pathname: ROUTES.login, query };
-  const createAccountHref: AppHref = { pathname: ROUTES.register, query };
+  const signInHref = authStepHref("login", returnPath);
+  const createAccountHref = authStepHref("register", returnPath);
   return (
     /* The app-wide button order shape — `src/CLAUDE.md`, "Button Order":
        DOM [secondary, primary] under `flex-col-reverse`, so creating an

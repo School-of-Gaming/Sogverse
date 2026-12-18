@@ -70,3 +70,8 @@ export function resolveInternalPath(
 export function internalPathname(resolvedPath: string): string {
   return new URL(resolvedPath, SENTINEL_ORIGIN).pathname;
 }
+
+/** The query of a path `resolveInternalPath` returned, parsed. */
+export function internalSearchParams(resolvedPath: string): URLSearchParams {
+  return new URL(resolvedPath, SENTINEL_ORIGIN).searchParams;
+}

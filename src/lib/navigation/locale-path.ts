@@ -11,7 +11,7 @@
  * Unstripped, `/fi/admin` sails past the `/admin` role gate; unstripped *and*
  * untranslated, `/fr/boutique` never matches the public-route list. That is the
  * whole reason this module exists, and it is why it is pure data with no
- * framework imports: the proxy, the post-auth allowlist and the analytics route
+ * framework imports: the proxy, the return-target reader and the analytics route
  * derivation all need it, on both sides of the network.
  *
  * **Nothing here assumes a locale segment is two letters.** A prefix is

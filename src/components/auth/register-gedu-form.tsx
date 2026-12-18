@@ -13,7 +13,7 @@ import { Field } from "@/components/ui/field";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { getClient } from "@/lib/supabase/client";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
-import { ROUTES } from "@/lib/constants/routes";
+import { authStepHref } from "@/lib/navigation/return-target";
 import { resolveLocale } from "@/lib/constants/locales";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { useAuth } from "@/providers";
@@ -35,7 +35,7 @@ export function RegisterGeduForm({
   const t = useTranslations("auth");
   const c = useTranslations("common");
   const locale = resolveLocale(useLocale());
-  const { navigateAfterAuth, status } = useAuthRedirect(redirect);
+  const { target, status, completeSignIn } = useAuthRedirect(redirect);
   const { freezeUntilNavigation, unfreezeAuthState } = useAuth();
 
   const [firstName, setFirstName] = useState("");
@@ -131,7 +131,7 @@ export function RegisterGeduForm({
       }
 
       // Document is unloading — leave isLoading set.
-      navigateAfterAuth(ROUTES.gedu.dashboard);
+      completeSignIn("gedu");
     } catch {
       unfreezeAuthState();
       setError(c("unexpectedError"));
@@ -167,9 +167,10 @@ export function RegisterGeduForm({
           )}
           {/* A Google sign-in that finds no account goes on to the Gedu
               sign-up page, in this page's language: Google hands over none
-              of the fields below. */}
+              of the fields below. The page this visit set out for travels
+              with it. */}
           <ContinueWithGoogle
-            next={null}
+            target={target}
             as="gedu"
             locale={locale}
             disabled={isLoading}
@@ -234,7 +235,7 @@ export function RegisterGeduForm({
             <div>
               {t.rich("registerGedu.alreadyHaveAccount", {
                 link: (chunks) => (
-                  <Link href={ROUTES.login} className="text-act hover:underline">
+                  <Link href={authStepHref("login", target)} className="text-act hover:underline">
                     {chunks}
                   </Link>
                 ),

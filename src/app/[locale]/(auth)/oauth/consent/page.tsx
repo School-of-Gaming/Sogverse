@@ -24,8 +24,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * `/oauth/consent?authorization_id=…` — where Supabase Auth's OAuth server sends
  * an admin whose AI app is asking to connect to the MCP endpoint.
  *
- * The proxy lets every request through (it would drop the id on its login
- * bounce), so the page gates itself, in this order:
+ * The proxy lets every request through, so the page gates itself, in this
+ * order:
  *
  * 1. **Signed out** → login, carrying this page's full address back as the
  *    redirect, query included.

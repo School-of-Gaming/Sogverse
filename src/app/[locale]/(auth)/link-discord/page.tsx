@@ -23,8 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * `/link-discord?token=…` — where the Discord bot's `/link` reply sends a Gedu
  * or an admin to link the Discord account that ran it.
  *
- * The proxy lets every request through (its login bounce would drop the
- * token), so the page gates itself:
+ * The proxy lets every request through, so the page gates itself:
  *
  * 1. **Signed out** → login, carrying this page's full address back as the
  *    redirect, token included.

@@ -3,34 +3,13 @@
 import { useState } from "react";
 import { Lock } from "lucide-react";
 import { ROUTES } from "@/lib/constants/routes";
-import { internalPathname, resolveInternalPath } from "@/lib/navigation/internal-path";
-import { toInternalPathname } from "@/lib/navigation/locale-path";
+import {
+  RETURN_PARAM,
+  completeAuthStep,
+  resolveReturnTarget,
+} from "@/lib/navigation/return-target";
 import { usePinIsSet } from "@/services/pin/pin.queries";
 import { PinUnlockFlow } from "./pin-unlock-flow";
-
-/**
- * Where entering the PIN sends the parent: the `?redirect=` target the proxy's
- * bounce carried, minus this gate itself.
- *
- * `resolveInternalPath` rejects any off-origin target (protocol-relative,
- * backslash, absolute-URL, whitespace-smuggling variants) and falls back to the
- * dashboard — never hand-roll that check. **Navigation then uses the raw
- * value**, which is the localized path the reader was actually on
- * (`/fi/kauppa`), so they return to the page they left rather than its English
- * twin.
- *
- * The loop guard is the one place that must *not* use it raw: matching a value
- * against a route shape means taking its pathname alone — the target keeps the
- * query the parent had, such as a shop product's `?date=` — and normalizing
- * that, or `/fi/parent/unlock` fails to equal `ROUTES.customer.unlock` and
- * unlocking navigates straight back to the gate it just left.
- */
-export function resolveUnlockDestination(target: string | null): string {
-  const safe = resolveInternalPath(target, ROUTES.customer.dashboard);
-  return toInternalPathname(internalPathname(safe)) === ROUTES.customer.unlock
-    ? ROUTES.customer.dashboard
-    : safe;
-}
 
 /**
  * The parent lock gate (`/parent/unlock`). A locked customer is redirected here
@@ -43,17 +22,20 @@ export function resolveUnlockDestination(target: string | null): string {
 export function UnlockGate({ initialPinIsSet }: { initialPinIsSet?: boolean }) {
   const { data: pinIsSet } = usePinIsSet(initialPinIsSet);
 
-  // Read ?redirect= from the URL once, in a lazy state initializer
+  // Read the return target from the URL once, in a lazy state initializer
   // (window.location, not useSearchParams, to avoid forcing a Suspense
-  // boundary — same approach as reset-password-form). The resolution and the
-  // loop guard live in `resolveUnlockDestination` above. The initializer is
-  // SSR-guarded; `redirectTo` is read only in the post-unlock navigation, never
-  // in rendered markup, so the server's default and the client's resolved value
-  // can't mismatch.
-  const [redirectTo] = useState<string>(() => {
-    if (typeof window === "undefined") return ROUTES.customer.dashboard;
-    return resolveUnlockDestination(
-      new URLSearchParams(window.location.search).get("redirect"),
+  // boundary — same approach as reset-password-form). It is the raw, localized
+  // page the parent was on, query included (a shop trial's `?date=`), so they
+  // return to the page they left. Reading it as a return target is also the
+  // loop guard: no auth step is ever one, so a target naming this gate falls
+  // back to the dashboard rather than navigating straight back here. The
+  // initializer is SSR-guarded; the target is read only in the post-unlock
+  // navigation, never in rendered markup, so the server's null and the
+  // client's resolved value can't mismatch.
+  const [target] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return resolveReturnTarget(
+      new URLSearchParams(window.location.search).get(RETURN_PARAM),
     );
   });
 
@@ -67,9 +49,7 @@ export function UnlockGate({ initialPinIsSet }: { initialPinIsSet?: boolean }) {
   return (
     <PinUnlockFlow
       pinIsSet={pinIsSet}
-      onUnlocked={() => {
-        window.location.href = redirectTo;
-      }}
+      onUnlocked={() => completeAuthStep(target, ROUTES.customer.dashboard)}
     />
   );
 }

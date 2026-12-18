@@ -47,9 +47,9 @@ vi.mock("@/providers", () => ({
 
 vi.mock("@/hooks/use-auth-redirect", () => ({
   useAuthRedirect: () => ({
-    redirect: null,
+    target: null,
     status: null,
-    navigateAfterAuth: vi.fn(),
+    completeSignIn: vi.fn(),
   }),
 }));
 

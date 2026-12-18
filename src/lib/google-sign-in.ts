@@ -1,4 +1,5 @@
 import type { SupportedLocale } from "@/lib/constants/locales";
+import { RETURN_PARAM } from "@/lib/navigation/return-target";
 
 /**
  * The codes the OAuth callback sends back to `/login` as `?error=`, and the
@@ -55,8 +56,8 @@ export function readSignUpAs(value: string | null | undefined): SignUpAs {
  * cookie written on the origin the button was pressed on, and the callback can
  * only exchange the code if it comes back to that same origin to read it.
  *
- * - `next` is a locale-prefixed internal path or nothing; without one the
- *   callback routes by role.
+ * - `target` is the return target, carried as `RETURN_PARAM`, or nothing;
+ *   without one the callback routes by role.
  * - `as` is the account a sign-in that finds none sets out to create.
  * - `locale` is the language the button was pressed in, which the sign-up
  *   page is then shown in.
@@ -64,13 +65,13 @@ export function readSignUpAs(value: string | null | undefined): SignUpAs {
 export function googleCallbackUrl(
   origin: string,
   {
-    next,
+    target,
     as,
     locale,
-  }: { next: string | null; as: SignUpAs; locale: SupportedLocale },
+  }: { target: string | null; as: SignUpAs; locale: SupportedLocale },
 ): string {
   const url = new URL("/api/auth/callback", origin);
-  if (next) url.searchParams.set("next", next);
+  if (target) url.searchParams.set(RETURN_PARAM, target);
   url.searchParams.set("as", as);
   url.searchParams.set("locale", locale);
   return url.toString();

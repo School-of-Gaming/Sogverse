@@ -341,6 +341,51 @@ describe("proxy", () => {
       expect(response.status).toBe(307);
       expect(getRedirectUrl(response).pathname).toBe("/fi/parent");
     });
+
+    // Signed in already, so there is nothing to sign in to: the visitor goes
+    // on to where the auth page was taking them.
+    it("sends a signed-in visitor on to the target an auth page carries", async () => {
+      mockUser("gedu");
+      const target = "/fi/gedu/clubs/abc-123?groupId=g";
+      const response = await proxy(
+        createNextRequest(`/fi/login?redirect=${encodeURIComponent(target)}`),
+      );
+      expect(response.status).toBe(307);
+      const url = getRedirectUrl(response);
+      expect(`${url.pathname}${url.search}`).toBe(target);
+    });
+
+    it.each([
+      ["off-site", "https://evil.example/fi/gedu"],
+      ["an auth step", "/fi/register"],
+      ["not a page", "/api/auth/signout"],
+      ["a target carrying a target", "/fi/gedu?redirect=%2Ffi%2Fadmin"],
+    ])("sends a signed-in visitor to their dashboard for %s", async (_kind, target) => {
+      mockUser("gedu");
+      const response = await proxy(
+        createNextRequest(`/fi/login?redirect=${encodeURIComponent(target)}`),
+      );
+      const url = getRedirectUrl(response);
+      expect(url.origin).toBe("http://localhost:3000");
+      expect(`${url.pathname}${url.search}`).toBe("/fi/gedu");
+    });
+
+    // The target is where they go next; the PIN gate then stands in front of
+    // it, carrying it on.
+    it("sends a locked customer on to the target, where the PIN gate applies", async () => {
+      mockUser("customer");
+      const target = "/fi/parent/change-pin";
+      const onLogin = await proxy(
+        createNextRequest(`/fi/login?redirect=${encodeURIComponent(target)}`),
+      );
+      const next = getRedirectUrl(onLogin);
+      expect(next.pathname).toBe(target);
+
+      const onTarget = await proxy(createNextRequest(next.pathname));
+      const unlock = getRedirectUrl(onTarget);
+      expect(unlock.pathname).toBe("/fi/parent/unlock");
+      expect(unlock.searchParams.get("redirect")).toBe(target);
+    });
   });
 
   // --- Forgot password (public in BOTH auth states) ---
@@ -417,13 +462,54 @@ describe("proxy", () => {
       expect(url.searchParams.get("redirect")).toBe("/en/admin");
     });
 
-    it("redirects /parent/purchases to /login with redirect param", async () => {
+    it("redirects /parent/change-pin to /login with redirect param", async () => {
       mockNoUser();
-      const response = await proxy(createNextRequest("/parent/purchases"));
+      const response = await proxy(createNextRequest("/parent/change-pin"));
       expect(response.status).toBe(307);
       const url = getRedirectUrl(response);
       expect(url.pathname).toBe("/en/login");
-      expect(url.searchParams.get("redirect")).toBe("/en/parent/purchases");
+      expect(url.searchParams.get("redirect")).toBe("/en/parent/change-pin");
+    });
+
+    // Every page is a return target, query and all: the sign-in lands where
+    // the visitor was going, whatever page that was.
+    it("carries the path and its query to login", async () => {
+      mockNoUser();
+      const response = await proxy(createNextRequest("/fi/gedu/invoicing?month=2026-11"));
+      expect(response.status).toBe(307);
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/fi/login");
+      expect(url.searchParams.get("redirect")).toBe("/fi/gedu/invoicing?month=2026-11");
+    });
+
+    it("keeps the path and drops the query when the whole is too long to carry", async () => {
+      mockNoUser();
+      const response = await proxy(
+        createNextRequest(`/fi/gedu/invoicing?q=${"x".repeat(2000)}`),
+      );
+      expect(getRedirectUrl(response).searchParams.get("redirect")).toBe("/fi/gedu/invoicing");
+    });
+
+    it("carries no target from a path that names no page", async () => {
+      mockNoUser();
+      const response = await proxy(createNextRequest("/fi/no-such-page"));
+      expect(response.status).toBe(307);
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/fi/login");
+      expect(url.searchParams.has("redirect")).toBe(false);
+    });
+
+    // A session that expired on the unlock page comes back to the page the
+    // unlock was guarding, never to the unlock page itself: targets never nest.
+    it("carries an expired unlock page's own target to login, not the unlock page", async () => {
+      mockNoUser();
+      const target = "/fi/kauppa/5b0f1c2e-8d4a-4f6b-9c3e-2a7d1e0b4f58?date=2026-12-26";
+      const response = await proxy(
+        createNextRequest(`/fi/parent/unlock?redirect=${encodeURIComponent(target)}`),
+      );
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/fi/login");
+      expect(url.searchParams.get("redirect")).toBe(target);
     });
 
     // A gated link pasted in a chat app must preview as nothing, not as the
@@ -1276,6 +1362,29 @@ describe("proxy", () => {
     });
   });
 
+  // --- The return target a server component's own sign-in bounce reads ---
+
+  describe("the return target header", () => {
+    it("is stamped with the page's path and query", async () => {
+      mockUser("gedu");
+      const request = createNextRequest("/fi/gedu/invoicing?month=2026-11");
+      await proxy(request);
+      expect(request.headers.get("x-return-target")).toBe("/fi/gedu/invoicing?month=2026-11");
+    });
+
+    it("replaces one the browser sent, and is absent where the request names no page", async () => {
+      mockNoUser();
+      const forged = { "x-return-target": "https://evil.example" };
+      const page = createNextRequest("/fi/kauppa", undefined, forged);
+      await proxy(page);
+      expect(page.headers.get("x-return-target")).toBe("/fi/kauppa");
+
+      const api = createNextRequest("/api/auth/signout", undefined, forged);
+      await proxy(api);
+      expect(api.headers.has("x-return-target")).toBe(false);
+    });
+  });
+
   // --- Edge cases ---
 
   describe("edge cases", () => {
@@ -1289,9 +1398,11 @@ describe("proxy", () => {
         error: { message: "Not found" },
       });
 
-      const response = await proxy(createNextRequest("/admin"));
+      const response = await proxy(createNextRequest("/fi/gedu/invoicing?month=2026-11"));
       expect(response.status).toBe(307);
-      expect(getRedirectUrl(response).pathname).toBe("/en/login");
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/fi/login");
+      expect(url.searchParams.get("redirect")).toBe("/fi/gedu/invoicing?month=2026-11");
     });
 
     it("passes through auth route when authenticated but profile query fails", async () => {

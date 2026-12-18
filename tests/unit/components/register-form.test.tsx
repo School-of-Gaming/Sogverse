@@ -46,15 +46,13 @@ vi.mock("@/providers", () => ({
 }));
 
 // The navigation itself is the hook's job and jsdom cannot perform it; what
-// this file is about is that the form asks for it, once, with the right
-// fallback.
-const mockNavigateAfterAuth = vi.fn();
+// this file is about is that the form asks for it, once, as the right role.
+const mockCompleteSignIn = vi.fn();
 vi.mock("@/hooks/use-auth-redirect", () => ({
   useAuthRedirect: (redirect: string | null) => ({
-    redirect,
-    safeRedirect: redirect,
+    target: redirect,
     status: null,
-    navigateAfterAuth: (...args: unknown[]) => mockNavigateAfterAuth(...args),
+    completeSignIn: (...args: unknown[]) => mockCompleteSignIn(...args),
   }),
 }));
 
@@ -71,7 +69,6 @@ vi.mock("@/components/locations/home-location-field", () => ({
 
 import { RegisterForm } from "@/components/auth/register-form";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
-import { ROUTES } from "@/lib/constants/routes";
 
 const mockFetch = vi.fn();
 
@@ -322,7 +319,7 @@ describe("RegisterForm", () => {
       email: "parent@example.test",
       password: "a-long-enough-password",
     });
-    expect(mockNavigateAfterAuth).toHaveBeenCalledWith(ROUTES.selectProfile);
+    expect(mockCompleteSignIn).toHaveBeenCalledWith("customer");
   });
 
   it("leaves the button busy through the navigation", async () => {
@@ -409,7 +406,7 @@ describe("RegisterForm", () => {
     consoleError.mockRestore();
     expect(mockUnfreezeAuthState).toHaveBeenCalled();
     expect(form.button().disabled).toBe(false);
-    expect(mockNavigateAfterAuth).not.toHaveBeenCalled();
+    expect(mockCompleteSignIn).not.toHaveBeenCalled();
   });
 
   it("refuses locally, and posts nothing, when the passwords disagree", async () => {
@@ -476,14 +473,14 @@ describe("the parent register page's Google button", () => {
     expect(callback.pathname).toBe("/api/auth/callback");
     expect(callback.searchParams.get("as")).toBe("parent");
     expect(callback.searchParams.get("locale")).toBe("fi");
-    expect(callback.searchParams.has("next")).toBe(false);
+    expect(callback.searchParams.has("redirect")).toBe(false);
   });
 
   // A parent who came from a product lands back on it once the account
-  // exists, so the page's safe `?redirect=` rides along as `next`.
-  it("carries the page's product-page redirect as next", async () => {
+  // exists, so the page's return target rides along.
+  it("carries the page's return target", async () => {
     const callback = await pressGoogle("/fi/kauppa/abc-123");
 
-    expect(callback.searchParams.get("next")).toBe("/fi/kauppa/abc-123");
+    expect(callback.searchParams.get("redirect")).toBe("/fi/kauppa/abc-123");
   });
 });

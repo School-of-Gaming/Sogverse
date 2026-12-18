@@ -61,12 +61,12 @@ vi.mock("@/providers", () => ({
   }),
 }));
 
-const mockNavigateAfterAuth = vi.fn();
+const mockCompleteSignIn = vi.fn();
 vi.mock("@/hooks/use-auth-redirect", () => ({
   useAuthRedirect: () => ({
-    redirect: null,
+    target: null,
     status: null,
-    navigateAfterAuth: (...args: unknown[]) => mockNavigateAfterAuth(...args),
+    completeSignIn: (...args: unknown[]) => mockCompleteSignIn(...args),
   }),
 }));
 

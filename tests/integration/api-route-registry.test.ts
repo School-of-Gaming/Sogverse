@@ -667,7 +667,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
         posture: {
           kind: "session-mutating-public",
           reason:
-            "the Google sign-in redirect target: it exchanges the provider's code for a session, so it must be reachable before one exists. Returns only redirects, on the trusted origin. Its caller-supplied `next` must resolve to an internal path and pass the post-auth allowlist; `as` is read as gedu only when it says so exactly, and `locale` only when it is a supported locale. Any session whose profile cannot be read is signed out and refused, and a gamer account's freshly minted session is signed out and refused. A sign-in that finds no profile never keeps its session: it is signed out on the response. A clean auth row (no password, exactly one non-email identity, an address) is handed to the sign-up page with a signed, httpOnly, SameSite=Lax pending sign-up cookie (HMAC under PIN_COOKIE_SECRET, 30 minutes) carrying the user id, `as` and the allowlisted `next`. Any other row is deleted and the person is sent back to login to try again. A non-gamer account whose address was never verified, with a provider identity that verified the same address, has every other session revoked, its password forfeited and the address stamped verified.",
+            "the Google sign-in redirect target: it exchanges the provider's code for a session, so it must be reachable before one exists. Returns only redirects, on the trusted origin. Its caller-supplied return target (`redirect`) is read through resolveReturnTarget(), which keeps only a same-origin page that is not an auth step; `as` is read as gedu only when it says so exactly, and `locale` only when it is a supported locale. Any session whose profile cannot be read is signed out and refused, and a gamer account's freshly minted session is signed out and refused. A sign-in that finds no profile never keeps its session: it is signed out on the response. A clean auth row (no password, exactly one non-email identity, an address) is handed to the sign-up page with a signed, httpOnly, SameSite=Lax pending sign-up cookie (HMAC under PIN_COOKIE_SECRET, 30 minutes) carrying the user id, `as` and the resolved return target. Any other row is deleted and the person is sent back to login to try again. A non-gamer account whose address was never verified, with a provider identity that verified the same address, has every other session revoked, its password forfeited and the address stamped verified.",
         },
         body: { kind: "none" },
         test: TESTS.callback,
@@ -862,7 +862,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
         body: {
           kind: "raw",
           reason:
-            "an HTML form post carrying at most one urlencoded field, `locale`, the language the login page opens in; it is narrowed with isSupportedLocale() and anything else sends the bare path, so there is nothing else to validate and no schema",
+            "an HTML form post carrying at most two urlencoded fields: `locale`, the language the login page opens in, narrowed with isSupportedLocale() so anything else sends the bare path; and `redirect`, the return target the login page carries on, read through resolveReturnTarget() so anything that is not a page to return to is dropped. There is nothing else to validate and no schema",
         },
         test: TESTS.signUpCancel,
       },

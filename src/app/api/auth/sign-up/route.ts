@@ -71,8 +71,8 @@ type AdminClient = ReturnType<typeof createAdminClient>;
  * The body says which account to create (`as`): the form the page showed,
  * which the person may have switched from the one the cookie asked for. Both
  * are accounts anyone may open, so the choice grants nothing. The page to land
- * on and the signup intent come from the cookie, which carries them already
- * allowlisted.
+ * on and the signup intent come from the cookie, which carries the return
+ * target already resolved.
  */
 export async function POST(request: Request) {
   const cookieHeader = request.headers.get("cookie");

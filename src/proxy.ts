@@ -19,6 +19,15 @@ import {
   localizeInternalPath,
   normalizeExternalPath,
 } from "@/lib/navigation/locale-path";
+import {
+  RETURN_PARAM,
+  RETURN_TARGET_HEADER,
+  SIGN_IN_PATHS,
+  authStepUrl,
+  requestedTarget,
+  resolveReturnTarget,
+  type AuthStep,
+} from "@/lib/navigation/return-target";
 import { PIN_COOKIE_NAME, isPinTokenValid } from "@/lib/pin-session";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent";
 import { AD_SCRIPTS_HEADER, mayCarryAdScripts } from "@/lib/ad-tracking-scope";
@@ -163,14 +172,12 @@ function isPinExemptPath(pathname: string, isAuthRoute: boolean): boolean {
 // ROUTES.discover is the landing pages' index, and its prefix match covers
 // each landing page (/discover/[idOrSlug]). The admin's preview beneath a page
 // is held out of that match by `isAdminOnlySurface` below.
-// ROUTES.oauthConsent is where an AI app sends an admin to approve it, and it
-// is listed here only because the login bounce below keeps the pathname alone:
-// it would drop `?authorization_id=`, which is the whole of the request. The
-// page gates itself — signed out to login with the full path and query, anyone
-// but an admin refused — so being public here grants nothing.
+// ROUTES.oauthConsent is where an AI app sends an admin to approve it. The page
+// gates itself — signed out to login with the full path and query, anyone but
+// an admin refused — so being public here grants nothing.
 // ROUTES.linkDiscord is the same shape: the Discord bot's `/link` reply sends a
-// Gedu or an admin there with a one-time `?token=` the login bounce would drop.
-// The page gates itself, and spending the token is a role-gated POST.
+// Gedu or an admin there with a one-time `?token=`. The page gates itself, and
+// spending the token is a role-gated POST.
 // ROUTES.linkSlack is the Slack app's twin of it, for admins.
 const PUBLIC_ROUTES = [ROUTES.home, ROUTES.shop, ROUTES.schools, ROUTES.about, ROUTES.library, ROUTES.team, ROUTES.discover, ROUTES.privacy, ROUTES.termsAndConditions, ROUTES.antiBullying, ROUTES.attributions, ROUTES.docs, ROUTES.forgotPassword, ROUTES.resetPassword, ROUTES.resetPin, ROUTES.verifyEmail, ROUTES.seatOffer, ROUTES.roblox, ROUTES.robloxOnline, ROUTES.robloxAll, ROUTES.voice.prefix, ROUTES.oauthConsent, ROUTES.linkDiscord, ROUTES.linkSlack];
 
@@ -187,7 +194,7 @@ const PUBLIC_ROUTES = [ROUTES.home, ROUTES.shop, ROUTES.schools, ROUTES.about, R
 const AUTH_REQUIRED_VOICE_PREFIX = ROUTES.voice.groupSessionPrefix;
 
 // Routes for authentication (login, register, etc.)
-const AUTH_ROUTES = [ROUTES.login, ROUTES.register, ROUTES.registerGedu, ROUTES.signUp];
+const AUTH_ROUTES = SIGN_IN_PATHS;
 
 // The crawlers that fetch a pasted link to draw its preview card, matched on the
 // token each one's User-Agent carries: Slack, WhatsApp, Discord, Telegram, Meta's
@@ -483,10 +490,22 @@ export async function proxy(request: NextRequest) {
       : null;
 
   // The URL as the visitor typed it: locale-prefixed, with that locale's slug.
-  // The `?redirect=` value a bounce carries starts from it, so the reader
+  // The return target a bounce carries starts from it, so the reader
   // returns to the localized page they were actually on rather than to its
   // English internal twin.
   const externalPathname = request.nextUrl.pathname;
+
+  // The page this request comes back to after an auth step, carried by every
+  // bounce to one below and stamped on the request for a server component's
+  // own sign-in bounce. Deleted first and set only from the request's own URL,
+  // for the reason the UTM header is: a header the browser sent itself must
+  // never reach the page. A request naming no page (`/api/*`, a file) has
+  // none, so the header is only ever on a page request.
+  request.headers.delete(RETURN_TARGET_HEADER);
+  const returnTarget = requestedTarget(externalPathname, request.nextUrl.search);
+  if (returnTarget !== null) {
+    request.headers.set(RETURN_TARGET_HEADER, returnTarget);
+  }
 
   // **A pathname this proxy cannot read is refused, not guessed at.** Next
   // hands the path still percent-encoded and next-intl opens by decoding it,
@@ -667,6 +686,14 @@ export async function proxy(request: NextRequest) {
     );
   }
 
+  // A bounce to an auth step, carrying the page this request comes back to
+  // once the step is done.
+  function bounceTo(step: AuthStep) {
+    return redirect(
+      new URL(authStepUrl(step, returnTarget, { locale: requestLocale }), request.url),
+    );
+  }
+
   // The admin-only pages that live outside `/admin`: the preview scenes, and
   // the previews of a Library article's and a landing page's saved working
   // copy. The article preview sits under the public `/library/[idOrSlug]` it
@@ -739,18 +766,7 @@ export async function proxy(request: NextRequest) {
         // ANYWHERE — including public pages like /shop — so this runs before the
         // public-route early return. The boundary is the session's state, not the
         // route. API routes are gated separately in requireRole().
-        const unlockUrl = localizedUrl(ROUTES.customer.unlock);
-        // The **raw external** path and its query — what was in the address
-        // bar — so a parent bounced off `/fi/kauppa` returns to `/fi/kauppa`,
-        // not to English `/shop`, and a trial date picked in the shop before
-        // signing in (`?date=`) is still picked after the PIN. Consumers
-        // resolve it through `resolveInternalPath()`, and those that match it
-        // against route shapes take its pathname and normalize that.
-        unlockUrl.searchParams.set(
-          "redirect",
-          externalPathname + request.nextUrl.search,
-        );
-        return redirect(unlockUrl);
+        return bounceTo("unlock");
       }
     }
   }
@@ -788,9 +804,16 @@ export async function proxy(request: NextRequest) {
     request.headers.set(AD_SCRIPTS_HEADER, "1");
   }
 
-  // Logged-in users on auth routes go to their dashboard.
+  // A signed-in visitor on an auth route has nothing to sign in to: they go on
+  // to the target it carries, or to their dashboard. Whatever stands between
+  // them and the target — the PIN, the role — is the next request's to decide.
   if (userId && isAuthRoute && userRole) {
-    return redirect(localizedUrl(ROLE_DASHBOARD_PATHS[userRole]));
+    const target = resolveReturnTarget(request.nextUrl.searchParams.get(RETURN_PARAM));
+    return redirect(
+      target === null
+        ? localizedUrl(ROLE_DASHBOARD_PATHS[userRole])
+        : new URL(target, request.url),
+    );
   }
 
   // Signed-in users visiting the home page get bounced to their dashboard, so
@@ -811,20 +834,18 @@ export async function proxy(request: NextRequest) {
     // the bounce previews every gated link as the sign-in page's card, and with
     // nothing to fetch the app draws no card at all. These paths are already
     // disallowed to crawlers in robots.txt, which Slack at least does not honour
-    // across the redirect; a human still gets the bounce with `?redirect=`.
+    // across the redirect; a human still gets the bounce with its target.
     if (LINK_PREVIEW_CRAWLER.test(request.headers.get("user-agent") ?? "")) {
       const notFound = new NextResponse(null, { status: 404 });
       notFound.headers.set("Content-Security-Policy", cspHeader);
       return notFound;
     }
-    const loginUrl = localizedUrl(ROUTES.login);
-    loginUrl.searchParams.set("redirect", externalPathname);
-    return redirect(loginUrl);
+    return bounceTo("login");
   }
 
   // Protected route but the role lookup failed → bounce to login.
   if (!userRole) {
-    return redirect(localizedUrl(ROUTES.login));
+    return bounceTo("login");
   }
 
   // /settings is shared across roles — accessible to any authenticated user.
