@@ -1,5 +1,5 @@
 import { ROUTES } from "@/lib/constants/routes";
-import { resolveInternalPath } from "@/lib/navigation/internal-path";
+import { internalPathname, resolveInternalPath } from "@/lib/navigation/internal-path";
 import { normalizeExternalPath } from "@/lib/navigation/locale-path";
 
 /**
@@ -7,11 +7,6 @@ import { normalizeExternalPath } from "@/lib/navigation/locale-path";
  * allowlist behind the login form's `?redirect=` and the OAuth callback's
  * `?next=`, so the two cannot drift apart.
  */
-
-// `resolveInternalPath` hands back a path with its query and hash still on it,
-// and only the pathname is a route. Any absolute base works to split them; the
-// value has already been proved same-origin by the time it gets here.
-const SENTINEL = "https://internal.invalid";
 
 // Allowlisted prefixes for post-auth redirects. Anything else is dropped
 // and the user lands on the fallback (their dashboard). Public product detail
@@ -63,9 +58,7 @@ export function resolveSafeRedirect(redirect: string | null): string | null {
   // locale prefix and untranslates the slug for the *check*; what is returned
   // is the original path, so the reader returns to the page they left, in the
   // language they were reading it in.
-  const { pathname: internal, template } = normalizeExternalPath(
-    new URL(path, SENTINEL).pathname,
-  );
+  const { pathname: internal, template } = normalizeExternalPath(internalPathname(path));
   // The OAuth consent page, exactly: an admin signed out when their AI app
   // sent them there signs in and comes back to the same authorization, whose
   // id rides on the query this path keeps.

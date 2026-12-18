@@ -554,9 +554,11 @@ export async function proxy(request: NextRequest) {
   // Helper: keep the landing link's tag on the response actually being
   // returned. `setAll` above replaces `supabaseResponse`, so it is set here, on
   // the final response, and `redirect` and `proceed` both call this: a bounce
-  // such as the home page's drops the query, the PIN gate's carries it only
-  // inside `?redirect=` where no next hop reads a tag, and this is the tag's
-  // only chance to be kept. The two responses that skip it serve no page.
+  // such as the home page's drops the query, so this is the tag's only chance
+  // to be kept. The PIN gate's carries it inside `?redirect=`, which the unlock
+  // page does not read as a tag, and a parent who never enters the PIN never
+  // reaches the page that would, so it is written on the bounce. The two
+  // responses that skip it serve no page.
   //
   // **Never for a signed-in gamer, nor for a session whose role is not known**,
   // the same doubt the advertising gates resolve the same way. A redirect ahead

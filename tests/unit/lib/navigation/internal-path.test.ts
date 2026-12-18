@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveInternalPath } from "@/lib/navigation/internal-path";
+import { internalPathname, resolveInternalPath } from "@/lib/navigation/internal-path";
 
 const FALLBACK = "/dashboard";
 
@@ -87,5 +87,19 @@ describe("resolveInternalPath", () => {
     it("falls back when the first array entry is unsafe", () => {
       expect(resolveInternalPath(["//evil.com"], FALLBACK)).toBe(FALLBACK);
     });
+  });
+});
+
+describe("internalPathname", () => {
+  it("drops the query and hash a resolved path keeps", () => {
+    expect(internalPathname("/fi/kauppa/123?date=2026-12-26#top")).toBe("/fi/kauppa/123");
+  });
+
+  it("returns a bare path unchanged", () => {
+    expect(internalPathname("/fi/parent/unlock")).toBe("/fi/parent/unlock");
+  });
+
+  it("returns the root for a query on the root", () => {
+    expect(internalPathname("/?redirect=%2Fshop")).toBe("/");
   });
 });

@@ -3,13 +3,10 @@
 import { useState } from "react";
 import { Lock } from "lucide-react";
 import { ROUTES } from "@/lib/constants/routes";
-import { resolveInternalPath } from "@/lib/navigation/internal-path";
+import { internalPathname, resolveInternalPath } from "@/lib/navigation/internal-path";
 import { toInternalPathname } from "@/lib/navigation/locale-path";
 import { usePinIsSet } from "@/services/pin/pin.queries";
 import { PinUnlockFlow } from "./pin-unlock-flow";
-
-/** Any absolute base: the value has already been resolved to an internal path. */
-const PARSE_BASE = "https://internal.invalid";
 
 /**
  * Where entering the PIN sends the parent: the `?redirect=` target the proxy's
@@ -30,8 +27,7 @@ const PARSE_BASE = "https://internal.invalid";
  */
 export function resolveUnlockDestination(target: string | null): string {
   const safe = resolveInternalPath(target, ROUTES.customer.dashboard);
-  return toInternalPathname(new URL(safe, PARSE_BASE).pathname) ===
-    ROUTES.customer.unlock
+  return toInternalPathname(internalPathname(safe)) === ROUTES.customer.unlock
     ? ROUTES.customer.dashboard
     : safe;
 }

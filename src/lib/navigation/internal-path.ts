@@ -60,3 +60,13 @@ export function resolveInternalPath(
 
   return `${url.pathname}${url.search}${url.hash}`;
 }
+
+/**
+ * The pathname of a path `resolveInternalPath` returned, without its query and
+ * hash: the part a caller matches against a route, while it navigates to the
+ * whole path. The input is already proved same-origin, so parsing it against
+ * the sentinel only splits it.
+ */
+export function internalPathname(resolvedPath: string): string {
+  return new URL(resolvedPath, SENTINEL_ORIGIN).pathname;
+}
