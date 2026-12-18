@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { redirect as redirectExternal } from "next/navigation";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 
 import {
   OAuthConsent,
   OAuthConsentRefused,
   OAuthConsentUnavailable,
 } from "@/components/oauth-consent/oauth-consent";
-import { getPathname, redirect } from "@/i18n/navigation";
-import { ROUTES } from "@/lib/constants/routes";
+import { redirectToSignIn } from "@/lib/navigation/return-target.server";
 import { describeRedirectDestination, isNavigableRedirect } from "@/lib/oauth-consent";
 import { createClient, getUserWithProfile } from "@/lib/supabase/server";
 
@@ -24,15 +23,14 @@ export async function generateMetadata(): Promise<Metadata> {
  * `/oauth/consent?authorization_id=…` — where Supabase Auth's OAuth server sends
  * an admin whose AI app is asking to connect to the MCP endpoint.
  *
- * The proxy lets every request through, so the page gates itself, in this
- * order:
+ The proxy sends a signed-out visitor to sign in, carrying this address with
+ * its `?authorization_id=`, and lets every signed-in role through to the
+ * page, which then decides in this order:
  *
- * 1. **Signed out** → login, carrying this page's full address back as the
- *    redirect, query included.
- * 2. **Not an admin** → refused, and **before** the authorization is read:
+ * 1. **Not an admin** → refused, and **before** the authorization is read:
  *    reading it binds it to the reader and auto-approves a client the reader
  *    has approved before, so a non-admin must never get that far.
- * 3. **Read the authorization once.** A client this admin already approved comes
+ * 2. **Read the authorization once.** A client this admin already approved comes
  *    back as a redirect and is followed at once; an authorization already
  *    answered or expired comes back as an error and gets the start-again card;
  *    anything else is the question.
@@ -45,21 +43,10 @@ export default async function OAuthConsentPage({
   const { authorization_id: raw } = await searchParams;
   // A repeated `?authorization_id=a&authorization_id=b` names no one request.
   const authorizationId = typeof raw === "string" && raw !== "" ? raw : null;
-  const locale = await getLocale();
 
+  // A session that expired between the proxy's check and this read.
   const viewer = await getUserWithProfile();
-  if (!viewer) {
-    const here = getPathname({
-      href: {
-        pathname: ROUTES.oauthConsent,
-        query: authorizationId ? { authorization_id: authorizationId } : {},
-      },
-      locale,
-    });
-    redirect({ href: { pathname: ROUTES.login, query: { redirect: here } }, locale });
-    // The wrapped redirect throws like Next's own, but is not typed `never`.
-    return null;
-  }
+  if (!viewer) return redirectToSignIn();
 
   const { user, profile } = viewer;
   if (profile?.role !== "admin") {

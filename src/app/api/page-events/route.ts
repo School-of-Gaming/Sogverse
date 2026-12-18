@@ -33,9 +33,10 @@ import {
  *   - **an anonymous visitor or a signed-in parent** (`roleMayBeTracked`),
  *     read from the session cookie: a gamer, an admin, a gedu, claims that fail
  *     to verify and a profile that cannot be read are all refused;
- *   - **any page but a token page** (`carriesToken`), judged on the stated
- *     page's raw pathname and query, which have to be an internal path already
- *     in canonical form. The report's `event_source_url` is the trusted origin
+ *   - **a page whose address may be reported** (`addressMayBeReported`): no
+ *     token page, and no auth step returning behind the sign-in, judged on the
+ *     stated page's raw pathname and query, which have to be an internal path
+ *     already in canonical form. The report's `event_source_url` is the trusted origin
  *     and that page, query included, exactly as the address bar showed it —
  *     the URL the browser's pixel names for the same moment — never this
  *     request's URL or its Referer;

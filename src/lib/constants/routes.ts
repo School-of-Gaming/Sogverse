@@ -481,22 +481,21 @@ export const ROUTES = {
    * Where Supabase Auth's OAuth server sends an admin to approve an AI app
    * connecting to the MCP endpoint, carrying `?authorization_id=`. The path is
    * fixed by `[auth.oauth_server]` in `supabase/config.toml` (and the hosted
-   * projects' Auth settings), so it is not translated. Public to the proxy; the
-   * page gates itself.
+   * projects' Auth settings), so it is not translated. Signed-in only; the page
+   * refuses anyone but an admin.
    */
   oauthConsent: "/oauth/consent",
   /**
    * Where the Discord bot's `/link` reply sends a Gedu or an admin to link
-   * their Discord account, carrying the one-time `?token=`. Public to the proxy,
-   * like `oauthConsent`; the page gates itself, and only its button spends the
+   * their Discord account, carrying the one-time `?token=`. Signed-in only; the
+   * page refuses anyone but a Gedu or an admin, and only its button spends the
    * token.
    */
   linkDiscord: "/link-discord",
   /**
    * Where the Slack app's link command sends an admin to link their Slack
-   * account, carrying the one-time `?token=`. Public to the proxy, like
-   * `linkDiscord`; the page gates itself to admins, and only its button spends
-   * the token.
+   * account, carrying the one-time `?token=`. Signed-in only; the page refuses
+   * anyone but an admin, and only its button spends the token.
    */
   linkSlack: "/link-slack",
   /**

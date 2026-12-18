@@ -9,8 +9,8 @@ import { conversionEventIdValue } from "@/lib/marketing-events";
  *
  * **Every field is a claim the route re-checks, never a fact it uses.** The
  * event name picks which checks apply; the page has to be an internal path in
- * canonical form and no token page, judged on the server exactly as in the
- * browser (`@/lib/ad-tracking-scope`); the product is re-read and has to be
+ * canonical form whose address may be reported, judged on the server exactly
+ * as in the browser (`@/lib/ad-tracking-scope`); the product is re-read and has to be
  * advertised, and has to be the one the page names. Nothing about the product
  * travels here but its id.
  *

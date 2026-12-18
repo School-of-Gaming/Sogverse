@@ -28,6 +28,7 @@ import {
   resolveReturnTarget,
   type AuthStep,
 } from "@/lib/navigation/return-target";
+import { isAdminOnlySurface, isPublicPage } from "@/lib/navigation/public-pages";
 import { PIN_COOKIE_NAME, isPinTokenValid } from "@/lib/pin-session";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent";
 import { AD_SCRIPTS_HEADER, mayCarryAdScripts } from "@/lib/ad-tracking-scope";
@@ -130,68 +131,6 @@ function isPinExemptPath(pathname: string, isAuthRoute: boolean): boolean {
   ];
   return exempt.some((route) => pathname === route || pathname.startsWith(`${route}/`));
 }
-
-// Routes that don't require authentication
-// resetPassword is public (not an auth route) because the page is reached from
-// an emailed link carrying a single-use token, and the person holding that link
-// may be in EITHER auth state: signed out because they forgot their password,
-// or signed in because they asked for the mail from their own settings page. An
-// auth route bounces the signed-in half to their dashboard, which would eat the
-// token before the page read it.
-// forgotPassword is public for the second half of that same story: when a link
-// is expired or already used, the dead-link card sends the visitor here for a
-// fresh one, and a signed-in visitor bounced to their dashboard has no way to
-// ask for one. The form is harmless with a session — it only mails a link to
-// the address typed into it, and the route behind it answers the same 200 to
-// everyone regardless.
-// ROUTES.voice.prefix is public because instant voice rooms are share-via-link
-// by design — see src/components/voice/instant/CLAUDE.md. The authenticated group voice
-// room at /voice/group/[id] is carved back out below — it shares the prefix
-// but must require a session.
-// ROUTES.shop covers the storefront and its product-detail pages (/shop/[id])
-// via the prefix match below.
-// ROUTES.schools is the public municipality-club discovery page; the prefix
-// match also covers the per-municipality pages (/schools/[slug]).
-// ROUTES.roblox is the Roblox programme landing page — public so it can be
-// shared with Lynx and Roblox, but kept out of robots.txt and the sitemap
-// rather than gated. ROUTES.robloxOnline and ROUTES.robloxAll are the same page
-// at their own addresses, which the prefix match below does not reach.
-// ROUTES.verifyEmail is public rather than an AUTH_ROUTE: an auth route bounces
-// a signed-in visitor to their dashboard, and the person clicking a
-// verification link is very often already signed in — that bounce would eat the
-// token before the page ever read it.
-// ROUTES.seatOffer is public on the same reasoning, with one thing more: the
-// reader is a parent on a shared family device, so they may be signed in as
-// their own child. The signed token in the URL is the authorization, the page
-// renders identically in every auth state, and a gate would only cost the link.
-// ROUTES.library is the Library index, and its prefix match covers each
-// article (/library/[idOrSlug]). The admin's preview beneath an article is held out
-// of that match by `isAdminOnlySurface` below.
-// ROUTES.team is the Team index, and its prefix match covers each person's
-// page at either address (/team/[idOrSlug]).
-// ROUTES.discover is the landing pages' index, and its prefix match covers
-// each landing page (/discover/[idOrSlug]). The admin's preview beneath a page
-// is held out of that match by `isAdminOnlySurface` below.
-// ROUTES.oauthConsent is where an AI app sends an admin to approve it. The page
-// gates itself — signed out to login with the full path and query, anyone but
-// an admin refused — so being public here grants nothing.
-// ROUTES.linkDiscord is the same shape: the Discord bot's `/link` reply sends a
-// Gedu or an admin there with a one-time `?token=`. The page gates itself, and
-// spending the token is a role-gated POST.
-// ROUTES.linkSlack is the Slack app's twin of it, for admins.
-const PUBLIC_ROUTES = [ROUTES.home, ROUTES.shop, ROUTES.schools, ROUTES.about, ROUTES.library, ROUTES.team, ROUTES.discover, ROUTES.privacy, ROUTES.termsAndConditions, ROUTES.antiBullying, ROUTES.attributions, ROUTES.docs, ROUTES.forgotPassword, ROUTES.resetPassword, ROUTES.resetPin, ROUTES.verifyEmail, ROUTES.seatOffer, ROUTES.roblox, ROUTES.robloxOnline, ROUTES.robloxAll, ROUTES.voice.prefix, ROUTES.oauthConsent, ROUTES.linkDiscord, ROUTES.linkSlack];
-
-// The /voice/* prefix is public for instant rooms, but /voice/group/[id] is
-// the authenticated group voice room — seat-holders (a gamer, or a parent on
-// their own seat) join as participants, gedus and admins as moderators. Every
-// signed-in role may load the page; the token endpoint enforces membership and
-// decides moderator rights. (A locked customer is still bounced to the PIN
-// unlock screen by the parent-PIN gate below, like anywhere else.) We still
-// gate at the proxy so unauthenticated visitors get redirected
-// to /login instead of landing on a page that can't mint a token. Pulled
-// from `ROUTES.voice.groupSessionPrefix` so a rename of the route helper
-// stays in sync with the proxy carve-out.
-const AUTH_REQUIRED_VOICE_PREFIX = ROUTES.voice.groupSessionPrefix;
 
 // Routes for authentication (login, register, etc.)
 const AUTH_ROUTES = SIGN_IN_PATHS;
@@ -694,26 +633,9 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // The admin-only pages that live outside `/admin`: the preview scenes, and
-  // the previews of a Library article's and a landing page's saved working
-  // copy. The article preview sits under the public `/library/[idOrSlug]` it
-  // previews, so it is matched by its own template and held out of the
-  // public-route list below, whose `/library` prefix match would otherwise
-  // reach it.
-  const isAdminOnlySurface =
-    pathname.startsWith("/preview/") ||
-    template === "/library/[idOrSlug]/preview" ||
-    template === "/discover/[idOrSlug]/preview";
-
   // Check if route is public. A non-page path always passes (an API handler
   // owns its own auth; a `/_vercel/*` or `/.well-known/*` file has none).
-  // The /voice/group/[id] branch is excluded so its public-prefix match here
-  // can't shadow the authenticated-route handling below.
-  const isPublicRoute =
-    isNonPagePath(pathname) ||
-    (!pathname.startsWith(AUTH_REQUIRED_VOICE_PREFIX) &&
-      !isAdminOnlySurface &&
-      PUBLIC_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`)));
+  const isPublicRoute = isNonPagePath(pathname) || isPublicPage(pathname, template);
 
   // Check if route is for authentication
   const isAuthRoute = AUTH_ROUTES.some((route) => pathname.startsWith(route));
@@ -777,7 +699,8 @@ export async function proxy(request: NextRequest) {
   // the container then loads in that same document, so the open shape goes to
   // every document that could come to load it — by role and page. The raw
   // pathname and query are what the rule reads, locale prefix included, so a
-  // sign-in bounce off a token page stays strict through its `?redirect=`.
+  // sign-in bounce off a token page, or off any page behind the sign-in, stays
+  // strict through its `?redirect=`.
   // Only the response's policy opens: the forwarded request keeps the strict
   // shape set above, which is all the SSR pipeline needs for the nonce.
   //
@@ -860,7 +783,7 @@ export async function proxy(request: NextRequest) {
   // should be able to reach any of them. Non-admins bounce to their own
   // dashboard; unauthenticated users were already redirected to /login above.
   // The prefix match covers every future scene.
-  if (isAdminOnlySurface && userRole !== "admin") {
+  if (isAdminOnlySurface(pathname, template) && userRole !== "admin") {
     return redirect(localizedUrl(ROLE_DASHBOARD_PATHS[userRole]));
   }
 

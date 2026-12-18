@@ -69,6 +69,14 @@ export const SIGN_IN_PATHS = [
  */
 const AUTH_STEP_PATHS: readonly string[] = [...SIGN_IN_PATHS, ROUTES.customer.unlock];
 
+/**
+ * Whether an internal path (locale stripped, slug untranslated) is an auth
+ * step's page.
+ */
+export function isAuthStepPath(internalPathname: string | null): boolean {
+  return internalPathname !== null && AUTH_STEP_PATHS.includes(internalPathname);
+}
+
 /** The auth steps a link or a bounce sends a visitor to with a target. */
 const AUTH_STEP_ROUTES = {
   login: ROUTES.login,
@@ -93,7 +101,7 @@ export function resolveReturnTarget(candidate: string | null | undefined): strin
   const path = resolveInternalPath(candidate, "");
   if (!path || path.length > RETURN_TARGET_MAX_LENGTH) return null;
   const { template } = normalizeExternalPath(internalPathname(path));
-  if (template === null || AUTH_STEP_PATHS.includes(template)) return null;
+  if (template === null || isAuthStepPath(template)) return null;
   if (internalSearchParams(path).has(RETURN_PARAM)) return null;
   return path;
 }
@@ -107,7 +115,7 @@ export function resolveReturnTarget(candidate: string | null | undefined): strin
  * the step, so a bounce off it carries the target it already had.
  */
 export function requestedTarget(externalPathname: string, search: string): string | null {
-  if (AUTH_STEP_PATHS.includes(toInternalPathname(externalPathname))) {
+  if (isAuthStepPath(toInternalPathname(externalPathname))) {
     return resolveReturnTarget(new URLSearchParams(search).get(RETURN_PARAM));
   }
   return (

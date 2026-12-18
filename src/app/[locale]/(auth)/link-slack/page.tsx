@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 
 import {
   SlackLinkConfirm,
   SlackLinkDead,
   SlackLinkRefused,
 } from "@/components/slack-link/slack-link";
-import { getPathname, redirect } from "@/i18n/navigation";
-import { ROUTES } from "@/lib/constants/routes";
+import { redirectToSignIn } from "@/lib/navigation/return-target.server";
 import { readSlackLinkToken } from "@/lib/slack-link-token.server";
 import { getUserWithProfile } from "@/lib/supabase/server";
 
@@ -23,15 +22,14 @@ export async function generateMetadata(): Promise<Metadata> {
  * `/link-slack?token=…` — where the Slack app's link command sends an admin to
  * link the Slack account that ran it, so its Accept buttons act as them.
  *
- * The proxy lets every request through, so the page gates itself, exactly as
- * `/link-discord` does:
+ The proxy sends a signed-out visitor to sign in, carrying this address with
+ * its token, and lets every signed-in role through to the page, which then
+ * decides, exactly as `/link-discord` does:
  *
- * 1. **Signed out** → login, carrying this page's full address back as the
- *    redirect, token included.
- * 2. **Not an admin** → refused, with no button.
- * 3. **No single token** → the dead-link card, sending them back to Slack.
- * 4. **An unknown, used or expired token** → its dead-link card, no button.
- * 5. Otherwise the question, naming the Slack account the token would link.
+ * 1. **Not an admin** → refused, with no button.
+ * 2. **No single token** → the dead-link card, sending them back to Slack.
+ * 3. **An unknown, used or expired token** → its dead-link card, no button.
+ * 4. Otherwise the question, naming the Slack account the token would link.
  *    **Rendering spends nothing**: only the button's POST does.
  */
 export default async function LinkSlackPage({
@@ -42,18 +40,10 @@ export default async function LinkSlackPage({
   const { token: raw } = await searchParams;
   // A repeated `?token=a&token=b` names no one token.
   const token = typeof raw === "string" && raw !== "" ? raw : null;
-  const locale = await getLocale();
 
+  // A session that expired between the proxy's check and this read.
   const viewer = await getUserWithProfile();
-  if (!viewer) {
-    const here = getPathname({
-      href: { pathname: ROUTES.linkSlack, query: token ? { token } : {} },
-      locale,
-    });
-    redirect({ href: { pathname: ROUTES.login, query: { redirect: here } }, locale });
-    // The wrapped redirect throws like Next's own, but is not typed `never`.
-    return null;
-  }
+  if (!viewer) return redirectToSignIn();
 
   if (viewer.profile?.role !== "admin") return <SlackLinkRefused />;
 

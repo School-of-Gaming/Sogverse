@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
-import { redirect } from "@/i18n/navigation";
 import {
   DiscordLinkConfirm,
   DiscordLinkDead,
@@ -9,8 +8,8 @@ import {
 } from "@/components/discord-link/discord-link";
 
 /**
- * The `/link-discord` page gates itself, because the proxy lets it through to
- * keep the token on the address. What is pinned is which card it chooses for
+ * The proxy sends a signed-out visitor to sign in, carrying the token on the
+ * return target; the page decides for every signed-in role. What is pinned is which card it chooses for
  * whom; that only a Gedu or an admin causes the token to be looked up, so
  * nobody else learns whose it is; and that the lookup is a read — the token is
  * only spent by the confirm button's POST.
@@ -25,8 +24,12 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("next-intl/server", () => ({
-  getLocale: () => Promise.resolve("en"),
   getTranslations: () => Promise.resolve((key: string) => key),
+}));
+
+const mockRedirectToSignIn = vi.fn();
+vi.mock("@/lib/navigation/return-target.server", () => ({
+  redirectToSignIn: () => mockRedirectToSignIn(),
 }));
 
 /** The token row the service-role read finds, or null for none. */
@@ -45,7 +48,7 @@ vi.stubGlobal("fetch", mockFetch);
 
 import LinkDiscordPage from "@/app/[locale]/(auth)/link-discord/page";
 
-/** Next's redirects throw to stop the render; the setup's stub only records. */
+/** A redirect throws to stop the render; the mocked one throws this. */
 class Redirected extends Error {}
 
 const HOUR = 60 * 60 * 1000;
@@ -65,7 +68,7 @@ function renderPage(token: string | string[] | null) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(redirect).mockImplementation(() => {
+  mockRedirectToSignIn.mockImplementation(() => {
     throw new Redirected();
   });
   tokenRow = {
@@ -80,15 +83,13 @@ beforeEach(() => {
 });
 
 describe("the Discord link page", () => {
-  it("sends a signed-out reader to sign in, carrying the token back", async () => {
+  // A session that expired between the proxy's check and the page's own read.
+  it("sends a reader whose session is gone to sign in, reading no token", async () => {
     mockGetUserWithProfile.mockResolvedValue(null);
 
     await expect(renderPage("tok-1")).rejects.toBeInstanceOf(Redirected);
 
-    expect(redirect).toHaveBeenCalledWith({
-      href: { pathname: "/login", query: { redirect: "/link-discord?token=tok-1" } },
-      locale: "en",
-    });
+    expect(mockRedirectToSignIn).toHaveBeenCalledOnce();
     expect(mockFrom).not.toHaveBeenCalled();
   });
 

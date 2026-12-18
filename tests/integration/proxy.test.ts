@@ -191,8 +191,9 @@ describe("proxy", () => {
   // --- (public) route-group ⇄ proxy PUBLIC_ROUTES drift guard ---
   //
   // A page lives in the `src/app/[locale]/(public)` route group to declare itself
-  // public, but the proxy gates by URL via its hand-maintained PUBLIC_ROUTES
-  // array — the route group means nothing to it. The two drift silently: add a
+  // public, but the proxy gates by URL via the hand-maintained PUBLIC_ROUTES
+  // list in `src/lib/navigation/public-pages.ts` — the route group means
+  // nothing to it. The two drift silently: add a
   // page under (public) and forget to register its path, and it ships behind
   // the auth gate (the /schools regression, and not the first). This test
   // derives every (public) page's URL from the filesystem and asserts the
@@ -554,6 +555,77 @@ describe("proxy", () => {
         createNextRequest("/shop", undefined, { "user-agent": LINK_PREVIEW_USER_AGENTS.WhatsApp }),
       );
       expect(response.status).toBe(200);
+    });
+  });
+
+  // --- The pages an outside app links an admin or a Gedu to ---
+  //
+  // The OAuth consent page and the Discord and Slack link pages carry their
+  // capability in the query, which the login bounce keeps, so they are gated
+  // like any other page: signed out to login with the whole address, and every
+  // signed-in role through to the page, whose own refusal card answers anyone
+  // the page is not for.
+  describe("the consent and link pages", () => {
+    it.each([
+      ["/fi/oauth/consent?authorization_id=auth-1"],
+      ["/fi/link-discord?token=tok-1"],
+      ["/fi/link-slack?token=tok-1"],
+    ])("sends a signed-out visitor on %s to login, carrying the whole address", async (path) => {
+      mockNoUser();
+      const response = await proxy(createNextRequest(path));
+      expect(response.status).toBe(307);
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/fi/login");
+      expect(url.searchParams.get("redirect")).toBe(path);
+    });
+
+    // Supabase's OAuth server sends the admin to the bare path: the ladder
+    // localizes it with the query, and the next hop's bounce carries both.
+    it("carries the bare consent address through the ladder and the login bounce", async () => {
+      mockNoUser();
+      const ladder = await proxy(
+        createBareRequest("/oauth/consent?authorization_id=auth-1", "locale=fi"),
+      );
+      expect(ladder.status).toBe(307);
+      const localized = getRedirectUrl(ladder);
+      expect(`${localized.pathname}${localized.search}`).toBe(
+        "/fi/oauth/consent?authorization_id=auth-1",
+      );
+
+      const bounce = await proxy(
+        createBareRequest(`${localized.pathname}${localized.search}`, "locale=fi"),
+      );
+      const login = getRedirectUrl(bounce);
+      expect(login.pathname).toBe("/fi/login");
+      expect(login.searchParams.get("redirect")).toBe(
+        "/fi/oauth/consent?authorization_id=auth-1",
+      );
+    });
+
+    it.each(["/en/oauth/consent?authorization_id=x", "/en/link-discord?token=x", "/en/link-slack?token=x"])(
+      "answers a link-preview crawler on %s with a 404",
+      async (path) => {
+        mockNoUser();
+        const response = await proxy(
+          createNextRequest(path, undefined, { "user-agent": "Slackbot-LinkExpanding 1.0" }),
+        );
+        expect(response.status).toBe(404);
+      },
+    );
+
+    it.each([
+      ["gedu", "/en/link-discord?token=x"],
+      ["admin", "/en/link-slack?token=x"],
+      ["admin", "/en/oauth/consent?authorization_id=x"],
+      // Roles the page refuses reach it too, so its refusal card answers them
+      // rather than a bounce to their dashboard.
+      ["gamer", "/en/link-discord?token=x"],
+      ["gedu", "/en/oauth/consent?authorization_id=x"],
+    ])("lets a %s through to %s", async (role, path) => {
+      mockUser(role);
+      const response = await proxy(createNextRequest(path));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
     });
   });
 
@@ -1905,6 +1977,31 @@ describe("proxy", () => {
       mockNoUser();
       const redirect = encodeURIComponent("/en/link-discord?token=x");
       expectStrict(await shapeOf(createNextRequest(`/en/login?redirect=${redirect}`)));
+    });
+
+    it("stays strict on a sign-in page returning to a page behind the sign-in", async () => {
+      mockNoUser();
+      const redirect = encodeURIComponent("/fi/gedu/invoicing?month=2026-11");
+      expectStrict(await shapeOf(createNextRequest(`/fi/login?redirect=${redirect}`)));
+    });
+
+    it("opens on a sign-in page returning to the shop", async () => {
+      mockNoUser();
+      const redirect = encodeURIComponent("/fi/kauppa/5b0f1c2e-8d4a-4f6b-9c3e-2a7d1e0b4f58");
+      expectOpen(await shapeOf(createNextRequest(`/fi/register?redirect=${redirect}`)));
+    });
+
+    it("opens on a sign-in page with no target", async () => {
+      mockNoUser();
+      expectOpen(await shapeOf(createNextRequest("/fi/login")));
+    });
+
+    it("stays strict on the unlock page returning to a parent page", async () => {
+      mockUser("customer");
+      const redirect = encodeURIComponent("/fi/parent/settings");
+      const shape = await shapeOf(createNextRequest(`/fi/parent/unlock?redirect=${redirect}`));
+      expect(shape.response.status).toBe(200);
+      expectStrict(shape);
     });
 
     it("stays strict for an API request", async () => {
