@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { FAMILY_SESSION_COOKIE_NAME, PIN_COOKIE_NAME } from "@/lib/pin-session";
 import { resolveInternalPath } from "@/lib/navigation/internal-path";
+import { getOrigin } from "@/lib/url";
 
 // Sign-out handler. The SSR Supabase client clears the session cookies via
 // its setAll callback before we return the redirect. The browser follows the
@@ -13,8 +14,10 @@ import { resolveInternalPath } from "@/lib/navigation/internal-path";
 // POST (not GET) + SameSite=Lax cookies prevents forced-logout CSRF —
 // cross-origin top-level POST navigations don't carry Lax cookies, so a
 // malicious page can't trigger sign-out. See docs/records/security-audit-2026-03.md #8.
-// The handler reads `request.url` and, at most, one urlencoded form field, so
-// it takes the platform `Request` rather than the framework's subclass —
+// The redirect's origin comes from `getOrigin()`, so a forged Host header
+// lands on our own site rather than on the host it names.
+// The handler reads the Host header and, at most, one urlencoded form field,
+// so it takes the platform `Request` rather than the framework's subclass —
 // Next.js passes one either way.
 export async function POST(request: Request) {
   // Read the destination before signing out: a body that fails to parse must
@@ -35,7 +38,9 @@ export async function POST(request: Request) {
   const cookieStore = await cookies();
   cookieStore.delete(PIN_COOKIE_NAME);
   cookieStore.delete(FAMILY_SESSION_COOKIE_NAME);
-  return NextResponse.redirect(new URL(next, request.url), { status: 303 });
+  return NextResponse.redirect(new URL(next, getOrigin(request)), {
+    status: 303,
+  });
 }
 
 /**
